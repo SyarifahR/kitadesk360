@@ -23,11 +23,12 @@ import {
   canEditOrganisation,
   CURRENCIES,
   formatDays,
+  formatTime12,
   formatTimeZone,
-  normalizeTime,
   ORG_NAME_MAX,
   permissionLabel,
   TIME_ZONES,
+  timeOptions,
   toggleDay,
   validateOrgName,
   validateWorkingHours,
@@ -81,7 +82,7 @@ function SettingsSummary({ org }: { org: Organisation }) {
       <SummaryLine label="Currency" value={org.currency} />
       <SummaryLine
         label="Working hours"
-        value={`${org.workingHours.start} to ${org.workingHours.end}, ${formatDays(org.workingHours.days)}`}
+        value={`${formatTime12(org.workingHours.start)} to ${formatTime12(org.workingHours.end)}, ${formatDays(org.workingHours.days)}`}
       />
     </Card>
   );
@@ -109,10 +110,7 @@ function SettingsForm({ org }: { org: Organisation }) {
     if (hasErrors(next)) return;
     setBusy(true);
     try {
-      const workingHours = { start: normalizeTime(start), end: normalizeTime(end), days };
-      await updateOrganisation(org, { name, timeZone, currency, workingHours });
-      setStart(workingHours.start);
-      setEnd(workingHours.end);
+      await updateOrganisation(org, { name, timeZone, currency, workingHours: { start, end, days } });
       setMessage({ text: 'Settings saved.', tone: 'success' });
     } catch (e) {
       setMessage({ text: friendlyError(e), tone: 'error' });
@@ -148,26 +146,16 @@ function SettingsForm({ org }: { org: Organisation }) {
       </AppText>
       <View style={styles.times}>
         <View style={styles.time}>
-          <TextField
+          <SelectField
             label="Start"
             value={start}
-            onChangeText={setStart}
-            placeholder="09:00"
-            keyboardType="numbers-and-punctuation"
-            maxLength={5}
+            options={timeOptions(30, start)}
+            onChange={setStart}
             error={errors.start}
           />
         </View>
         <View style={styles.time}>
-          <TextField
-            label="End"
-            value={end}
-            onChangeText={setEnd}
-            placeholder="18:00"
-            keyboardType="numbers-and-punctuation"
-            maxLength={5}
-            error={errors.end}
-          />
+          <SelectField label="End" value={end} options={timeOptions(30, end)} onChange={setEnd} error={errors.end} />
         </View>
       </View>
       <View style={styles.daysBlock}>

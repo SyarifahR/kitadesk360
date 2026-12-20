@@ -178,3 +178,24 @@ export function canRemoveMember(actor: Permission | null | undefined, target: Pe
 export function canEditOrganisation(permission: Permission | null | undefined): boolean {
   return permission === 'owner';
 }
+
+export function formatTime12(value: string): string {
+  const match = value.match(/^(\d{2}):(\d{2})$/);
+  if (!match) return value;
+  const hours = Number(match[1]);
+  const suffix = hours < 12 ? 'AM' : 'PM';
+  const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+  return `${hour12}:${match[2]} ${suffix}`;
+}
+
+export function timeOptions(stepMinutes = 30, current?: string): { value: string; label: string }[] {
+  const values: string[] = [];
+  for (let minutes = 0; minutes < 24 * 60; minutes += stepMinutes) {
+    values.push(`${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`);
+  }
+  if (current && TIME_PATTERN.test(current) && !values.includes(current)) {
+    values.push(current);
+    values.sort();
+  }
+  return values.map((value) => ({ value, label: formatTime12(value) }));
+}

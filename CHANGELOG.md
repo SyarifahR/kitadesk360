@@ -18,5 +18,5 @@ All notable changes to KitaDesk360 are listed here.
 - Owners and Managers approve or reject join requests; everyone sees the team list with each person's role.
 - App tabs: Home, Calendar, Items and More.
 - Profile: edit full name, username and job title (your team sees the change straight away), and change your password.
-- Organisation settings: the Owner changes the name, time zone, currency and working hours; everyone else sees a summary.
+- Organisation settings: the Owner changes the name, time zone, currency and working hours (picked from a list of times, no typing); everyone else sees a summary.
 - Team members: the Owner makes people Managers or Members; the Owner removes anyone, and Managers remove Members. A removed person can join another team.

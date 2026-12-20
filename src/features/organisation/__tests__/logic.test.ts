@@ -5,8 +5,10 @@ import {
   canRemoveMember,
   CURRENCIES,
   formatDays,
+  formatTime12,
   normalizeTime,
   TIME_ZONES,
+  timeOptions,
   toggleDay,
   validateTime,
   validateWorkingHours,
@@ -213,5 +215,28 @@ describe('organisation settings', () => {
   it('offers the default time zone and currency first', () => {
     expect(TIME_ZONES[0]).toBe('Asia/Kuala_Lumpur');
     expect(CURRENCIES[0]).toBe('MYR');
+  });
+});
+
+describe('time picker options', () => {
+  it('shows times in 12-hour form', () => {
+    expect(formatTime12('00:00')).toBe('12:00 AM');
+    expect(formatTime12('09:30')).toBe('9:30 AM');
+    expect(formatTime12('12:00')).toBe('12:00 PM');
+    expect(formatTime12('18:00')).toBe('6:00 PM');
+  });
+
+  it('lists every half hour of the day', () => {
+    const options = timeOptions();
+    expect(options).toHaveLength(48);
+    expect(options[0]).toEqual({ value: '00:00', label: '12:00 AM' });
+    expect(options[19]).toEqual({ value: '09:30', label: '9:30 AM' });
+    expect(options[47].value).toBe('23:30');
+  });
+
+  it('keeps a saved time that is not on the half hour', () => {
+    const options = timeOptions(30, '08:45');
+    expect(options).toHaveLength(49);
+    expect(options[18]).toEqual({ value: '08:45', label: '8:45 AM' });
   });
 });

@@ -270,11 +270,13 @@ describe('MembersScreen', () => {
 });
 
 describe('OrganisationScreen', () => {
-  it('lets the Owner save settings with tidied times', async () => {
+  it('lets the Owner pick times and save settings', async () => {
     inOrg('owner');
     await render(<OrganisationScreen />);
     await fireEvent.changeText(screen.getByLabelText('Organisation name'), 'Acme Sales East');
-    await fireEvent.changeText(screen.getByLabelText('Start'), '8:30');
+    await fireEvent.press(screen.getByRole('button', { name: 'Start: 9:00 AM' }));
+    await fireEvent.press(screen.getByRole('button', { name: '8:30 AM' }));
+    expect(screen.getByRole('button', { name: 'Start: 8:30 AM' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Saturday' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Save settings' }));
     expect(updateOrganisation).toHaveBeenCalledWith(org, {
@@ -289,7 +291,8 @@ describe('OrganisationScreen', () => {
   it('stops the Owner saving impossible hours', async () => {
     inOrg('owner');
     await render(<OrganisationScreen />);
-    await fireEvent.changeText(screen.getByLabelText('End'), '07:00');
+    await fireEvent.press(screen.getByRole('button', { name: 'End: 6:00 PM' }));
+    await fireEvent.press(screen.getByRole('button', { name: '7:00 AM' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Save settings' }));
     expect(screen.getByText('End time must be after the start time.')).toBeTruthy();
     expect(updateOrganisation).not.toHaveBeenCalled();
@@ -299,7 +302,7 @@ describe('OrganisationScreen', () => {
     inOrg('manager');
     await render(<OrganisationScreen />);
     expect(screen.getByText('Asia/Kuala Lumpur')).toBeTruthy();
-    expect(screen.getByText('09:00 to 18:00, Mon to Fri')).toBeTruthy();
+    expect(screen.getByText('9:00 AM to 6:00 PM, Mon to Fri')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save settings' })).toBeNull();
   });
 });
