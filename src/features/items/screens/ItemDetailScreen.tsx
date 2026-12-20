@@ -1,7 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import {
   AppText,
@@ -12,9 +12,11 @@ import {
   FormMessage,
   GradientHeader,
   HeaderIconButton,
+  MultiSelectField,
   PrimaryButton,
   Screen,
   SecondaryButton,
+  SelectField,
   TextButton,
   TextField,
 } from '@/components';
@@ -25,12 +27,11 @@ import { goBack } from '@/lib/navigation';
 import { useNow } from '@/lib/useNow';
 import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
-import { spacing, typeTone, useColors } from '@/theme';
+import { layout, spacing, typeTone, useColors } from '@/theme';
 
 import {
   acceptItem,
   addComment,
-  declineItem,
   listenToItem,
   listenToMyReminders,
   setMyDone,
@@ -41,7 +42,6 @@ import { CommentsCard } from '../components/CommentsCard';
 import {
   awaitingUids,
   canComment,
-  canDeclineItem,
   canSeeTicks,
   canSetStatus,
   canTickMine,
@@ -85,10 +85,6 @@ export function ItemDetailScreen() {
   const [loadError, setLoadError] = useState(false);
   const [message, setMessage] = useState<Message>(null);
   const [busyStatus, setBusyStatus] = useState<ItemStatus | null>(null);
-  const [declining, setDeclining] = useState(false);
-  const [reason, setReason] = useState('');
-  const [reasonError, setReasonError] = useState<string | null>(null);
-  const [sendingDecline, setSendingDecline] = useState(false);
   const [accepting, setAccepting] = useState(false);
   const [tickBusy, setTickBusy] = useState(false);
   const [reminders, setReminders] = useState<ReminderOffset[]>([]);
@@ -202,8 +198,7 @@ export function ItemDetailScreen() {
     }
   };
 
-  const toggleReminder = async (offset: ReminderOffset) => {
-    const next = REMINDER_OFFSETS.filter((o) => (o === offset ? !reminders.includes(o) : reminders.includes(o)));
+  const saveReminders = async (next: ReminderOffset[]) => {
     setReminders(next);
     try {
       await setMyReminders(uid, org.id, item.id, next);
@@ -233,25 +228,6 @@ export function ItemDetailScreen() {
       setMessage({ text: friendlyError(error), tone: 'error' });
     } finally {
       setBusyStatus(null);
-    }
-  };
-
-  const sendDecline = async () => {
-    const problem = validateText(reason, ITEM_LIMITS.declineReason, 'Tell the creator why, so they can reassign it.');
-    if (problem) {
-      setReasonError(problem);
-      return;
-    }
-    setSendingDecline(true);
-    try {
-      await declineItem(org.id, item, uid, reason);
-      setDeclining(false);
-      setReason('');
-      setMessage({ text: `Declined. ${creator?.fullName ?? 'The creator'} has been told.`, tone: 'success' });
-    } catch (error) {
-      setReasonError(friendlyError(error));
-    } finally {
-      setSendingDecline(false);
     }
   };
 
@@ -296,65 +272,49 @@ export function ItemDetailScreen() {
     Linking.openURL(url).catch(() => setMessage({ text: 'Could not open that on this device.', tone: 'error' }));
   };
 
-  return (
-    <Screen header={header}>
+  const pinned = (
+    <>
       {awaitingMe ? (
-        <Card style={[styles.card, { borderColor: colors.primary, borderWidth: 2 }]}>
+        <Card style={[styles.pinCard, { borderColor: colors.primary, borderWidth: 2 }]}>
           <View style={styles.line}>
-            <MaterialIcons name="assignment-ind" size={24} color={colors.primary} aria-hidden />
-            <AppText variant="h3" accessibilityRole="header" style={styles.flex}>
-              Waiting for you
-            </AppText>
+            <MaterialIcons name="assignment-ind" size={20} color={colors.primary} aria-hidden />
+            <View style={styles.flex}>
+              <AppText variant="label" accessibilityRole="header">
+                Waiting for you
+              </AppText>
+              <AppText variant="caption" color={colors.textSecondary} numberOfLines={2}>
+                From {creatorName}. Accept to add it to your list, or send feedback first.
+              </AppText>
+            </View>
           </View>
-          <AppText variant="body">
-            {creatorName} asked you to take this on. Read the details, then accept it to add it to your list. If something
-            needs changing, send feedback first: it stays here, waiting, until you accept.
-          </AppText>
-          {feedbackOpen ? (
-            <View style={styles.decline}>
-              <TextField
-                label="Your feedback"
-                value={feedback}
-                onChangeText={(v) => {
-                  setFeedback(v);
-                  setFeedbackError(null);
-                }}
-                error={feedbackError ?? undefined}
-                helper={`${creator?.fullName ?? 'The creator'} gets a notice. You can accept later.`}
-                maxLength={ITEM_LIMITS.comment}
-                multiline
-              />
-              <PrimaryButton label="Send feedback" icon="send" onPress={sendFeedback} loading={sendingFeedback} />
-              <TextButton label="Cancel" onPress={() => setFeedbackOpen(false)} disabled={sendingFeedback} />
-            </View>
-          ) : (
-            <View style={styles.buttons}>
-              <PrimaryButton label="Accept" icon="check" onPress={accept} loading={accepting} style={styles.flexButton} />
-              <SecondaryButton
-                label="Send feedback"
-                icon="chat-bubble-outline"
-                onPress={() => setFeedbackOpen(true)}
-                disabled={accepting}
-                style={styles.flexButton}
-              />
-            </View>
-          )}
+          <View style={styles.buttons}>
+            <PrimaryButton compact label="Accept" icon="check" onPress={accept} loading={accepting} style={styles.flexButton} />
+            <SecondaryButton
+              compact
+              label="Send feedback"
+              icon="chat-bubble-outline"
+              onPress={() => setFeedbackOpen(true)}
+              disabled={accepting || feedbackOpen}
+              style={styles.flexButton}
+            />
+          </View>
         </Card>
       ) : null}
-      <Card style={styles.card}>
+      <Card style={styles.pinCard}>
         <View style={styles.titleRow}>
           <View style={[styles.typeIcon, { backgroundColor: tone.tint }]}>
-            <MaterialIcons name={typeIcons[item.type]} size={24} color={tone.solid} aria-hidden />
+            <MaterialIcons name={typeIcons[item.type]} size={18} color={tone.solid} aria-hidden />
           </View>
-          <AppText variant="h2" accessibilityRole="header" style={styles.flex}>
+          <AppText variant="h3" accessibilityRole="header" numberOfLines={2} style={styles.flex}>
             {item.title}
           </AppText>
         </View>
         <View style={styles.chips}>
           <Chip label={statusLabels[item.status]} tone={item.status === 'done' ? 'success' : item.status === 'cancelled' ? 'neutral' : 'primary'} />
           <Chip
-            label={`${priorityLabels[item.priority]} priority`}
+            label={priorityLabels[item.priority]}
             tone={item.priority === 'urgent' ? 'error' : item.priority === 'high' ? 'warning' : 'neutral'}
+            accessibilityLabel={`${priorityLabels[item.priority]} priority`}
           />
           {overdue ? <Chip label="Overdue" tone="error" /> : null}
           {item.demo ? <Chip label="Demo data" tone="neutral" /> : null}
@@ -363,6 +323,35 @@ export function ItemDetailScreen() {
         {item.location ? <DetailLine icon="place" text={item.location} /> : null}
         <DetailLine icon={item.visibility === 'team' ? 'groups' : 'lock-outline'} text={visibilityText} />
       </Card>
+    </>
+  );
+
+  const reminderSummary = (values: readonly string[]) =>
+    values.length === 0 ? 'Off' : values.length === 1 ? shortReminder[Number(values[0]) as ReminderOffset] : `${values.length} reminders`;
+  const showReminders = item.assigneeUids.includes(uid) && !item.legacy;
+
+  return (
+    <Screen header={header} pinned={pinned}>
+      {feedbackOpen ? (
+        <Card style={styles.card}>
+          <TextField
+            label="Your feedback"
+            value={feedback}
+            onChangeText={(v) => {
+              setFeedback(v);
+              setFeedbackError(null);
+            }}
+            error={feedbackError ?? undefined}
+            helper={`${creator?.fullName ?? 'The creator'} gets a notice. You can accept later.`}
+            maxLength={ITEM_LIMITS.comment}
+            multiline
+          />
+          <View style={styles.buttons}>
+            <PrimaryButton compact label="Send" icon="send" onPress={sendFeedback} loading={sendingFeedback} style={styles.flexButton} />
+            <TextButton label="Cancel" onPress={() => setFeedbackOpen(false)} disabled={sendingFeedback} />
+          </View>
+        </Card>
+      ) : null}
 
       <Card style={styles.card}>
         <AppText variant="h3" accessibilityRole="header">
@@ -404,56 +393,43 @@ export function ItemDetailScreen() {
         <AppText variant="caption" color={colors.textSecondary}>
           Created by {item.createdBy === uid ? 'you' : (creator?.fullName ?? 'a former team member')}
         </AppText>
-        {canDeclineItem(item, uid) && !declining ? (
-          <TextButton label="This isn't mine — decline" icon="undo" onPress={() => setDeclining(true)} />
-        ) : null}
-        {declining ? (
-          <View style={styles.decline}>
-            <TextField
-              label="Why are you declining?"
-              value={reason}
-              onChangeText={(v) => {
-                setReason(v);
-                setReasonError(null);
-              }}
-              error={reasonError ?? undefined}
-              helper={`${creator?.fullName ?? 'The creator'} gets a notice with your reason.`}
-              maxLength={ITEM_LIMITS.declineReason}
-              multiline
-            />
-            <PrimaryButton label="Decline and notify" icon="send" onPress={sendDecline} loading={sendingDecline} />
-            <TextButton label="Keep it" onPress={() => setDeclining(false)} disabled={sendingDecline} />
-          </View>
-        ) : null}
       </Card>
 
       <Card style={styles.card}>
-        <AppText variant="h3" accessibilityRole="header">
-          Status
-        </AppText>
-        {statusAllowed ? (
-          <View style={styles.chips}>
-            {STATUSES.map((s) => (
-              <Chip
-                key={s}
-                label={busyStatus === s ? 'Saving…' : statusLabels[s]}
-                selected={item.status === s}
-                onPress={busyStatus ? undefined : () => void changeStatus(s)}
-                accessibilityLabel={`Mark ${statusLabels[s]}`}
-              />
-            ))}
+        <View style={styles.row}>
+          <View style={styles.flex}>
+            <SelectField
+              compact
+              label="Status"
+              value={item.status}
+              options={STATUSES.map((st) => ({ value: st, label: busyStatus === st ? 'Saving…' : statusLabels[st] }))}
+              onChange={(st) => void changeStatus(st)}
+              disabled={!statusAllowed || busyStatus !== null}
+            />
           </View>
-        ) : (
-          <>
-            <Chip label={statusLabels[item.status]} tone={item.status === 'done' ? 'success' : 'neutral'} />
-            <AppText variant="caption" color={colors.textSecondary}>
-              Only the PIC, {item.picUid === uid ? 'you' : (byUid.get(item.picUid)?.fullName ?? 'a former team member')}, can
-              change the status.
-            </AppText>
-          </>
+          {showReminders ? (
+            <View style={styles.flex}>
+              <MultiSelectField
+                compact
+                label="My reminders"
+                values={reminders.map(String)}
+                options={REMINDER_OFFSETS.map((o) => ({ value: String(o), label: reminderLabels[o] }))}
+                summary={reminderSummary}
+                helper="Only you see these. Everyone involved sets their own."
+                onChange={(values) => void saveReminders(values.map(Number) as ReminderOffset[])}
+              />
+            </View>
+          ) : null}
+        </View>
+        {statusAllowed ? null : (
+          <AppText variant="caption" color={colors.textSecondary}>
+            Only the PIC, {item.picUid === uid ? 'you' : (byUid.get(item.picUid)?.fullName ?? 'a former team member')}, can change
+            the status.
+          </AppText>
         )}
         {canTickMine(item, uid) ? (
           <SecondaryButton
+            compact
             label={mineDone ? 'Untick my part' : 'Mark my part done'}
             icon={mineDone ? 'undo' : 'check'}
             onPress={toggleMine}
@@ -466,44 +442,28 @@ export function ItemDetailScreen() {
           </AppText>
         ) : null}
       </Card>
-      {item.assigneeUids.includes(uid) && !item.legacy ? (
-        <Card style={styles.card}>
-          <AppText variant="h3" accessibilityRole="header">
-            My reminders
-          </AppText>
-          <View style={styles.chips}>
-            {REMINDER_OFFSETS.map((o) => (
-              <Chip
-                key={o}
-                label={reminderLabels[o]}
-                selected={reminders.includes(o)}
-                onPress={() => void toggleReminder(o)}
-                accessibilityLabel={`Remind me ${reminderLabels[o]}`}
-              />
-            ))}
-          </View>
-          <AppText variant="caption" color={colors.textSecondary}>
-            Only you see these. Everyone involved sets their own.
-          </AppText>
-        </Card>
-      ) : null}
       <FormMessage message={message?.text ?? null} tone={message?.tone} />
 
       {item.type === 'appointment' && (item.clientName || item.clientPhone) ? (
-        <Card style={styles.card}>
-          <AppText variant="h3" accessibilityRole="header">
-            Client
-          </AppText>
-          {item.clientName ? <DetailLine icon="person-outline" text={item.clientName} /> : null}
-          {item.clientPhone ? <DetailLine icon="phone" text={item.clientPhone} /> : null}
-          {call || whatsapp ? (
-            <View style={styles.buttons}>
-              {call ? <SecondaryButton label="Call" icon="call" onPress={() => open(call)} style={styles.flexButton} /> : null}
-              {whatsapp ? (
-                <SecondaryButton label="WhatsApp" icon="chat" onPress={() => open(whatsapp)} style={styles.flexButton} />
+        <Card style={styles.pinCard}>
+          <View style={styles.line}>
+            <MaterialIcons name="person-outline" size={20} color={colors.textSecondary} aria-hidden />
+            <View style={styles.flex}>
+              <AppText variant="caption" color={colors.textSecondary} accessibilityRole="header">
+                Client
+              </AppText>
+              <AppText variant="label" numberOfLines={1}>
+                {item.clientName ?? item.clientPhone}
+              </AppText>
+              {item.clientName && item.clientPhone ? (
+                <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
+                  {item.clientPhone}
+                </AppText>
               ) : null}
             </View>
-          ) : null}
+            {call ? <RoundAction icon="call" label="Call" onPress={() => open(call)} /> : null}
+            {whatsapp ? <RoundAction icon="chat" label="WhatsApp" onPress={() => open(whatsapp)} /> : null}
+          </View>
         </Card>
       ) : null}
 
@@ -531,15 +491,40 @@ export function ItemDetailScreen() {
   );
 }
 
+const shortReminder: Record<ReminderOffset, string> = {
+  0: 'At the time',
+  10: '10 min before',
+  30: '30 min before',
+  60: '1 hour before',
+  1440: '1 day before',
+};
+
 function DetailLine({ icon, text, color }: { icon: IconName; text: string; color?: string }) {
   const colors = useColors();
   return (
     <View style={styles.line}>
-      <MaterialIcons name={icon} size={20} color={color ?? colors.textSecondary} aria-hidden />
-      <AppText variant="body" color={color} style={styles.flex}>
+      <MaterialIcons name={icon} size={16} color={color ?? colors.textSecondary} aria-hidden />
+      <AppText variant="caption" color={color ?? colors.textSecondary} style={styles.flex}>
         {text}
       </AppText>
     </View>
+  );
+}
+
+function RoundAction({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  const colors = useColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [
+        styles.round,
+        { borderColor: colors.primary, backgroundColor: pressed ? colors.primaryLight : colors.surface },
+      ]}
+    >
+      <MaterialIcons name={icon} size={20} color={colors.primary} aria-hidden />
+    </Pressable>
   );
 }
 
@@ -547,15 +532,31 @@ const styles = StyleSheet.create({
   card: {
     gap: spacing.md,
   },
+  pinCard: {
+    gap: spacing.sm,
+    padding: spacing.md,
+  },
+  row: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  round: {
+    width: layout.minTouchTarget,
+    height: layout.minTouchTarget,
+    borderRadius: layout.minTouchTarget / 2,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
   },
   typeIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -19,6 +19,7 @@ export type ButtonProps = {
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
+  compact?: boolean;
 };
 
 function variantColors(colors: ThemeColors): Record<Variant, { bg: string; bgPressed: string; text: string; border?: string }> {
@@ -39,6 +40,7 @@ function BaseButton({
   accessibilityHint,
   style,
   testID,
+  compact = false,
 }: ButtonProps & { variant: Variant }) {
   const colors = useColors();
   const v = variantColors(colors)[variant];
@@ -56,6 +58,7 @@ function BaseButton({
       style={({ pressed }) => [
         styles.base,
         variant === 'text' ? styles.text : styles.filled,
+        compact && variant !== 'text' ? styles.compact : null,
         { backgroundColor: pressed ? v.bgPressed : v.bg },
         v.border ? { borderColor: v.border, borderWidth: 1.5 } : null,
         inactive ? styles.inactive : null,
@@ -99,6 +102,10 @@ const styles = StyleSheet.create({
     minHeight: layout.controlHeight,
     paddingHorizontal: spacing.xl,
     alignSelf: 'stretch',
+  },
+  compact: {
+    minHeight: layout.minTouchTarget,
+    paddingHorizontal: spacing.lg,
   },
   text: {
     paddingHorizontal: spacing.md,

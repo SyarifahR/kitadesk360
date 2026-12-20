@@ -20,7 +20,7 @@ export { ListRow } from './ListRow';
 export { IconCircle } from './IconCircle';
 export { ProgressBar, clampProgress } from './ProgressBar';
 export { Screen } from './Screen';
-export { SelectField } from './SelectField';
+export { MultiSelectField, SelectField } from './SelectField';
 export type { SelectOption } from './SelectField';
 export { TextField } from './TextField';
 export type { TextFieldProps } from './TextField';

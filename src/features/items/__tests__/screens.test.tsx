@@ -16,7 +16,6 @@ import {
   listenToComments,
   setMyDone,
   setMyReminders,
-  declineItem,
   deleteItem,
   listenToClosedItems,
   listenToItem,
@@ -288,10 +287,10 @@ describe('ItemDetailScreen', () => {
     showItem(shared);
     await render(<ItemDetailScreen />);
     expect(screen.getByText(/Only the PIC, Aina Rahman, can/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Mark Done' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Status: To do' })).toBeDisabled();
     expect(screen.queryByLabelText('Done')).toBeNull();
-    expect(screen.getByText('My reminders')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Remind me 1 day before' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'My reminders: Off' }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: '1 day before' }));
     expect(setMyReminders).toHaveBeenCalledWith('u2', 'org1', 'i2', [1440]);
     await fireEvent.press(screen.getByRole('button', { name: 'Mark my part done' }));
     expect(setMyDone).toHaveBeenCalledWith('org1', shared, 'u2', true);
@@ -301,7 +300,7 @@ describe('ItemDetailScreen', () => {
     signInAs('u1', 'member');
     showItem({ ...assigned, acceptedUids: ['u1', 'u2'], doneUids: ['u2'] });
     await render(<ItemDetailScreen />);
-    expect(screen.getByRole('button', { name: 'Mark Done' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Status: To do' })).toBeEnabled();
     expect(screen.getByLabelText('Done')).toBeTruthy();
     expect(screen.getByText('1 of 1 people involved ticked their part done.')).toBeTruthy();
   });
@@ -348,11 +347,11 @@ describe('ItemDetailScreen', () => {
     await render(<ItemDetailScreen />);
     expect(screen.getByText('Waiting for you')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Edit item' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Mark Done' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Status: To do' })).toBeDisabled();
     expect(screen.getByText(/Waiting to accept/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));
     await fireEvent.changeText(screen.getByLabelText('Your feedback'), 'Can we move this to Thursday?');
-    await fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Send' }));
     expect(addComment).toHaveBeenCalledWith('org1', assigned, 'u2', 'Can we move this to Thursday?', [], ['u0']);
     expect(acceptItem).not.toHaveBeenCalled();
     expect(await screen.findByText('Feedback sent. The task stays waiting until you accept it.')).toBeTruthy();
@@ -376,7 +375,8 @@ describe('ItemDetailScreen', () => {
     signInAs('u1', 'member');
     showItem(item);
     await render(<ItemDetailScreen />);
-    await fireEvent.press(screen.getByRole('button', { name: 'Mark Done' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Status: To do' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
     expect(updateItem).toHaveBeenCalledWith('org1', item, expect.objectContaining({ status: 'done' }), 'u1', {
       action: 'status',
       summary: 'Status To do → Done',
@@ -412,19 +412,12 @@ describe('ItemDetailScreen', () => {
     expect(screen.queryByRole('button', { name: 'Mark Done' })).toBeNull();
   });
 
-  it('lets an assignee decline with a reason, but not delete', async () => {
+  it('does not offer delete or decline to people involved', async () => {
     signInAs('u2', 'member');
     showItem(assigned);
     await render(<ItemDetailScreen />);
     expect(screen.queryByRole('button', { name: 'Delete item' })).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: /decline/ }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Decline and notify' }));
-    expect(screen.getByText('Tell the creator why, so they can reassign it.')).toBeTruthy();
-    expect(declineItem).not.toHaveBeenCalled();
-    await fireEvent.changeText(screen.getByLabelText('Why are you declining?'), 'This client is in my colleague’s area');
-    await fireEvent.press(screen.getByRole('button', { name: 'Decline and notify' }));
-    expect(declineItem).toHaveBeenCalledWith('org1', assigned, 'u2', 'This client is in my colleague’s area');
-    expect(await screen.findByText('Declined. Hana Ismail has been told.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /decline/i })).toBeNull();
   });
 });
 

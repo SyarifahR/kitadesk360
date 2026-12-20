@@ -1,7 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { Pressable, ScrollView, TextInput, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 
 import { AppText, Avatar, Card, FormMessage } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
@@ -34,6 +34,7 @@ type Props = {
 
 export function CommentsCard({ orgId, item, uid, byUid, timeZone, now }: Props) {
   const colors = useColors();
+  const { height } = useWindowDimensions();
   const styles = useStyles();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const [comments, setComments] = useState<ItemComment[] | null>(null);
@@ -100,7 +101,7 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now }: Props) 
   const list = comments ?? [];
 
   return (
-    <Card style={styles.card}>
+    <Card style={[styles.card, { maxHeight: Math.round(height * 0.6) }]}>
       <View style={styles.head}>
         <AppText variant="h3" accessibilityRole="header" style={styles.flex}>
           Comments
@@ -288,7 +289,9 @@ const useStyles = makeStyles((colors) => ({
     flex: 1,
   },
   thread: {
-    maxHeight: 340,
+    flexGrow: 0,
+    flexShrink: 1,
+    minHeight: 96,
     borderRadius: radius.control,
     backgroundColor: colors.surfaceMuted,
   },

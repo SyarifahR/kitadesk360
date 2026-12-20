@@ -17,9 +17,10 @@ type Props<T extends string> = {
   onChange: (value: T) => void;
   disabled?: boolean;
   error?: string;
+  compact?: boolean;
 };
 
-export function SelectField<T extends string>({ label, value, options, onChange, disabled, error }: Props<T>) {
+export function SelectField<T extends string>({ label, value, options, onChange, disabled, error, compact }: Props<T>) {
   const colors = useColors();
   const styles = useStyles();
   const [open, setOpen] = useState(false);
@@ -34,8 +35,10 @@ export function SelectField<T extends string>({ label, value, options, onChange,
   };
 
   return (
-    <View style={styles.wrapper}>
-      <AppText variant="label">{label}</AppText>
+    <View style={[styles.wrapper, compact && styles.wrapperCompact]}>
+      <AppText variant={compact ? 'caption' : 'label'} color={compact ? colors.textSecondary : undefined}>
+        {label}
+      </AppText>
       <Pressable
         onPress={() => setOpen(true)}
         disabled={disabled}
@@ -44,15 +47,16 @@ export function SelectField<T extends string>({ label, value, options, onChange,
         accessibilityHint="Opens a list to choose from"
         style={({ pressed }) => [
           styles.field,
+          compact && styles.fieldCompact,
           pressed && styles.pressed,
           !!error && styles.errored,
           disabled && styles.disabled,
         ]}
       >
-        <AppText variant="body" style={styles.value}>
+        <AppText variant={compact ? 'label' : 'body'} numberOfLines={1} style={styles.value}>
           {selected}
         </AppText>
-        <MaterialIcons name="expand-more" size={24} color={colors.textSecondary} aria-hidden />
+        {disabled ? null : <MaterialIcons name="expand-more" size={compact ? 20 : 24} color={colors.textSecondary} aria-hidden />}
       </Pressable>
       {error ? (
         <AppText variant="caption" color={colors.errorText}>
@@ -94,9 +98,96 @@ export function SelectField<T extends string>({ label, value, options, onChange,
   );
 }
 
+type MultiProps<T extends string> = {
+  label: string;
+  values: readonly T[];
+  options: readonly SelectOption<T>[];
+  onChange: (values: T[]) => void;
+  summary: (values: readonly T[]) => string;
+  helper?: string;
+  compact?: boolean;
+};
+
+export function MultiSelectField<T extends string>({ label, values, options, onChange, summary, helper, compact }: MultiProps<T>) {
+  const colors = useColors();
+  const styles = useStyles();
+  const [open, setOpen] = useState(false);
+  const insets = useSafeAreaInsets();
+  const text = summary(values);
+
+  const toggle = (value: T) =>
+    onChange(options.map((o) => o.value).filter((v) => (v === value ? !values.includes(v) : values.includes(v))));
+
+  return (
+    <View style={[styles.wrapper, compact && styles.wrapperCompact]}>
+      <AppText variant={compact ? 'caption' : 'label'} color={compact ? colors.textSecondary : undefined}>
+        {label}
+      </AppText>
+      <Pressable
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${text}`}
+        accessibilityHint="Opens a list to choose from"
+        style={({ pressed }) => [styles.field, compact && styles.fieldCompact, pressed && styles.pressed]}
+      >
+        <AppText variant={compact ? 'label' : 'body'} numberOfLines={1} style={styles.value}>
+          {text}
+        </AppText>
+        <MaterialIcons name="expand-more" size={compact ? 20 : 24} color={colors.textSecondary} aria-hidden />
+      </Pressable>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable style={styles.backdrop} onPress={() => setOpen(false)} accessibilityLabel="Close list" />
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]}>
+          <AppText variant="h3" accessibilityRole="header" style={styles.sheetTitle}>
+            {label}
+          </AppText>
+          {helper ? (
+            <AppText variant="caption" color={colors.textSecondary} style={styles.sheetTitle}>
+              {helper}
+            </AppText>
+          ) : null}
+          <ScrollView style={styles.list}>
+            {options.map((option) => {
+              const checked = values.includes(option.value);
+              return (
+                <Pressable
+                  key={option.value}
+                  onPress={() => toggle(option.value)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked }}
+                  accessibilityLabel={option.label}
+                  style={({ pressed }) => [styles.option, (pressed || checked) && styles.optionSelected]}
+                >
+                  <AppText variant="body" color={checked ? colors.primary : colors.textPrimary} style={styles.value}>
+                    {option.label}
+                  </AppText>
+                  <MaterialIcons
+                    name={checked ? 'check-box' : 'check-box-outline-blank'}
+                    size={22}
+                    color={checked ? colors.primary : colors.textSecondary}
+                    aria-hidden
+                  />
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          <TextButton label="Done" onPress={() => setOpen(false)} />
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
 const useStyles = makeStyles((colors) => ({
   wrapper: {
     gap: spacing.sm,
+  },
+  wrapperCompact: {
+    gap: spacing.xs,
+  },
+  fieldCompact: {
+    minHeight: layout.minTouchTarget,
+    paddingHorizontal: spacing.md,
   },
   field: {
     minHeight: layout.controlHeight,

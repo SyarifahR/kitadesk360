@@ -8,13 +8,14 @@ import { Backdrop } from './Backdrop';
 
 type Props = {
   header?: ReactNode;
+  pinned?: ReactNode;
   children: ReactNode;
   scroll?: boolean;
   wide?: boolean;
   bottomInset?: boolean;
 };
 
-export function Screen({ header, children, scroll = true, wide = false, bottomInset = true }: Props) {
+export function Screen({ header, pinned, children, scroll = true, wide = false, bottomInset = true }: Props) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const maxWidth = wide ? layout.maxDashboardWidth : layout.maxContentWidth;
@@ -25,16 +26,14 @@ export function Screen({ header, children, scroll = true, wide = false, bottomIn
   return (
     <View style={[styles.root, { paddingLeft: insets.left, paddingRight: insets.right }]}>
       <Backdrop />
+      {header}
+      {pinned ? <View style={[styles.pinned, { maxWidth }]}>{pinned}</View> : null}
       {scroll ? (
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          {header}
+        <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           {body}
         </ScrollView>
       ) : (
-        <>
-          {header}
-          {body}
-        </>
+        body
       )}
     </View>
   );
@@ -45,8 +44,18 @@ const useStyles = makeStyles((colors) => ({
     flex: 1,
     backgroundColor: colors.background,
   },
+  flex: {
+    flex: 1,
+  },
   scroll: {
     flexGrow: 1,
+  },
+  pinned: {
+    width: '100%',
+    alignSelf: 'center',
+    paddingHorizontal: layout.screenPadding,
+    paddingTop: spacing.sm,
+    gap: spacing.sm,
   },
   content: {
     width: '100%',
