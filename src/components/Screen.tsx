@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Dimensions, Keyboard, TextInput, View, type ScrollViewInstance } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -24,6 +24,32 @@ export function Screen({ header, pinned, pinnedFlush = false, scrollY, children,
   const ownScrollY = useSharedValue(0);
   const offset = scrollY ?? ownScrollY;
   const [pinnedHeight, setPinnedHeight] = useState(0);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+
+  useEffect(() => {
+    if (!scroll) return undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const shown = Keyboard.addListener('keyboardDidShow', (e) => {
+      const height = e.endCoordinates.height;
+      const keyboardTop = Math.min(e.endCoordinates.screenY, Dimensions.get('window').height - height);
+      setKeyboardHeight(height);
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const input = TextInput.State.currentlyFocusedInput();
+        input?.measureInWindow((_x, y, _w, h) => {
+          const overlap = y + h + spacing.md - keyboardTop;
+          if (overlap > 0) scrollRef.current?.scrollTo({ y: offset.get() + overlap, animated: true });
+        });
+      }, 50);
+    });
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboardHeight(0));
+    return () => {
+      clearTimeout(timer);
+      shown.remove();
+      hidden.remove();
+    };
+  }, [scroll, offset]);
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
       offset.set(Math.max(0, event.contentOffset.y));
@@ -31,7 +57,7 @@ export function Screen({ header, pinned, pinnedFlush = false, scrollY, children,
   });
   const maxWidth = wide ? layout.maxDashboardWidth : layout.maxContentWidth;
   const body = (
-    <View style={[styles.content, { maxWidth, paddingBottom: (bottomInset ? insets.bottom : 0) + spacing.xl }]}>{children}</View>
+    <View style={[styles.content, { maxWidth, paddingBottom: Math.max(bottomInset ? insets.bottom : 0, keyboardHeight) + spacing.xl }]}>{children}</View>
   );
   const pinnedArea = pinned ? (
     <View
@@ -50,6 +76,7 @@ export function Screen({ header, pinned, pinnedFlush = false, scrollY, children,
         <View style={styles.flex}>
           <Animated.ScrollView
             testID="screen-scroll"
+            ref={scrollRef}
             style={styles.flex}
             contentContainerStyle={[styles.scroll, pinned ? { paddingTop: pinnedHeight } : null]}
             keyboardShouldPersistTaps="handled"

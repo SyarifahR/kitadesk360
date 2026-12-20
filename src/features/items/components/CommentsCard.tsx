@@ -1,7 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, TextInput, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
+import { Pressable, ScrollView, TextInput, useWindowDimensions, View, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 
 import { AppText, Avatar, Card, FormMessage } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
@@ -43,6 +43,7 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now }: Props) 
   const [sending, setSending] = useState(false);
   const [selected, setSelected] = useState<ItemComment | null>(null);
   const [editing, setEditing] = useState<ItemComment | null>(null);
+  const inputRef = useRef<TextInputInstance>(null);
 
   useEffect(
     () => listenToComments(orgId, item.id, setComments, () => setError('Could not load comments.')),
@@ -82,6 +83,7 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now }: Props) 
     setEditing(comment);
     setText(comment.text);
     setError(null);
+    setTimeout(() => inputRef.current?.focus(), 0);
   };
 
   const cancelEdit = () => {
@@ -230,6 +232,7 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now }: Props) 
       ) : null}
       <View style={styles.composer}>
         <TextInput
+          ref={inputRef}
           value={text}
           onChangeText={(v) => {
             setText(v);
