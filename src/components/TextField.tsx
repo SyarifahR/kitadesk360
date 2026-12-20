@@ -26,6 +26,7 @@ export function TextField({ label, error, helper, password = false, onFocus, onB
       <View
         style={[
           styles.field,
+          rest.multiline ? styles.fieldMultiline : null,
           focused ? styles.focused : null,
           error ? styles.errored : null,
         ]}
@@ -48,7 +49,7 @@ export function TextField({ label, error, helper, password = false, onFocus, onB
             setFocused(false);
             onBlur?.(e);
           }}
-          style={styles.input}
+          style={[styles.input, rest.multiline ? styles.multiline : null]}
         />
         {password ? (
           <Pressable
@@ -103,6 +104,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     minHeight: layout.controlHeight - 3,
+  },
+  multiline: {
+    minHeight: 112,
+    textAlignVertical: 'top',
+  },
+  fieldMultiline: {
+    alignItems: 'stretch',
   },
   toggle: {
     width: layout.minTouchTarget,

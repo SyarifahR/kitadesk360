@@ -21,3 +21,8 @@ All notable changes to KitaDesk360 are listed here.
 - Optional profile photo: pick one from your phone or computer, change or remove it any time. Without one, your initials show.
 - Organisation settings: the Owner changes the name, time zone, currency and working hours (picked from a list of times, no typing); everyone else sees a summary.
 - Team members: the Owner makes people Managers or Members; the Owner removes anyone, and Managers remove Members. A removed person can join another team.
+- Items: create appointments (client, phone, location), meetings (attendees, location) and tasks (due date), with priority, status, notes and reminder choices. Dates come from a calendar picker and times from a list.
+- Items tab: your open items or the whole team's, grouped by day with overdue items first, filters by type, and a Done view for the last 30 days.
+- Item details: change status in one tap, Call or WhatsApp the client, duplicate, edit, and delete with a few seconds to undo.
+- Members create items for themselves and edit their own; Owners and Managers can assign items to anyone and edit all items.
+- Every create, edit, status change, reassignment and delete is recorded in the team's change history (screens for it come in a later step).

@@ -1,0 +1,429 @@
+import { TZDate } from '@date-fns/tz';
+import { addDays, addMinutes, format } from 'date-fns';
+
+import type { Permission } from '@/features/organisation/logic';
+
+export const ITEM_TYPES = ['appointment', 'meeting', 'task'] as const;
+export type ItemType = (typeof ITEM_TYPES)[number];
+
+export const PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
+export type Priority = (typeof PRIORITIES)[number];
+
+export const STATUSES = ['todo', 'in_progress', 'done', 'cancelled'] as const;
+export type ItemStatus = (typeof STATUSES)[number];
+
+export const OPEN_STATUSES: readonly ItemStatus[] = ['todo', 'in_progress'];
+
+export const REMINDER_OFFSETS = [0, 10, 30, 60, 1440] as const;
+export type ReminderOffset = (typeof REMINDER_OFFSETS)[number];
+
+export const ITEM_LIMITS = {
+  title: 100,
+  notes: 2000,
+  clientName: 100,
+  clientPhone: 30,
+  location: 200,
+  attendees: 50,
+} as const;
+
+export const typeLabels: Record<ItemType, string> = {
+  appointment: 'Appointment',
+  meeting: 'Meeting',
+  task: 'Task',
+};
+
+export const typeIcons = {
+  appointment: 'handshake',
+  meeting: 'groups',
+  task: 'task-alt',
+} as const satisfies Record<ItemType, string>;
+
+export const priorityLabels: Record<Priority, string> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  urgent: 'Urgent',
+};
+
+export const statusLabels: Record<ItemStatus, string> = {
+  todo: 'To do',
+  in_progress: 'In progress',
+  done: 'Done',
+  cancelled: 'Cancelled',
+};
+
+export const reminderLabels: Record<ReminderOffset, string> = {
+  0: 'At the time',
+  10: '10 minutes before',
+  30: '30 minutes before',
+  60: '1 hour before',
+  1440: '1 day before',
+};
+
+export type Item = {
+  id: string;
+  type: ItemType;
+  title: string;
+  notes: string;
+  priority: Priority;
+  status: ItemStatus;
+  startAt: number;
+  endAt: number | null;
+  assigneeUid: string;
+  createdBy: string;
+  attendeeUids: string[];
+  clientName: string | null;
+  clientPhone: string | null;
+  location: string | null;
+  reminderOffsets: ReminderOffset[];
+  sortOrder: number;
+  demo: boolean;
+};
+
+export type ItemFields = Omit<Item, 'id' | 'createdBy' | 'demo'>;
+
+export type ItemDraft = {
+  type: ItemType;
+  title: string;
+  notes: string;
+  priority: Priority;
+  status: ItemStatus;
+  date: string;
+  startTime: string;
+  endTime: string;
+  assigneeUid: string;
+  attendeeUids: string[];
+  clientName: string;
+  clientPhone: string;
+  location: string;
+  reminderOffsets: ReminderOffset[];
+};
+
+export type ItemErrors = Partial<Record<'title' | 'notes' | 'date' | 'endTime' | 'clientName' | 'clientPhone' | 'location' | 'assigneeUid', string>>;
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function isOpen(status: ItemStatus): boolean {
+  return OPEN_STATUSES.includes(status);
+}
+
+export function hasEnd(type: ItemType): boolean {
+  return type !== 'task';
+}
+
+export function hasClient(type: ItemType): boolean {
+  return type === 'appointment';
+}
+
+export function hasAttendees(type: ItemType): boolean {
+  return type === 'meeting';
+}
+
+function parseDate(date: string): [number, number, number] | null {
+  if (!DATE_PATTERN.test(date)) return null;
+  const [y, m, d] = date.split('-').map(Number);
+  const check = new Date(Date.UTC(y, m - 1, d));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) return null;
+  return [y, m - 1, d];
+}
+
+export function toInstant(date: string, time: string, timeZone: string): number | null {
+  const parts = parseDate(date);
+  if (!parts || !TIME_PATTERN.test(time)) return null;
+  const [h, min] = time.split(':').map(Number);
+  return new TZDate(parts[0], parts[1], parts[2], h, min, 0, timeZone).getTime();
+}
+
+export function zoned(ms: number, timeZone: string): TZDate {
+  return new TZDate(ms, timeZone);
+}
+
+export function dateKey(ms: number, timeZone: string): string {
+  return format(zoned(ms, timeZone), 'yyyy-MM-dd');
+}
+
+export function timeKey(ms: number, timeZone: string): string {
+  return format(zoned(ms, timeZone), 'HH:mm');
+}
+
+export function addMinutesToTime(time: string, minutes: number): string {
+  if (!TIME_PATTERN.test(time)) return time;
+  const [h, m] = time.split(':').map(Number);
+  const total = Math.min(23 * 60 + 45, h * 60 + m + minutes);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+export function minutesBetween(start: string, end: string): number {
+  if (!TIME_PATTERN.test(start) || !TIME_PATTERN.test(end)) return 0;
+  const [sh, sm] = start.split(':').map(Number);
+  const [eh, em] = end.split(':').map(Number);
+  return eh * 60 + em - (sh * 60 + sm);
+}
+
+export function nextSlot(now: number, timeZone: string, stepMinutes = 30): { date: string; time: string } {
+  const local = zoned(now, timeZone);
+  const minutes = local.getHours() * 60 + local.getMinutes();
+  const rounded = Math.ceil((minutes + 1) / stepMinutes) * stepMinutes;
+  const slot = addMinutes(new TZDate(local.getFullYear(), local.getMonth(), local.getDate(), 0, 0, 0, timeZone), rounded);
+  return { date: format(slot, 'yyyy-MM-dd'), time: format(slot, 'HH:mm') };
+}
+
+export function newDraft(options: {
+  type: ItemType;
+  now: number;
+  timeZone: string;
+  assigneeUid: string;
+  date?: string;
+  time?: string;
+}): ItemDraft {
+  const slot = nextSlot(options.now, options.timeZone);
+  const date = options.date && parseDate(options.date) ? options.date : slot.date;
+  const startTime = options.time && TIME_PATTERN.test(options.time) ? options.time : slot.time;
+  return {
+    type: options.type,
+    title: '',
+    notes: '',
+    priority: 'medium',
+    status: 'todo',
+    date,
+    startTime,
+    endTime: addMinutesToTime(startTime, 60),
+    assigneeUid: options.assigneeUid,
+    attendeeUids: [],
+    clientName: '',
+    clientPhone: '',
+    location: '',
+    reminderOffsets: defaultReminders(options.type),
+  };
+}
+
+export function defaultReminders(type: ItemType): ReminderOffset[] {
+  return type === 'task' ? [0] : [30];
+}
+
+export function changeType(draft: ItemDraft, type: ItemType): ItemDraft {
+  const untouched = draft.reminderOffsets.join() === defaultReminders(draft.type).join();
+  return { ...draft, type, reminderOffsets: untouched ? defaultReminders(type) : draft.reminderOffsets };
+}
+
+export function itemToDraft(item: Item, timeZone: string): ItemDraft {
+  return {
+    type: item.type,
+    title: item.title,
+    notes: item.notes,
+    priority: item.priority,
+    status: item.status,
+    date: dateKey(item.startAt, timeZone),
+    startTime: timeKey(item.startAt, timeZone),
+    endTime: item.endAt != null ? timeKey(item.endAt, timeZone) : addMinutesToTime(timeKey(item.startAt, timeZone), 60),
+    assigneeUid: item.assigneeUid,
+    attendeeUids: item.attendeeUids,
+    clientName: item.clientName ?? '',
+    clientPhone: item.clientPhone ?? '',
+    location: item.location ?? '',
+    reminderOffsets: item.reminderOffsets,
+  };
+}
+
+export function duplicateDraft(item: Item, timeZone: string): ItemDraft {
+  return { ...itemToDraft(item, timeZone), title: copyTitle(item.title), status: 'todo' };
+}
+
+export function copyTitle(title: string): string {
+  const next = `${title} (copy)`;
+  return next.length <= ITEM_LIMITS.title ? next : title;
+}
+
+function tooLong(value: string, max: number) {
+  return value.trim().length > max;
+}
+
+export function validateItemDraft(draft: ItemDraft): ItemErrors {
+  const errors: ItemErrors = {};
+  const title = draft.title.trim();
+  if (!title) errors.title = 'Give it a short title.';
+  else if (title.length > ITEM_LIMITS.title) errors.title = `Keep the title under ${ITEM_LIMITS.title} characters.`;
+  if (tooLong(draft.notes, ITEM_LIMITS.notes)) errors.notes = `Keep notes under ${ITEM_LIMITS.notes} characters.`;
+  if (!parseDate(draft.date)) errors.date = 'Pick a date.';
+  if (hasEnd(draft.type) && TIME_PATTERN.test(draft.startTime) && TIME_PATTERN.test(draft.endTime)) {
+    if (draft.endTime <= draft.startTime) errors.endTime = 'End time must be after the start time.';
+  }
+  if (!draft.assigneeUid) errors.assigneeUid = 'Choose who it is for.';
+  if (hasClient(draft.type)) {
+    if (tooLong(draft.clientName, ITEM_LIMITS.clientName)) errors.clientName = 'That name is too long.';
+    if (tooLong(draft.clientPhone, ITEM_LIMITS.clientPhone)) errors.clientPhone = 'That number is too long.';
+    else if (draft.clientPhone.trim() && !/^[+\d][\d\s()-]*$/.test(draft.clientPhone.trim())) {
+      errors.clientPhone = 'Use digits, spaces, + or - only.';
+    }
+  }
+  if (draft.type !== 'task' && tooLong(draft.location, ITEM_LIMITS.location)) errors.location = 'That location is too long.';
+  return errors;
+}
+
+function optional(value: string): string | null {
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
+export function draftToFields(draft: ItemDraft, timeZone: string, sortOrder: number): ItemFields {
+  const startAt = toInstant(draft.date, draft.startTime, timeZone);
+  if (startAt == null) throw new Error('Pick a valid date and time.');
+  const endAt = hasEnd(draft.type) ? toInstant(draft.date, draft.endTime, timeZone) : null;
+  const reminderOffsets = REMINDER_OFFSETS.filter((o) => draft.reminderOffsets.includes(o));
+  return {
+    type: draft.type,
+    title: draft.title.trim(),
+    notes: draft.notes.trim(),
+    priority: draft.priority,
+    status: draft.status,
+    startAt,
+    endAt,
+    assigneeUid: draft.assigneeUid,
+    attendeeUids: hasAttendees(draft.type) ? [...new Set(draft.attendeeUids)].slice(0, ITEM_LIMITS.attendees) : [],
+    clientName: hasClient(draft.type) ? optional(draft.clientName) : null,
+    clientPhone: hasClient(draft.type) ? optional(draft.clientPhone) : null,
+    location: draft.type === 'task' ? null : optional(draft.location),
+    reminderOffsets,
+    sortOrder,
+  };
+}
+
+export function toggleValue<T>(list: readonly T[], value: T): T[] {
+  return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+}
+
+export function isOverdue(item: Pick<Item, 'status' | 'startAt' | 'endAt'>, now: number): boolean {
+  return isOpen(item.status) && (item.endAt ?? item.startAt) < now;
+}
+
+const priorityRank: Record<Priority, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
+
+export function compareByTime(a: Item, b: Item): number {
+  return a.startAt - b.startAt || priorityRank[a.priority] - priorityRank[b.priority] || a.title.localeCompare(b.title);
+}
+
+export function canEditItem(
+  item: Pick<Item, 'assigneeUid' | 'createdBy'>,
+  uid: string,
+  permission: Permission | undefined,
+): boolean {
+  return permission === 'owner' || permission === 'manager' || item.assigneeUid === uid || item.createdBy === uid;
+}
+
+export function canAssignOthers(permission: Permission | undefined): boolean {
+  return permission === 'owner' || permission === 'manager';
+}
+
+export function formatWhen(item: Pick<Item, 'type' | 'startAt' | 'endAt'>, timeZone: string, now: number): string {
+  const start = zoned(item.startAt, timeZone);
+  const day = dayLabel(item.startAt, timeZone, now);
+  const time = format(start, 'h:mm a');
+  if (item.type === 'task') return `Due ${day}, ${time}`;
+  const end = item.endAt != null ? format(zoned(item.endAt, timeZone), 'h:mm a') : null;
+  return end ? `${day}, ${time} – ${end}` : `${day}, ${time}`;
+}
+
+export function dayLabel(ms: number, timeZone: string, now: number): string {
+  const key = dateKey(ms, timeZone);
+  const today = zoned(now, timeZone);
+  if (key === format(today, 'yyyy-MM-dd')) return 'Today';
+  if (key === format(addDays(today, 1), 'yyyy-MM-dd')) return 'Tomorrow';
+  if (key === format(addDays(today, -1), 'yyyy-MM-dd')) return 'Yesterday';
+  const sameYear = zoned(ms, timeZone).getFullYear() === today.getFullYear();
+  return format(zoned(ms, timeZone), sameYear ? 'EEE d MMM' : 'EEE d MMM yyyy');
+}
+
+export function formatDateLong(date: string): string {
+  const parts = parseDate(date);
+  if (!parts) return date;
+  return format(new Date(parts[0], parts[1], parts[2]), 'EEEE d MMMM yyyy');
+}
+
+export function whatsappNumber(phone: string, countryCode = '60'): string | null {
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 8) return null;
+  if (phone.trim().startsWith('+')) return digits;
+  if (digits.startsWith('00')) return digits.slice(2);
+  if (digits.startsWith('0')) return countryCode + digits.slice(1);
+  return digits;
+}
+
+export function whatsappUrl(phone: string): string | null {
+  const number = whatsappNumber(phone);
+  return number ? `https://wa.me/${number}` : null;
+}
+
+export function telUrl(phone: string): string | null {
+  const cleaned = phone.trim().replace(/[^\d+]/g, '');
+  return cleaned.replace(/\D/g, '').length >= 6 ? `tel:${cleaned}` : null;
+}
+
+export type ActivityAction = 'create' | 'edit' | 'status' | 'reassign' | 'delete' | 'reorder';
+
+export function describeChanges(
+  before: ItemFields,
+  after: ItemFields,
+  nameOf: (uid: string) => string,
+  timeZone: string,
+): { action: ActivityAction; summary: string } {
+  const parts: string[] = [];
+  let action: ActivityAction = 'edit';
+  if (before.assigneeUid !== after.assigneeUid) {
+    parts.push(`reassigned from ${nameOf(before.assigneeUid)} to ${nameOf(after.assigneeUid)}`);
+    action = 'reassign';
+  }
+  if (before.status !== after.status) {
+    parts.push(`status ${statusLabels[before.status]} → ${statusLabels[after.status]}`);
+    if (action === 'edit') action = 'status';
+  }
+  if (before.title !== after.title) parts.push(`title "${before.title}" → "${after.title}"`);
+  if (before.priority !== after.priority) {
+    parts.push(`priority ${priorityLabels[before.priority]} → ${priorityLabels[after.priority]}`);
+  }
+  if (before.startAt !== after.startAt || before.endAt !== after.endAt) {
+    const fmt = (ms: number) => format(zoned(ms, timeZone), 'd MMM h:mm a');
+    parts.push(`time ${fmt(before.startAt)} → ${fmt(after.startAt)}`);
+  }
+  if (before.type !== after.type) parts.push(`type ${typeLabels[before.type]} → ${typeLabels[after.type]}`);
+  const detailKeys = ['notes', 'clientName', 'clientPhone', 'location'] as const;
+  if (detailKeys.some((k) => before[k] !== after[k]) || before.attendeeUids.join() !== after.attendeeUids.join()) {
+    parts.push('details updated');
+  }
+  if (before.reminderOffsets.join() !== after.reminderOffsets.join()) parts.push('reminders changed');
+  if (parts.length > 1 && action === 'status') action = 'edit';
+  const summary = parts.length ? capitalise(parts.join('; ')) : 'No changes';
+  return { action, summary: summary.slice(0, 300) };
+}
+
+function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function hasChanges(before: ItemFields, after: ItemFields): boolean {
+  return (Object.keys(after) as (keyof ItemFields)[]).some((key) => {
+    if (key === 'sortOrder') return false;
+    const a = before[key];
+    const b = after[key];
+    return Array.isArray(a) && Array.isArray(b) ? a.join() !== b.join() : a !== b;
+  });
+}
+
+export function itemFieldsOf(item: Item): ItemFields {
+  return {
+    type: item.type,
+    title: item.title,
+    notes: item.notes,
+    priority: item.priority,
+    status: item.status,
+    startAt: item.startAt,
+    endAt: item.endAt,
+    assigneeUid: item.assigneeUid,
+    attendeeUids: item.attendeeUids,
+    clientName: item.clientName,
+    clientPhone: item.clientPhone,
+    location: item.location,
+    reminderOffsets: item.reminderOffsets,
+    sortOrder: item.sortOrder,
+  };
+}

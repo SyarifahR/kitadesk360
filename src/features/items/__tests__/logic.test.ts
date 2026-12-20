@@ -1,0 +1,229 @@
+import {
+  addMinutesToTime,
+  canAssignOthers,
+  canEditItem,
+  changeType,
+  compareByTime,
+  copyTitle,
+  dayLabel,
+  describeChanges,
+  draftToFields,
+  duplicateDraft,
+  formatWhen,
+  hasChanges,
+  isOverdue,
+  itemFieldsOf,
+  itemToDraft,
+  minutesBetween,
+  newDraft,
+  nextSlot,
+  telUrl,
+  toInstant,
+  toggleValue,
+  validateItemDraft,
+  whatsappNumber,
+  whatsappUrl,
+  type Item,
+  type ItemDraft,
+} from '../logic';
+import { parseItem } from '../model';
+
+const KL = 'Asia/Kuala_Lumpur';
+const at = (iso: string) => new Date(iso).getTime();
+const NOW = at('2026-12-20T02:10:00Z');
+
+const baseItem: Item = {
+  id: 'i1',
+  type: 'appointment',
+  title: 'Demo with ABC',
+  notes: '',
+  priority: 'medium',
+  status: 'todo',
+  startAt: at('2026-12-21T02:00:00Z'),
+  endAt: at('2026-12-21T03:00:00Z'),
+  assigneeUid: 'u1',
+  createdBy: 'u1',
+  attendeeUids: [],
+  clientName: 'Encik Ali',
+  clientPhone: '012-345 6789',
+  location: 'PJ',
+  reminderOffsets: [30],
+  sortOrder: 1,
+  demo: false,
+};
+
+function draft(patch: Partial<ItemDraft> = {}): ItemDraft {
+  return { ...newDraft({ type: 'appointment', now: NOW, timeZone: KL, assigneeUid: 'u1' }), title: 'Visit', ...patch };
+}
+
+describe('times in the organisation time zone', () => {
+  it('turns a local date and time into an instant', () => {
+    expect(toInstant('2026-12-20', '09:30', KL)).toBe(at('2026-12-20T01:30:00Z'));
+    expect(toInstant('2026-02-30', '09:30', KL)).toBeNull();
+    expect(toInstant('2026-12-20', '25:00', KL)).toBeNull();
+  });
+
+  it('suggests the next half-hour slot', () => {
+    expect(nextSlot(NOW, KL)).toEqual({ date: '2026-12-20', time: '10:30' });
+    expect(nextSlot(at('2026-12-20T15:50:00Z'), KL)).toEqual({ date: '2026-12-21', time: '00:00' });
+  });
+
+  it('adds and measures minutes', () => {
+    expect(addMinutesToTime('09:30', 60)).toBe('10:30');
+    expect(addMinutesToTime('23:30', 60)).toBe('23:45');
+    expect(minutesBetween('09:00', '10:15')).toBe(75);
+  });
+});
+
+describe('drafts', () => {
+  it('starts a new draft with sensible defaults', () => {
+    const d = newDraft({ type: 'task', now: NOW, timeZone: KL, assigneeUid: 'u1' });
+    expect(d).toMatchObject({ date: '2026-12-20', startTime: '10:30', status: 'todo', priority: 'medium', reminderOffsets: [0] });
+    expect(newDraft({ type: 'meeting', now: NOW, timeZone: KL, assigneeUid: 'u1', date: '2026-12-24', time: '14:00' })).toMatchObject({
+      date: '2026-12-24',
+      startTime: '14:00',
+      endTime: '15:00',
+    });
+  });
+
+  it('switches the default reminder with the type unless it was changed', () => {
+    const task = newDraft({ type: 'task', now: NOW, timeZone: KL, assigneeUid: 'u1' });
+    expect(changeType(task, 'meeting').reminderOffsets).toEqual([30]);
+    expect(changeType({ ...task, reminderOffsets: [1440] }, 'meeting').reminderOffsets).toEqual([1440]);
+  });
+
+  it('round-trips an item through a draft', () => {
+    const d = itemToDraft(baseItem, KL);
+    expect(d).toMatchObject({ date: '2026-12-21', startTime: '10:00', endTime: '11:00', clientName: 'Encik Ali' });
+    expect(draftToFields(d, KL, 1)).toEqual(itemFieldsOf(baseItem));
+  });
+
+  it('duplicates as a fresh to-do with a copy title', () => {
+    expect(duplicateDraft({ ...baseItem, status: 'done' }, KL)).toMatchObject({ title: 'Demo with ABC (copy)', status: 'todo' });
+    expect(copyTitle('x'.repeat(100))).toBe('x'.repeat(100));
+  });
+
+  it('drops fields that do not apply to the type', () => {
+    const fields = draftToFields(
+      draft({ type: 'task', clientName: 'A', location: 'B', attendeeUids: ['u2'], reminderOffsets: [1440, 0] }),
+      KL,
+      5,
+    );
+    expect(fields).toMatchObject({ endAt: null, clientName: null, location: null, attendeeUids: [], reminderOffsets: [0, 1440] });
+    const meeting = draftToFields(draft({ type: 'meeting', clientName: 'A', attendeeUids: ['u2', 'u2', 'u3'] }), KL, 5);
+    expect(meeting).toMatchObject({ clientName: null, attendeeUids: ['u2', 'u3'] });
+  });
+
+  it('validates the draft', () => {
+    expect(validateItemDraft(draft())).toEqual({});
+    expect(validateItemDraft(draft({ title: '  ' })).title).toBeDefined();
+    expect(validateItemDraft(draft({ startTime: '10:00', endTime: '09:00' })).endTime).toBeDefined();
+    expect(validateItemDraft(draft({ type: 'task', startTime: '10:00', endTime: '09:00' })).endTime).toBeUndefined();
+    expect(validateItemDraft(draft({ clientPhone: 'call me' })).clientPhone).toBeDefined();
+    expect(validateItemDraft(draft({ clientPhone: '+60 12-345 6789' })).clientPhone).toBeUndefined();
+    expect(validateItemDraft(draft({ date: '' })).date).toBeDefined();
+    expect(validateItemDraft(draft({ assigneeUid: '' })).assigneeUid).toBeDefined();
+  });
+});
+
+describe('lists and labels', () => {
+  it('flags open items that are past their time', () => {
+    expect(isOverdue({ ...baseItem, endAt: NOW - 1 }, NOW)).toBe(true);
+    expect(isOverdue({ ...baseItem, endAt: NOW - 1, status: 'done' }, NOW)).toBe(false);
+    expect(isOverdue({ ...baseItem, startAt: NOW + 1, endAt: null }, NOW)).toBe(false);
+  });
+
+  it('sorts by time, then priority', () => {
+    const a = { ...baseItem, id: 'a', priority: 'low' as const };
+    const b = { ...baseItem, id: 'b', priority: 'urgent' as const };
+    const c = { ...baseItem, id: 'c', startAt: baseItem.startAt - 1 };
+    expect([a, b, c].sort(compareByTime).map((i) => i.id)).toEqual(['c', 'b', 'a']);
+  });
+
+  it('describes when an item happens', () => {
+    expect(dayLabel(NOW, KL, NOW)).toBe('Today');
+    expect(formatWhen(baseItem, KL, NOW)).toBe('Tomorrow, 10:00 AM – 11:00 AM');
+    expect(formatWhen({ ...baseItem, type: 'task', endAt: null }, KL, NOW)).toBe('Due Tomorrow, 10:00 AM');
+    expect(dayLabel(at('2026-12-25T02:00:00Z'), KL, NOW)).toBe('Fri 25 Dec');
+  });
+
+  it('builds call and WhatsApp links for Malaysian numbers', () => {
+    expect(whatsappNumber('012-345 6789')).toBe('60123456789');
+    expect(whatsappNumber('+60 12 345 6789')).toBe('60123456789');
+    expect(whatsappNumber('0065 9123 4567')).toBe('6591234567');
+    expect(whatsappNumber('123')).toBeNull();
+    expect(whatsappUrl('012-345 6789')).toBe('https://wa.me/60123456789');
+    expect(telUrl('012-345 6789')).toBe('tel:0123456789');
+    expect(telUrl('12')).toBeNull();
+  });
+
+  it('toggles values in a list', () => {
+    expect(toggleValue([1, 2], 2)).toEqual([1]);
+    expect(toggleValue([1], 2)).toEqual([1, 2]);
+  });
+});
+
+describe('permissions', () => {
+  it('lets the assignee, creator and managers edit', () => {
+    expect(canEditItem(baseItem, 'u1', 'member')).toBe(true);
+    expect(canEditItem({ ...baseItem, assigneeUid: 'u2', createdBy: 'u3' }, 'u1', 'member')).toBe(false);
+    expect(canEditItem({ ...baseItem, assigneeUid: 'u2', createdBy: 'u3' }, 'u1', 'manager')).toBe(true);
+    expect(canAssignOthers('member')).toBe(false);
+    expect(canAssignOthers('owner')).toBe(true);
+  });
+});
+
+describe('change history summaries', () => {
+  const names = (uid: string) => ({ u1: 'Aina', u2: 'Ben' })[uid] ?? 'someone';
+  const before = itemFieldsOf(baseItem);
+
+  it('names a status change', () => {
+    expect(describeChanges(before, { ...before, status: 'done' }, names, KL)).toEqual({
+      action: 'status',
+      summary: 'Status To do → Done',
+    });
+  });
+
+  it('names a reassignment', () => {
+    const result = describeChanges(before, { ...before, assigneeUid: 'u2' }, names, KL);
+    expect(result).toEqual({ action: 'reassign', summary: 'Reassigned from Aina to Ben' });
+  });
+
+  it('lists several edits', () => {
+    const result = describeChanges(
+      before,
+      { ...before, title: 'New', priority: 'high', startAt: before.startAt + 3600000, notes: 'x' },
+      names,
+      KL,
+    );
+    expect(result.action).toBe('edit');
+    expect(result.summary).toBe('Title "Demo with ABC" → "New"; priority Medium → High; time 21 Dec 10:00 AM → 21 Dec 11:00 AM; details updated');
+  });
+
+  it('notices when nothing changed', () => {
+    expect(hasChanges(before, { ...before, sortOrder: 99 })).toBe(false);
+    expect(hasChanges(before, { ...before, reminderOffsets: [0] })).toBe(true);
+  });
+});
+
+describe('parseItem', () => {
+  const ts = (ms: number) => ({ toMillis: () => ms });
+
+  it('reads a stored item', () => {
+    const item = parseItem('i1', {
+      ...baseItem,
+      startAt: ts(baseItem.startAt),
+      endAt: ts(baseItem.endAt as number),
+      reminderOffsets: [30, 7],
+      demo: true,
+    });
+    expect(item).toEqual({ ...baseItem, reminderOffsets: [30], demo: true });
+  });
+
+  it('rejects broken documents', () => {
+    expect(parseItem('i1', undefined)).toBeNull();
+    expect(parseItem('i1', { ...baseItem, type: 'party' })).toBeNull();
+    expect(parseItem('i1', { ...baseItem, startAt: 'soon' })).toBeNull();
+    expect(parseItem('i1', { ...baseItem, title: '' })).toBeNull();
+  });
+});

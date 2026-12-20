@@ -1,0 +1,449 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+
+import {
+  AppText,
+  Card,
+  Chip,
+  DateField,
+  EmptyState,
+  FormMessage,
+  GradientHeader,
+  HeaderIconButton,
+  PrimaryButton,
+  Screen,
+  SelectField,
+  TextButton,
+  TextField,
+} from '@/components';
+import { friendlyError } from '@/features/auth/logic';
+import { timeOptions } from '@/features/organisation/logic';
+import { useMembers } from '@/features/organisation/useMembers';
+import { goBack } from '@/lib/navigation';
+import { useSession } from '@/store/session';
+import { colors, spacing } from '@/theme';
+
+import { createItem, listenToItem, updateItem } from '../api';
+import {
+  addMinutesToTime,
+  canAssignOthers,
+  canEditItem,
+  changeType,
+  dateKey,
+  describeChanges,
+  draftToFields,
+  duplicateDraft,
+  hasAttendees,
+  hasChanges,
+  hasClient,
+  hasEnd,
+  itemFieldsOf,
+  itemToDraft,
+  ITEM_LIMITS,
+  ITEM_TYPES,
+  minutesBetween,
+  newDraft,
+  PRIORITIES,
+  priorityLabels,
+  REMINDER_OFFSETS,
+  reminderLabels,
+  STATUSES,
+  statusLabels,
+  toggleValue,
+  typeLabels,
+  validateItemDraft,
+  type Item,
+  type ItemDraft,
+  type ItemErrors,
+  type ItemType,
+} from '../logic';
+
+type Mode = 'new' | 'edit';
+
+function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export function ItemFormScreen({ mode }: { mode: Mode }) {
+  const params = useLocalSearchParams<{ id?: string; from?: string; type?: string; date?: string; time?: string }>();
+  const org = useSession((s) => s.org);
+  const member = useSession((s) => s.member);
+  const uid = useSession((s) => s.user?.uid ?? null);
+  const sourceId = mode === 'edit' ? firstParam(params.id) : firstParam(params.from);
+  const [source, setSource] = useState<Item | null | undefined>(sourceId ? undefined : null);
+  const [openedAt] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!org || !sourceId) return undefined;
+    let done = false;
+    const stop = listenToItem(
+      org.id,
+      sourceId,
+      (item, fromCache) => {
+        if (done || (item == null && fromCache)) return;
+        done = true;
+        setSource(item);
+      },
+      () => setSource(null),
+    );
+    return stop;
+  }, [org, sourceId]);
+
+  if (!org || !member || !uid) return null;
+
+  const title = mode === 'edit' ? 'Edit item' : sourceId ? 'Duplicate item' : 'New item';
+  const header = (
+    <GradientHeader
+      title={title}
+      subtitle={org.name}
+      left={<HeaderIconButton icon="close" label="Cancel" onPress={() => goBack('/items')} />}
+    />
+  );
+
+  if (source === undefined) {
+    return (
+      <Screen header={header}>
+        <ActivityIndicator color={colors.primary} size="large" accessibilityLabel="Loading item" />
+      </Screen>
+    );
+  }
+
+  if (sourceId && source === null) {
+    return (
+      <Screen header={header}>
+        <Card>
+          <EmptyState
+            icon="search-off"
+            title="Item not found"
+            message="It may have been deleted."
+            actionLabel="Back to items"
+            onAction={() => router.replace('/items')}
+          />
+        </Card>
+      </Screen>
+    );
+  }
+
+  if (mode === 'edit' && source && !canEditItem(source, uid, member.permission)) {
+    return (
+      <Screen header={header}>
+        <Card>
+          <EmptyState icon="lock-outline" title="You can't edit this item" message="Only the person it is for, its creator, or a manager can edit it." />
+        </Card>
+      </Screen>
+    );
+  }
+
+  const requestedType = firstParam(params.type);
+  const initial: ItemDraft =
+    mode === 'edit' && source
+      ? itemToDraft(source, org.timeZone)
+      : source
+        ? duplicateDraft(source, org.timeZone)
+        : newDraft({
+            type: ITEM_TYPES.includes(requestedType as ItemType) ? (requestedType as ItemType) : 'task',
+            now: openedAt,
+            timeZone: org.timeZone,
+            assigneeUid: uid,
+            date: firstParam(params.date),
+            time: firstParam(params.time),
+          });
+
+  return (
+    <Screen header={header}>
+      <ItemForm
+        mode={mode}
+        initial={initial}
+        source={mode === 'edit' ? source : null}
+        orgId={org.id}
+        timeZone={org.timeZone}
+        uid={uid}
+        canAssign={canAssignOthers(member.permission)}
+      />
+    </Screen>
+  );
+}
+
+type FormProps = {
+  mode: Mode;
+  initial: ItemDraft;
+  source: Item | null;
+  orgId: string;
+  timeZone: string;
+  uid: string;
+  canAssign: boolean;
+};
+
+function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign }: FormProps) {
+  const { members, byUid } = useMembers(orgId);
+  const [draft, setDraft] = useState<ItemDraft>(initial);
+  const [errors, setErrors] = useState<ItemErrors>({});
+  const [message, setMessage] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [today] = useState(() => dateKey(Date.now(), timeZone));
+
+  const set = <K extends keyof ItemDraft>(key: K, value: ItemDraft[K]) => {
+    setDraft((d) => ({ ...d, [key]: value }));
+    setErrors((e) => ({ ...e, [key]: undefined }));
+  };
+
+  const assigneeOptions = useMemo(() => {
+    const list = (members ?? []).map((m) => ({ value: m.uid, label: m.uid === uid ? `${m.fullName} (you)` : m.fullName }));
+    if (!list.some((o) => o.value === draft.assigneeUid)) {
+      list.unshift({ value: draft.assigneeUid, label: draft.assigneeUid === uid ? 'You' : 'Someone not in the team' });
+    }
+    return list;
+  }, [members, uid, draft.assigneeUid]);
+
+  const nameOf = (id: string) => (id === uid ? 'you' : (byUid.get(id)?.fullName ?? 'someone'));
+  const assigneeName = draft.assigneeUid === uid ? 'You' : (byUid.get(draft.assigneeUid)?.fullName ?? '…');
+  const startOptions = timeOptions(15, draft.startTime);
+  const endOptions = timeOptions(15, draft.endTime);
+
+  const save = async () => {
+    const found = validateItemDraft(draft);
+    setErrors(found);
+    if (Object.keys(found).length > 0) {
+      setMessage('Please fix the highlighted fields.');
+      return;
+    }
+    setMessage(null);
+    setSaving(true);
+    try {
+      const fields = draftToFields(draft, timeZone, source?.sortOrder ?? Date.now());
+      if (mode === 'edit' && source) {
+        const before = itemFieldsOf(source);
+        if (hasChanges(before, fields)) {
+          await updateItem(orgId, source.id, fields, uid, describeChanges(before, fields, nameOf, timeZone));
+        }
+        goBack({ pathname: '/item/[id]', params: { id: source.id } });
+      } else {
+        const id = await createItem(orgId, fields, uid);
+        router.replace({ pathname: '/item/[id]', params: { id } });
+      }
+    } catch (error) {
+      setMessage(friendlyError(error));
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <Card style={styles.card}>
+        <View style={styles.group}>
+          <AppText variant="label">Type</AppText>
+          <View style={styles.chips}>
+            {ITEM_TYPES.map((t) => (
+              <Chip
+                key={t}
+                label={typeLabels[t]}
+                tone={t}
+                selected={draft.type === t}
+                onPress={() => setDraft((d) => changeType(d, t))}
+                accessibilityLabel={`Type: ${typeLabels[t]}`}
+              />
+            ))}
+          </View>
+        </View>
+        <TextField
+          label="Title"
+          value={draft.title}
+          onChangeText={(v) => set('title', v)}
+          error={errors.title}
+          maxLength={ITEM_LIMITS.title}
+          placeholder={
+            draft.type === 'appointment' ? 'e.g. Product demo with Syarikat ABC' : draft.type === 'meeting' ? 'e.g. Weekly sales review' : 'e.g. Send quotation'
+          }
+          returnKeyType="done"
+        />
+        <DateField
+          label={draft.type === 'task' ? 'Due date' : 'Date'}
+          value={draft.date}
+          today={today}
+          onChange={(v) => set('date', v)}
+          error={errors.date}
+        />
+        <View style={styles.timeRow}>
+          <View style={styles.timeField}>
+            <SelectField
+              label={draft.type === 'task' ? 'Due time' : 'Start'}
+              value={draft.startTime}
+              options={startOptions}
+              onChange={(v) => {
+                setDraft((d) => {
+                  const shift = d.endTime > d.startTime ? minutesBetween(d.startTime, d.endTime) : 60;
+                  return { ...d, startTime: v, endTime: addMinutesToTime(v, shift) };
+                });
+                setErrors((e) => ({ ...e, endTime: undefined }));
+              }}
+            />
+          </View>
+          {hasEnd(draft.type) ? (
+            <View style={styles.timeField}>
+              <SelectField label="End" value={draft.endTime} options={endOptions} onChange={(v) => set('endTime', v)} error={errors.endTime} />
+            </View>
+          ) : null}
+        </View>
+      </Card>
+
+      <Card style={styles.card}>
+        {canAssign ? (
+          <SelectField
+            label="For"
+            value={draft.assigneeUid}
+            options={assigneeOptions}
+            onChange={(v) => set('assigneeUid', v)}
+            error={errors.assigneeUid}
+          />
+        ) : (
+          <View style={styles.group}>
+            <AppText variant="label">For</AppText>
+            <AppText variant="body">{assigneeName}</AppText>
+            <AppText variant="caption" color={colors.textSecondary}>
+              Managers can assign items to other people.
+            </AppText>
+          </View>
+        )}
+        <View style={styles.group}>
+          <AppText variant="label">Priority</AppText>
+          <View style={styles.chips}>
+            {PRIORITIES.map((p) => (
+              <Chip
+                key={p}
+                label={priorityLabels[p]}
+                tone={p === 'urgent' ? 'error' : p === 'high' ? 'warning' : 'neutral'}
+                selected={draft.priority === p}
+                onPress={() => set('priority', p)}
+                accessibilityLabel={`Priority: ${priorityLabels[p]}`}
+              />
+            ))}
+          </View>
+        </View>
+        {mode === 'edit' ? (
+          <View style={styles.group}>
+            <AppText variant="label">Status</AppText>
+            <View style={styles.chips}>
+              {STATUSES.map((s) => (
+                <Chip
+                  key={s}
+                  label={statusLabels[s]}
+                  selected={draft.status === s}
+                  onPress={() => set('status', s)}
+                  accessibilityLabel={`Status: ${statusLabels[s]}`}
+                />
+              ))}
+            </View>
+          </View>
+        ) : null}
+      </Card>
+
+      {hasClient(draft.type) || draft.type === 'meeting' ? (
+        <Card style={styles.card}>
+          {hasClient(draft.type) ? (
+            <>
+              <TextField
+                label="Client name"
+                value={draft.clientName}
+                onChangeText={(v) => set('clientName', v)}
+                error={errors.clientName}
+                maxLength={ITEM_LIMITS.clientName}
+                autoCapitalize="words"
+              />
+              <TextField
+                label="Client phone"
+                value={draft.clientPhone}
+                onChangeText={(v) => set('clientPhone', v)}
+                error={errors.clientPhone}
+                helper="Used for the Call and WhatsApp buttons, e.g. 012-345 6789."
+                maxLength={ITEM_LIMITS.clientPhone}
+                keyboardType="phone-pad"
+              />
+            </>
+          ) : null}
+          <TextField
+            label="Location"
+            value={draft.location}
+            onChangeText={(v) => set('location', v)}
+            error={errors.location}
+            maxLength={ITEM_LIMITS.location}
+            placeholder={draft.type === 'meeting' ? 'e.g. Meeting room 2 or Google Meet' : 'e.g. Client office, Petaling Jaya'}
+          />
+          {hasAttendees(draft.type) ? (
+            <View style={styles.group}>
+              <AppText variant="label">Attendees</AppText>
+              {members == null ? (
+                <ActivityIndicator color={colors.primary} accessibilityLabel="Loading team" />
+              ) : (
+                <View style={styles.chips}>
+                  {members.map((m) => (
+                    <Chip
+                      key={m.uid}
+                      label={m.uid === uid ? `${m.fullName} (you)` : m.fullName}
+                      selected={draft.attendeeUids.includes(m.uid)}
+                      onPress={() => set('attendeeUids', toggleValue(draft.attendeeUids, m.uid))}
+                      accessibilityLabel={`Attendee: ${m.fullName}`}
+                    />
+                  ))}
+                </View>
+              )}
+            </View>
+          ) : null}
+        </Card>
+      ) : null}
+
+      <Card style={styles.card}>
+        <TextField
+          label="Notes"
+          value={draft.notes}
+          onChangeText={(v) => set('notes', v)}
+          error={errors.notes}
+          maxLength={ITEM_LIMITS.notes}
+          multiline
+        />
+        <View style={styles.group}>
+          <AppText variant="label">Reminders</AppText>
+          <View style={styles.chips}>
+            {REMINDER_OFFSETS.map((o) => (
+              <Chip
+                key={o}
+                label={reminderLabels[o]}
+                selected={draft.reminderOffsets.includes(o)}
+                onPress={() => set('reminderOffsets', toggleValue(draft.reminderOffsets, o))}
+                accessibilityLabel={`Remind ${reminderLabels[o]}`}
+              />
+            ))}
+          </View>
+          <AppText variant="caption" color={colors.textSecondary}>
+            For the person it is assigned to. Reminder alerts switch on in a coming update.
+          </AppText>
+        </View>
+      </Card>
+
+      <FormMessage message={message} />
+      <PrimaryButton label={mode === 'edit' ? 'Save changes' : 'Save'} icon="check" onPress={save} loading={saving} />
+      <TextButton label="Cancel" onPress={() => goBack('/items')} disabled={saving} />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    gap: spacing.lg,
+  },
+  group: {
+    gap: spacing.sm,
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  timeRow: {
+    flexDirection: 'row',
+    gap: spacing.md,
+  },
+  timeField: {
+    flex: 1,
+  },
+});
