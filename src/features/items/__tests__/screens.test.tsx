@@ -302,6 +302,19 @@ describe('ItemsScreen', () => {
     expect(screen.queryByRole('button', { name: /Visit Syarikat XYZ/ })).toBeNull();
   });
 
+  it('shows the date for overdue items in the date view', async () => {
+    signInAs('u1', 'member');
+    const late = { ...item, startAt: item.startAt - 3 * 24 * 3600000, endAt: (item.endAt as number) - 3 * 24 * 3600000 };
+    jest.mocked(listenToOpenItems).mockImplementation((_o, _u, onChange) => {
+      onChange([late]);
+      return jest.fn();
+    });
+    await render(<ItemsScreen />);
+    const row = screen.getByRole('button', { name: /Appointment: Demo with ABC/ });
+    expect(row.props.accessibilityLabel).toMatch(/Overdue/);
+    expect(row.props.accessibilityLabel).not.toMatch(/\. \d{1,2}:\d{2} [AP]M –/);
+  });
+
   it('groups the team view by person', async () => {
     signInAs('u1', 'member');
     jest.mocked(listenToOpenItems).mockImplementation((_o, _u, onChange) => {

@@ -18,6 +18,8 @@ import { ItemRow } from '../components/ItemRow';
 import { applyFilters, EMPTY_FILTERS, groupItems, type GroupBy, type ItemFilters, type ItemGroup } from '../filters';
 import { canEditItem, describeChanges, isOverdue, itemFieldsOf, type Item } from '../logic';
 
+const SINGLE_DAY_GROUPS = ['today', 'tomorrow'];
+
 export function ItemsScreen() {
   const colors = useColors();
   const styles = useStyles();
@@ -197,7 +199,7 @@ export function ItemsScreen() {
                           timeZone={org.timeZone}
                           now={now}
                           byUid={byUid}
-                          showDate={groupBy !== 'date' || view === 'closed'}
+                          showDate={groupBy !== 'date' || view === 'closed' || !SINGLE_DAY_GROUPS.includes(group.key)}
                           showPeople={scope === 'team' && (groupBy !== 'person' || item.assigneeUids.length > 1)}
                           canToggle={canEditItem(item, uid) && !item.legacy}
                           busy={busyId === item.id}
