@@ -1,10 +1,11 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppText, Avatar, Backdrop, Card, EmptyState, FormMessage, GradientHeader, HeaderIconButton } from '@/components';
+import { AppText, Avatar, Backdrop, Card, DraggableList, EmptyState, FormMessage, GradientHeader, HeaderIconButton } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
 import { useMembers } from '@/features/organisation/useMembers';
 import { useNow } from '@/lib/useNow';
@@ -12,24 +13,57 @@ import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
-import { listenToClosedItems, listenToOpenItems, updateItem, upgradeLegacyItems } from '../api';
-import { FilterBar, FilterSheet, type ListView, type Scope } from '../components/ItemFilters';
+import { listenToClosedItems, listenToOpenItems, upgradeLegacyItems } from '../api';
+import { Board } from '../components/Board';
+import { FilterBar, FilterSheet, type ListView, type Scope, type ViewMode } from '../components/ItemFilters';
+import { ItemMenu, type MenuAction, type RankContext } from '../components/ItemMenu';
 import { ItemRow } from '../components/ItemRow';
 import { applyFilters, EMPTY_FILTERS, groupItems, type GroupBy, type ItemFilters, type ItemGroup } from '../filters';
-import { canEditItem, describeChanges, isOverdue, itemFieldsOf, type Item } from '../logic';
+import { canEditItem, isOverdue, type Item, type ItemStatus } from '../logic';
+import { sortByRank } from '../ranking';
+import { useItemActions } from '../useItemActions';
 
 const SINGLE_DAY_GROUPS = ['today', 'tomorrow'];
+const BOARD_GAP = spacing.md;
+const MIN_COLUMN = 240;
+
+type Query = { key: string; items: Item[] | null; error: boolean };
+
+function useItemsQuery(orgId: string | null, uid: string | null, kind: 'open' | 'closed', enabled: boolean) {
+  const key = `${orgId}:${uid}:${kind}`;
+  const [result, setResult] = useState<Query>({ key: '', items: null, error: false });
+
+  useEffect(() => {
+    if (!orgId || !uid || !enabled) return undefined;
+    const onItems = (list: Item[]) => setResult({ key, items: list, error: false });
+    const onError = () => setResult({ key, items: null, error: true });
+    return kind === 'open' ? listenToOpenItems(orgId, uid, onItems, onError) : listenToClosedItems(orgId, uid, onItems, onError);
+  }, [orgId, uid, kind, enabled, key]);
+
+  const current = enabled && result.key === key;
+  return { items: current ? result.items : null, error: current && result.error };
+}
+
+export function boardColumnWidth(windowWidth: number): { width: number; fits: boolean } {
+  const available = Math.min(windowWidth, layout.maxDashboardWidth) - layout.screenPadding * 2;
+  const third = Math.floor((available - BOARD_GAP * 2) / 3);
+  if (third >= MIN_COLUMN) return { width: third, fits: true };
+  return { width: Math.min(300, Math.round(available * 0.82)), fits: false };
+}
 
 export function ItemsScreen() {
   const colors = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
   const org = useSession((s) => s.org);
   const uid = useSession((s) => s.user?.uid ?? null);
   const pendingId = usePendingDelete((s) => s.pending?.item.id ?? null);
   const now = useNow();
   const { members, byUid } = useMembers(org?.id ?? null);
+  const actions = useItemActions(byUid);
   const [scope, setScope] = useState<Scope>('mine');
+  const [mode, setMode] = useState<ViewMode>('list');
   const [view, setView] = useState<ListView>('open');
   const [filters, setFilters] = useState<ItemFilters>(EMPTY_FILTERS);
   const [groupByFor, setGroupByFor] = useState<Record<Scope, GroupBy>>({ mine: 'date', team: 'person' });
@@ -37,30 +71,25 @@ export function ItemsScreen() {
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ item: Item; rank: RankContext | null } | null>(null);
   const orgId = org?.id ?? null;
-  const queryKey = `${orgId}:${uid}:${view}`;
-  const [result, setResult] = useState<{ key: string; items: Item[] | null; error: boolean }>({
-    key: '',
-    items: null,
-    error: false,
-  });
-  const items = result.key === queryKey ? result.items : null;
-  const loadError = result.key === queryKey && result.error;
   const groupBy = groupByFor[scope];
+  const showClosed = mode === 'list' && view === 'closed';
+  const open = useItemsQuery(orgId, uid, 'open', !showClosed);
+  const closed = useItemsQuery(orgId, uid, 'closed', showClosed || mode === 'board');
 
   useEffect(() => {
     if (!orgId || !uid) return;
     upgradeLegacyItems(orgId, uid).catch(() => undefined);
   }, [orgId, uid]);
 
-  useEffect(() => {
-    if (!orgId || !uid) return undefined;
-    const onItems = (list: Item[]) => setResult({ key: queryKey, items: list, error: false });
-    const onError = () => setResult({ key: queryKey, items: null, error: true });
-    return view === 'open'
-      ? listenToOpenItems(orgId, uid, onItems, onError)
-      : listenToClosedItems(orgId, uid, onItems, onError);
-  }, [orgId, uid, view, queryKey]);
+  const items = useMemo(() => {
+    if (showClosed) return closed.items;
+    if (mode !== 'board') return open.items;
+    if (!open.items || !closed.items) return null;
+    return [...open.items, ...closed.items.filter((i) => i.status === 'done')];
+  }, [showClosed, mode, open.items, closed.items]);
+  const loadError = open.error || closed.error;
 
   const visible = useMemo(() => {
     if (!items || !uid || !org) return null;
@@ -69,7 +98,7 @@ export function ItemsScreen() {
   }, [items, uid, org, pendingId, scope, filters, now]);
 
   const groups = useMemo<ItemGroup[]>(() => {
-    if (!visible || !uid || !org) return [];
+    if (mode !== 'list' || !visible || !uid || !org) return [];
     return groupItems(visible, groupBy, {
       now,
       timeZone: org.timeZone,
@@ -78,28 +107,67 @@ export function ItemsScreen() {
       nameOf: (u) => (u === uid ? `${byUid.get(u)?.fullName ?? 'You'} (you)` : byUid.get(u)?.fullName),
       onlyPeople: scope === 'team' ? filters.people : [uid],
     });
-  }, [visible, groupBy, now, org, view, uid, byUid, scope, filters.people]);
+  }, [mode, visible, groupBy, now, org, view, uid, byUid, scope, filters.people]);
+
+  const ranked = useMemo(() => (mode === 'ranked' && visible ? sortByRank(visible) : []), [mode, visible]);
 
   if (!org || !uid) return null;
 
-  const overdueCount = view === 'open' && visible ? visible.filter((i) => isOverdue(i, now)).length : 0;
+  const openVisible = visible?.filter((i) => i.status === 'todo' || i.status === 'in_progress') ?? [];
+  const overdueCount = showClosed ? 0 : openVisible.filter((i) => isOverdue(i, now)).length;
   const subtitle =
     visible == null
       ? 'Appointments, meetings and tasks'
-      : `${visible.length} ${view === 'open' ? 'open' : 'finished'}${overdueCount ? ` · ${overdueCount} overdue` : ''}`;
+      : showClosed
+        ? `${visible.length} finished`
+        : `${openVisible.length} open${overdueCount ? ` · ${overdueCount} overdue` : ''}`;
 
-  const toggleDone = async (item: Item) => {
-    setBusyId(item.id);
+  const run = async (id: string | null, work: () => Promise<void>) => {
+    setBusyId(id);
     setActionError(null);
     try {
-      const before = itemFieldsOf(item);
-      const after = { ...before, status: item.status === 'done' ? ('todo' as const) : ('done' as const) };
-      const nameOf = (u: string) => (u === uid ? 'you' : (byUid.get(u)?.fullName ?? 'someone'));
-      await updateItem(org.id, item, after, uid, describeChanges(before, after, nameOf, org.timeZone));
+      await work();
     } catch (error) {
       setActionError(friendlyError(error));
+      throw error;
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const toggleDone = (item: Item) =>
+    run(item.id, () => actions.setStatus(item, item.status === 'done' ? 'todo' : 'done')).catch(() => undefined);
+
+  const openItem = (item: Item) => router.push({ pathname: '/item/[id]', params: { id: item.id } });
+
+  const onMenuAction = (item: Item, action: MenuAction) => {
+    const index = ranked.findIndex((i) => i.id === item.id);
+    const moveTo = (to: number) => run(item.id, () => actions.move(ranked, index, to)).catch(() => undefined);
+    switch (action.kind) {
+      case 'open':
+        openItem(item);
+        break;
+      case 'edit':
+        router.push({ pathname: '/item/edit/[id]', params: { id: item.id } });
+        break;
+      case 'status':
+        run(item.id, () => actions.setStatus(item, action.status)).catch(() => undefined);
+        break;
+      case 'top':
+        void moveTo(0);
+        break;
+      case 'up':
+        void moveTo(index - 1);
+        break;
+      case 'down':
+        void moveTo(index + 1);
+        break;
+      case 'unrank':
+        run(item.id, () => actions.resetRank(item)).catch(() => undefined);
+        break;
+      case 'delete':
+        actions.remove(item);
+        break;
     }
   };
 
@@ -108,6 +176,9 @@ export function ItemsScreen() {
 
   const add = () => router.push('/item/new');
   const filtered = visible != null && items != null && visible.length === 0 && items.length > 0;
+  const board = boardColumnWidth(windowWidth);
+  const sheetStatuses: ItemStatus[] =
+    mode === 'board' ? ['todo', 'in_progress', 'done'] : showClosed ? ['done', 'cancelled'] : ['todo', 'in_progress'];
 
   return (
     <View style={styles.root}>
@@ -119,17 +190,19 @@ export function ItemsScreen() {
       />
       <FilterBar
         scope={scope}
+        mode={mode}
         view={view}
         filters={filters}
         groupBy={groupBy}
         byUid={byUid}
         onScope={setScope}
+        onMode={setMode}
         onView={setView}
         onFilters={setFilters}
         onOpenSheet={() => setSheetOpen(true)}
       />
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-        <View style={[styles.content, { paddingBottom: insets.bottom + (pendingId ? 96 : spacing.xl) }]}>
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + (pendingId ? 96 : spacing.xl) }]}>
+        <View style={styles.content}>
           {loadError ? <FormMessage message="Could not load items. Check your connection." /> : null}
           {actionError ? <FormMessage message={actionError} /> : null}
           {visible == null && !loadError ? (
@@ -138,17 +211,17 @@ export function ItemsScreen() {
           {visible != null && visible.length === 0 ? (
             <Card>
               <EmptyState
-                icon={filtered ? 'filter-alt-off' : view === 'open' ? 'event-available' : 'history'}
-                title={filtered ? 'No items match these filters' : view === 'open' ? 'Nothing open here' : 'Nothing finished yet'}
+                icon={filtered ? 'filter-alt-off' : !showClosed ? 'event-available' : 'history'}
+                title={filtered ? 'No items match these filters' : !showClosed ? 'Nothing open here' : 'Nothing finished yet'}
                 message={
                   filtered
                     ? 'Try removing a filter.'
-                    : view === 'open'
+                    : !showClosed
                       ? 'Add an appointment, meeting or task to get started.'
                       : 'Items marked done or cancelled show here.'
                 }
-                actionLabel={filtered ? 'Clear filters' : view === 'open' ? 'New item' : undefined}
-                onAction={filtered ? () => setFilters(EMPTY_FILTERS) : view === 'open' ? add : undefined}
+                actionLabel={filtered ? 'Clear filters' : !showClosed ? 'New item' : undefined}
+                onAction={filtered ? () => setFilters(EMPTY_FILTERS) : !showClosed ? add : undefined}
               />
             </Card>
           ) : null}
@@ -203,8 +276,9 @@ export function ItemsScreen() {
                           showPeople={scope === 'team' && (groupBy !== 'person' || item.assigneeUids.length > 1)}
                           canToggle={canEditItem(item, uid) && !item.legacy}
                           busy={busyId === item.id}
-                          onPress={() => router.push({ pathname: '/item/[id]', params: { id: item.id } })}
+                          onPress={() => openItem(item)}
                           onToggleDone={() => void toggleDone(item)}
+                          onMenu={() => setMenu({ item, rank: null })}
                         />
                       </Fragment>
                     ))}
@@ -213,12 +287,65 @@ export function ItemsScreen() {
               </View>
             );
           })}
+          {mode === 'ranked' && ranked.length > 0 ? (
+            <DraggableList
+              data={ranked}
+              keyOf={(item) => item.id}
+              gap={spacing.sm}
+              canDrag={(item) => canEditItem(item, uid) && !item.legacy}
+              dragLabel={(item) => `Reorder ${item.title}`}
+              onMove={(from, to) => run(ranked[from]?.id ?? null, () => actions.move(ranked, from, to))}
+              renderItem={(item, index, handle) => (
+                <View style={styles.rankedCard}>
+                  <ItemRow
+                    item={item}
+                    timeZone={org.timeZone}
+                    now={now}
+                    byUid={byUid}
+                    showDate
+                    showRanked
+                    showPeople={scope === 'team'}
+                    canToggle={canEditItem(item, uid) && !item.legacy}
+                    busy={busyId === item.id}
+                    onPress={() => openItem(item)}
+                    onToggleDone={() => void toggleDone(item)}
+                    onMenu={() => setMenu({ item, rank: { index, count: ranked.length } })}
+                    trailing={handle}
+                  />
+                </View>
+              )}
+            />
+          ) : null}
         </View>
+        {mode === 'board' && visible != null && visible.length > 0 ? (
+          <View style={styles.boardWrap}>
+            <Board
+              items={visible}
+              uid={uid}
+              byUid={byUid}
+              timeZone={org.timeZone}
+              now={now}
+              showPeople={scope === 'team'}
+              columnWidth={board.width}
+              onOpen={openItem}
+              onMenu={(item) => setMenu({ item, rank: null })}
+              onMove={(item, status) => run(item.id, () => actions.setStatus(item, status))}
+            />
+          </View>
+        ) : null}
       </ScrollView>
+      <ItemMenu
+        item={menu?.item ?? null}
+        uid={uid}
+        rank={menu?.rank ?? null}
+        onAction={onMenuAction}
+        onClose={() => setMenu(null)}
+      />
       <FilterSheet
         visible={sheetOpen}
         scope={scope}
-        view={view}
+        statuses={sheetStatuses}
+        showGroupBy={mode === 'list'}
         filters={filters}
         groupBy={groupBy}
         members={members ?? []}
@@ -275,6 +402,19 @@ const useStyles = makeStyles((colors) => ({
     padding: 0,
     paddingLeft: spacing.xs,
     overflow: 'hidden',
+  },
+  rankedCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingLeft: spacing.xs,
+  },
+  boardWrap: {
+    width: '100%',
+    maxWidth: layout.maxDashboardWidth,
+    alignSelf: 'center',
+    paddingTop: spacing.md,
   },
   divider: {
     height: StyleSheet.hairlineWidth,

@@ -1,5 +1,6 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { format } from 'date-fns';
+import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { AppText, AvatarStack } from '@/components';
@@ -16,6 +17,7 @@ import {
   zoned,
   type Item,
 } from '../logic';
+import { isRanked } from '../ranking';
 
 type Props = {
   item: Item;
@@ -28,6 +30,9 @@ type Props = {
   busy?: boolean;
   onPress: () => void;
   onToggleDone: () => void;
+  onMenu?: () => void;
+  trailing?: ReactNode;
+  showRanked?: boolean;
 };
 
 const statusIcon = {
@@ -43,7 +48,7 @@ export function timeOnly(item: Pick<Item, 'type' | 'startAt' | 'endAt'>, timeZon
   return item.endAt != null ? `${start} – ${format(zoned(item.endAt, timeZone), 'h:mm a')}` : start;
 }
 
-export function ItemRow({ item, timeZone, now, byUid, showDate, showPeople, canToggle, busy, onPress, onToggleDone }: Props) {
+export function ItemRow({ item, timeZone, now, byUid, showDate, showPeople, canToggle, busy, onPress, onToggleDone, onMenu, trailing, showRanked }: Props) {
   const colors = useColors();
   const styles = useStyles();
   const tone = typeTone(colors, item.type);
@@ -72,7 +77,10 @@ export function ItemRow({ item, timeZone, now, byUid, showDate, showPeople, canT
       </Pressable>
       <Pressable
         onPress={onPress}
+        onLongPress={onMenu}
+        delayLongPress={400}
         accessibilityRole="button"
+        accessibilityHint={onMenu ? 'Long-press for more actions.' : undefined}
         accessibilityLabel={[
           `${typeLabels[item.type]}: ${item.title}`,
           when,
@@ -107,7 +115,11 @@ export function ItemRow({ item, timeZone, now, byUid, showDate, showPeople, canT
           <View style={styles.meta}>
             <MaterialIcons name={typeIcons[item.type]} size={14} color={tone.solid} aria-hidden />
             <AppText variant="caption" numberOfLines={1} color={overdue ? colors.errorText : colors.textSecondary} style={styles.metaText}>
-              {overdue ? `Overdue · ${when}` : when}
+              {showRanked && isRanked(item) ? (
+              <MaterialIcons name="push-pin" size={12} color={colors.textSecondary} accessibilityLabel="Ranked by hand" />
+            ) : null}
+            {showRanked && isRanked(item) ? ' ' : ''}
+            {overdue ? `Overdue · ${when}` : when}
               {item.status === 'in_progress' ? ' · In progress' : ''}
             </AppText>
           </View>
@@ -118,8 +130,19 @@ export function ItemRow({ item, timeZone, now, byUid, showDate, showPeople, canT
           ) : null}
         </View>
         {showPeople ? <AvatarStack people={people} size={24} /> : null}
-        <MaterialIcons name="chevron-right" size={20} color={colors.textSecondary} aria-hidden />
+        {onMenu ? null : <MaterialIcons name="chevron-right" size={20} color={colors.textSecondary} aria-hidden />}
       </Pressable>
+      {onMenu ? (
+        <Pressable
+          onPress={onMenu}
+          accessibilityRole="button"
+          accessibilityLabel={`More actions for ${item.title}`}
+          style={({ pressed }) => [styles.more, pressed && styles.pressed]}
+        >
+          <MaterialIcons name="more-vert" size={22} color={colors.textSecondary} aria-hidden />
+        </Pressable>
+      ) : null}
+      {trailing}
     </View>
   );
 }
@@ -128,6 +151,11 @@ const useStyles = makeStyles((colors) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'stretch',
+  },
+  more: {
+    width: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   check: {
     width: layout.minTouchTarget,

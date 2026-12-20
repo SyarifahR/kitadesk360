@@ -1,0 +1,43 @@
+import type { Member } from '@/features/organisation/model';
+import { usePendingDelete } from '@/store/pendingDelete';
+import { useSession } from '@/store/session';
+
+import { updateItem } from './api';
+import { describeChanges, itemFieldsOf, type Item, type ItemStatus } from './logic';
+import { sortOrderForMove, UNRANKED } from './ranking';
+
+export function useItemActions(byUid: Map<string, Member>) {
+  const org = useSession((s) => s.org);
+  const uid = useSession((s) => s.user?.uid ?? null);
+  const schedule = usePendingDelete((s) => s.schedule);
+
+  const nameOf = (u: string) => (u === uid ? 'you' : (byUid.get(u)?.fullName ?? 'someone'));
+
+  const setStatus = async (item: Item, status: ItemStatus) => {
+    if (!org || !uid || item.status === status) return;
+    const before = itemFieldsOf(item);
+    const after = { ...before, status };
+    await updateItem(org.id, item, after, uid, describeChanges(before, after, nameOf, org.timeZone));
+  };
+
+  const setSortOrder = async (item: Item, sortOrder: number, summary: string) => {
+    if (!org || !uid) return;
+    await updateItem(org.id, item, { ...itemFieldsOf(item), sortOrder }, uid, { action: 'reorder', summary });
+  };
+
+  const move = async (list: Item[], from: number, to: number) => {
+    const value = sortOrderForMove(list, from, to);
+    if (value == null) return;
+    const summary = to <= 0 ? 'Moved to the top of the priority list' : `Moved to number ${to + 1} in the priority list`;
+    await setSortOrder(list[from], value, summary);
+  };
+
+  const resetRank = (item: Item) => setSortOrder(item, UNRANKED, 'Priority ranking reset');
+
+  const remove = (item: Item) => {
+    if (!org || !uid) return;
+    schedule({ item, orgId: org.id, actorUid: uid });
+  };
+
+  return { setStatus, move, resetRank, remove };
+}

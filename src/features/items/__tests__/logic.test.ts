@@ -56,7 +56,7 @@ const baseItem: Item = {
   clientPhone: '012-345 6789',
   location: 'PJ',
   reminderOffsets: [30],
-  sortOrder: 1,
+  sortOrder: 0,
   demo: false,
   legacy: false,
 };
@@ -104,7 +104,7 @@ describe('drafts', () => {
   it('round-trips an item through a draft', () => {
     const d = itemToDraft(baseItem, KL);
     expect(d).toMatchObject({ date: '2026-12-21', startTime: '10:00', endTime: '11:00', clientName: 'Encik Ali' });
-    expect(draftToFields(d, KL, 1, 'u1')).toEqual(itemFieldsOf(baseItem));
+    expect(draftToFields(d, KL, 0, 'u1')).toEqual(itemFieldsOf(baseItem));
   });
 
   it('duplicates as a fresh to-do with a copy title', () => {

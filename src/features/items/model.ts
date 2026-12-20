@@ -12,6 +12,7 @@ import {
   type ReminderOffset,
   type Visibility,
 } from './logic';
+import { normaliseSortOrder } from './ranking';
 
 export const ITEM_SCHEMA_VERSION = 2;
 export const ACTIVITY_SCHEMA_VERSION = 2;
@@ -73,7 +74,7 @@ export function parseItem(id: string, data: Data): Item | null {
     clientPhone: text(data.clientPhone),
     location: text(data.location),
     reminderOffsets: offsets,
-    sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : 0,
+    sortOrder: normaliseSortOrder(data.sortOrder),
     demo: data.demo === true,
     legacy,
   };

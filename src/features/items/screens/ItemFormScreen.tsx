@@ -27,6 +27,7 @@ import { useSession } from '@/store/session';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { createItem, listenToItem, updateItem } from '../api';
+import { UNRANKED } from '../ranking';
 import {
   addMinutesToTime,
   canAssignOthers,
@@ -230,7 +231,7 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
     setMessage(null);
     setSaving(true);
     try {
-      const computed = draftToFields(draft, timeZone, source?.sortOrder ?? Date.now(), creatorUid, source?.declinedUids ?? []);
+      const computed = draftToFields(draft, timeZone, mode === 'edit' && source ? source.sortOrder : UNRANKED, creatorUid, source?.declinedUids ?? []);
       const fields =
         source && !canManage
           ? { ...computed, assigneeUids: source.assigneeUids, viewerUids: source.viewerUids, visibility: source.visibility }

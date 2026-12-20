@@ -38,3 +38,35 @@ jest.mock('expo-image-manipulator', () => ({
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
+
+jest.mock('react-native-gesture-handler', () => {
+  const { ScrollView, View } = require('react-native');
+  return {
+    GestureHandlerRootView: View,
+    ScrollView,
+    GestureDetector: ({ children }) => children,
+    usePanGesture: () => ({}),
+  };
+});
+
+jest.mock('react-native-worklets', () => require('react-native-worklets/lib/module/mock'));
+
+jest.mock('react-native-reanimated', () => {
+  const { View } = require('react-native');
+  const useSharedValue = (initial) => {
+    const box = { value: initial };
+    box.get = () => box.value;
+    box.set = (next) => {
+      box.value = next;
+    };
+    return box;
+  };
+  return {
+    __esModule: true,
+    default: { View, createAnimatedComponent: (component) => component },
+    createAnimatedComponent: (component) => component,
+    useSharedValue,
+    useAnimatedStyle: () => ({}),
+    withTiming: (value) => value,
+  };
+});

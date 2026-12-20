@@ -1,5 +1,5 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -21,15 +21,23 @@ import { ITEM_TYPES, PRIORITIES, priorityLabels, statusLabels, toggleValue, type
 
 export type Scope = 'mine' | 'team';
 export type ListView = 'open' | 'closed';
+export type ViewMode = 'list' | 'ranked' | 'board';
+
+const modeOptions = [
+  { value: 'list', label: 'List view', icon: 'view-agenda' },
+  { value: 'ranked', label: 'Priority list', icon: 'format-list-numbered' },
+  { value: 'board', label: 'Board view', icon: 'view-week' },
+] as const;
 
 type SegmentProps<T extends string> = {
   label: string;
   value: T;
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; icon?: ComponentProps<typeof MaterialIcons>['name'] }[];
   onChange: (value: T) => void;
+  small?: boolean;
 };
 
-export function Segmented<T extends string>({ label, value, options, onChange }: SegmentProps<T>) {
+export function Segmented<T extends string>({ label, value, options, onChange, small }: SegmentProps<T>) {
   const colors = useColors();
   const styles = useStyles();
   return (
@@ -44,11 +52,15 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
             accessibilityState={{ checked: selected }}
             accessibilityLabel={o.label}
             hitSlop={3}
-            style={[styles.segmentItem, selected && styles.segmentSelected]}
+            style={[styles.segmentItem, small && styles.segmentSmall, o.icon && styles.segmentIcon, selected && styles.segmentSelected]}
           >
-            <AppText variant="label" color={selected ? colors.textOnPrimary : colors.textSecondary} numberOfLines={1}>
-              {o.label}
-            </AppText>
+            {o.icon ? (
+              <MaterialIcons name={o.icon} size={20} color={selected ? colors.textOnPrimary : colors.textSecondary} aria-hidden />
+            ) : (
+              <AppText variant={small ? 'caption' : 'label'} color={selected ? colors.textOnPrimary : colors.textSecondary} numberOfLines={1}>
+                {o.label}
+              </AppText>
+            )}
           </Pressable>
         );
       })}
@@ -58,17 +70,19 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
 
 type BarProps = {
   scope: Scope;
+  mode: ViewMode;
   view: ListView;
   filters: ItemFilters;
   groupBy: GroupBy;
   byUid: Map<string, Member>;
   onScope: (scope: Scope) => void;
+  onMode: (mode: ViewMode) => void;
   onView: (view: ListView) => void;
   onFilters: (filters: ItemFilters) => void;
   onOpenSheet: () => void;
 };
 
-export function FilterBar({ scope, view, filters, groupBy, byUid, onScope, onView, onFilters, onOpenSheet }: BarProps) {
+export function FilterBar({ scope, mode, view, filters, groupBy, byUid, onScope, onMode, onView, onFilters, onOpenSheet }: BarProps) {
   const colors = useColors();
   const styles = useStyles();
   const count = activeFilterCount(filters);
@@ -111,15 +125,7 @@ export function FilterBar({ scope, view, filters, groupBy, byUid, onScope, onVie
             ]}
             onChange={onScope}
           />
-          <Segmented
-            label="Show"
-            value={view}
-            options={[
-              { value: 'open', label: 'Open' },
-              { value: 'closed', label: 'Done' },
-            ]}
-            onChange={onView}
-          />
+          <Segmented label="Layout" value={mode} options={modeOptions} onChange={onMode} />
           <View style={styles.spacer} />
           <Pressable
             onPress={onOpenSheet}
@@ -138,18 +144,39 @@ export function FilterBar({ scope, view, filters, groupBy, byUid, onScope, onVie
           </Pressable>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.activeRow}>
-          <Pressable
-            onPress={onOpenSheet}
-            accessibilityRole="button"
-            accessibilityLabel={`Grouped by ${groupByLabels[groupBy]}. Change grouping`}
-            hitSlop={6}
-            style={({ pressed }) => [styles.pill, styles.groupPill, pressed && styles.filterPressed]}
-          >
-            <MaterialIcons name="view-agenda" size={14} color={colors.textSecondary} aria-hidden />
-            <AppText variant="caption" color={colors.textSecondary}>
-              By {groupByLabels[groupBy].toLowerCase()}
-            </AppText>
-          </Pressable>
+          {mode === 'list' ? (
+            <>
+              <Segmented
+                small
+                label="Show"
+                value={view}
+                options={[
+                  { value: 'open', label: 'Open' },
+                  { value: 'closed', label: 'Done' },
+                ]}
+                onChange={onView}
+              />
+              <Pressable
+                onPress={onOpenSheet}
+                accessibilityRole="button"
+                accessibilityLabel={`Grouped by ${groupByLabels[groupBy]}. Change grouping`}
+                hitSlop={6}
+                style={({ pressed }) => [styles.pill, styles.groupPill, pressed && styles.filterPressed]}
+              >
+                <MaterialIcons name="view-agenda" size={14} color={colors.textSecondary} aria-hidden />
+                <AppText variant="caption" color={colors.textSecondary}>
+                  By {groupByLabels[groupBy].toLowerCase()}
+                </AppText>
+              </Pressable>
+            </>
+          ) : (
+            <View style={[styles.pill, styles.groupPill]}>
+              <MaterialIcons name={mode === 'ranked' ? 'drag-indicator' : 'open-with'} size={14} color={colors.textSecondary} aria-hidden />
+              <AppText variant="caption" color={colors.textSecondary}>
+                {mode === 'ranked' ? 'Drag to reorder' : 'Drag cards between columns'}
+              </AppText>
+            </View>
+          )}
           {active.map((a) => (
             <Pressable
               key={a.key}
@@ -187,7 +214,8 @@ export function FilterBar({ scope, view, filters, groupBy, byUid, onScope, onVie
 type SheetProps = {
   visible: boolean;
   scope: Scope;
-  view: ListView;
+  statuses: ItemStatus[];
+  showGroupBy: boolean;
   filters: ItemFilters;
   groupBy: GroupBy;
   members: Member[];
@@ -198,10 +226,9 @@ type SheetProps = {
   onClose: () => void;
 };
 
-export function FilterSheet({ visible, scope, view, filters, groupBy, members, myUid, resultCount, onFilters, onGroupBy, onClose }: SheetProps) {
+export function FilterSheet({ visible, scope, statuses, showGroupBy, filters, groupBy, members, myUid, resultCount, onFilters, onGroupBy, onClose }: SheetProps) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
-  const statuses: ItemStatus[] = view === 'open' ? ['todo', 'in_progress'] : ['done', 'cancelled'];
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -209,19 +236,21 @@ export function FilterSheet({ visible, scope, view, filters, groupBy, members, m
       <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]}>
         <View style={styles.sheetHead}>
           <AppText variant="h3" accessibilityRole="header">
-            Filter and group
+            {showGroupBy ? 'Filter and group' : 'Filter'}
           </AppText>
           <TextButton label="Reset" onPress={() => onFilters(EMPTY_FILTERS)} />
         </View>
         <ScrollView style={styles.sheetBody} contentContainerStyle={styles.sheetContent}>
-          <Section title="Group by">
-            <Segmented
-              label="Group by"
-              value={groupBy}
-              options={GROUP_BY.map((g) => ({ value: g, label: groupByLabels[g] }))}
-              onChange={onGroupBy}
-            />
-          </Section>
+          {showGroupBy ? (
+            <Section title="Group by">
+              <Segmented
+                label="Group by"
+                value={groupBy}
+                options={GROUP_BY.map((g) => ({ value: g, label: groupByLabels[g] }))}
+                onChange={onGroupBy}
+              />
+            </Section>
+          ) : null}
           {scope === 'team' ? (
             <Section title="People">
               {members.map((m) => (
@@ -338,6 +367,15 @@ const useStyles = makeStyles((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.pill,
+  },
+  segmentSmall: {
+    minHeight: 30,
+    minWidth: 48,
+    paddingHorizontal: spacing.sm,
+  },
+  segmentIcon: {
+    minWidth: 44,
+    paddingHorizontal: spacing.sm,
   },
   segmentSelected: {
     backgroundColor: colors.primary,

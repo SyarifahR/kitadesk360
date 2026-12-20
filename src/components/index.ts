@@ -11,6 +11,7 @@ export { AccentCard, Card } from './Card';
 export { Chip } from './Chip';
 export type { ChipTone } from './Chip';
 export { DateField } from './DateField';
+export { DraggableList } from './DraggableList';
 export { EmptyState } from './EmptyState';
 export { FormMessage } from './FormMessage';
 export { GradientHeader } from './GradientHeader';
