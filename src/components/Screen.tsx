@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, layout, spacing } from '@/theme';
+import { layout, makeStyles, spacing } from '@/theme';
+
+import { Backdrop } from './Backdrop';
 
 type Props = {
   header?: ReactNode;
@@ -13,6 +15,7 @@ type Props = {
 };
 
 export function Screen({ header, children, scroll = true, wide = false, bottomInset = true }: Props) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const maxWidth = wide ? layout.maxDashboardWidth : layout.maxContentWidth;
   const body = (
@@ -21,6 +24,7 @@ export function Screen({ header, children, scroll = true, wide = false, bottomIn
 
   return (
     <View style={[styles.root, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+      <Backdrop />
       {scroll ? (
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           {header}
@@ -36,7 +40,7 @@ export function Screen({ header, children, scroll = true, wide = false, bottomIn
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   root: {
     flex: 1,
     backgroundColor: colors.background,
@@ -51,4 +55,4 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
     gap: layout.cardGap,
   },
-});
+}));

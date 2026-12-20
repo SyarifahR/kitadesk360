@@ -6,7 +6,7 @@ import { SignOutButton } from '@/features/auth/components/SignOutButton';
 import { VerifyEmailBanner } from '@/features/auth/components/VerifyEmailBanner';
 import { friendlyError } from '@/features/auth/logic';
 import { useSession } from '@/store/session';
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
 
 import { cancelJoinRequest, finishJoining, listenToMyJoinRequest } from '../api';
 import type { JoinRequest } from '../model';
@@ -14,6 +14,7 @@ import type { JoinRequest } from '../model';
 type RequestView = { state: 'loading' } | { state: 'ready'; request: JoinRequest | null } | { state: 'error' };
 
 export function WaitingScreen() {
+  const colors = useColors();
   const uid = useSession((s) => s.user?.uid ?? null);
   const orgId = useSession((s) => s.profile?.pendingOrgId ?? null);
   const [view, setView] = useState<RequestView>({ state: 'loading' });

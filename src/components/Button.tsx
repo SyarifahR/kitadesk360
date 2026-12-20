@@ -2,7 +2,7 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import type { ComponentProps } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { colors, layout, radius, spacing } from '@/theme';
+import { layout, radius, spacing, useColors, type ThemeColors } from '@/theme';
 
 import { AppText } from './AppText';
 
@@ -21,11 +21,13 @@ export type ButtonProps = {
   testID?: string;
 };
 
-const variantColors: Record<Variant, { bg: string; bgPressed: string; text: string; border?: string }> = {
+function variantColors(colors: ThemeColors): Record<Variant, { bg: string; bgPressed: string; text: string; border?: string }> {
+  return {
   primary: { bg: colors.primary, bgPressed: colors.primaryPressed, text: colors.textOnPrimary },
   secondary: { bg: colors.surface, bgPressed: colors.primaryLight, text: colors.primary, border: colors.primary },
   text: { bg: 'transparent', bgPressed: colors.primaryLight, text: colors.primary },
-};
+  };
+}
 
 function BaseButton({
   variant,
@@ -38,7 +40,8 @@ function BaseButton({
   style,
   testID,
 }: ButtonProps & { variant: Variant }) {
-  const v = variantColors[variant];
+  const colors = useColors();
+  const v = variantColors(colors)[variant];
   const inactive = disabled || loading;
 
   return (

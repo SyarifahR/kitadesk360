@@ -13,13 +13,14 @@ import {
 } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
 import { useSession } from '@/store/session';
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
 
 import { createOrganisation } from '../api';
 import { formatTimeZone, ORG_DEFAULTS, ORG_NAME_MAX, validateOrgName } from '../logic';
 import { backToStart } from '../navigation';
 
 export function CreateOrgScreen() {
+  const colors = useColors();
   const profile = useSession((s) => s.profile);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);

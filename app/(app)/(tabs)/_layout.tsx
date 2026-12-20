@@ -4,7 +4,7 @@ import type { ComponentProps } from 'react';
 import type { ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, fontFamily } from '@/theme';
+import { fontFamily, useColors } from '@/theme';
 
 type IconName = ComponentProps<typeof MaterialIcons>['name'];
 
@@ -16,6 +16,7 @@ function tabIcon(name: IconName) {
 }
 
 export default function TabsLayout() {
+  const colors = useColors();
   const insets = useSafeAreaInsets();
   return (
     <Tabs

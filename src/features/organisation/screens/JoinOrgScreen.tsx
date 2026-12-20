@@ -15,13 +15,14 @@ import {
 } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
 import { useSession } from '@/store/session';
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
 
 import { findOrgByCode, sendJoinRequest, type FoundOrg } from '../api';
 import { JoinCodeNotFoundError, validateJoinCode } from '../logic';
 import { backToStart } from '../navigation';
 
 export function JoinOrgScreen() {
+  const colors = useColors();
   const profile = useSession((s) => s.profile);
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);

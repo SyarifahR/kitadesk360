@@ -1,8 +1,8 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { AppText, IconCircle, type IconName } from '@/components';
-import { colors, radius, shadows, spacing } from '@/theme';
+import { makeStyles, radius, spacing, useColors } from '@/theme';
 
 type Props = {
   icon: IconName;
@@ -12,6 +12,8 @@ type Props = {
 };
 
 export function OptionCard({ icon, title, description, onPress }: Props) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <Pressable
       onPress={onPress}
@@ -32,7 +34,7 @@ export function OptionCard({ icon, title, description, onPress }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -40,7 +42,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: radius.card,
     padding: spacing.lg,
-    ...shadows.card,
+    boxShadow: `0 4px 16px ${colors.shadow}`,
   },
   pressed: {
     backgroundColor: colors.primaryLight,
@@ -49,4 +51,4 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: spacing.xs,
   },
-});
+}));

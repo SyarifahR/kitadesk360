@@ -22,7 +22,13 @@ All notable changes to KitaDesk360 are listed here.
 - Organisation settings: the Owner changes the name, time zone, currency and working hours (picked from a list of times, no typing); everyone else sees a summary.
 - Team members: the Owner makes people Managers or Members; the Owner removes anyone, and Managers remove Members. A removed person can join another team.
 - Items: create appointments (client, phone, location), meetings (attendees, location) and tasks (due date), with priority, status, notes and reminder choices. Dates come from a calendar picker and times from a list.
-- Items tab: your open items or the whole team's, grouped by day with overdue items first, filters by type, and a Done view for the last 30 days.
 - Item details: change status in one tap, Call or WhatsApp the client, duplicate, edit, and delete with a few seconds to undo.
-- Members create items for themselves and edit their own; Owners and Managers can assign items to anyone and edit all items.
+- Items can be assigned to several people. Owners and Managers assign anyone; Members assign themselves.
+- Each item can be seen by the whole team (default), by chosen people, or only by its creator.
+- Only the people involved (the creator and the assignees) can edit an item. Only the creator deletes it or changes who is assigned and who can see it.
+- Someone assigned by mistake can decline with a reason. The item goes back to the creator, who gets a notice, and the reason shows in the item's comments.
+- Comments on items, with a "For your attention" card on Home for new assignments, declines and comments.
+- Items tab redesigned: a compact filter bar (Mine or Team, Open or Done), a filter panel (people, type, when, priority, status), grouping by person, date or type with collapsible groups, and tidy rows with a one-tap done button.
+- Existing items are converted automatically: each keeps its one assignee and becomes visible to the whole team.
+- Appearance settings: light, dark or match the device; royal blue, teal or gold accent; and a subtle background (plain, mist, waves, orbs or dot grid). Every colour combination is tested for WCAG AA contrast.
 - Every create, edit, status change, reassignment and delete is recorded in the team's change history (screens for it come in a later step).

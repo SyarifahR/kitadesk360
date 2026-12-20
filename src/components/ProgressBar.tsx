@@ -1,6 +1,6 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
-import { colors, radius } from '@/theme';
+import { makeStyles, radius, useColors } from '@/theme';
 
 type Props = {
   value: number;
@@ -13,7 +13,9 @@ export function clampProgress(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
-export function ProgressBar({ value, label, color = colors.primary }: Props) {
+export function ProgressBar({ value, label, color }: Props) {
+  const colors = useColors();
+  const styles = useStyles();
   const progress = clampProgress(value);
   const percent = Math.round(progress * 100);
   return (
@@ -24,12 +26,12 @@ export function ProgressBar({ value, label, color = colors.primary }: Props) {
       accessibilityValue={{ min: 0, max: 100, now: percent, text: `${percent}%` }}
       style={styles.track}
     >
-      <View style={[styles.fill, { width: `${percent}%`, backgroundColor: color }]} />
+      <View style={[styles.fill, { width: `${percent}%`, backgroundColor: color ?? colors.primary }]} />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   track: {
     height: 8,
     borderRadius: radius.pill,
@@ -40,4 +42,4 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: radius.pill,
   },
-});
+}));

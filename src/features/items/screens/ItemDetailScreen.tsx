@@ -25,7 +25,7 @@ import { goBack } from '@/lib/navigation';
 import { useNow } from '@/lib/useNow';
 import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
-import { colors, itemTypeColors, spacing } from '@/theme';
+import { spacing, typeTone, useColors } from '@/theme';
 
 import { declineItem, listenToItem, updateItem } from '../api';
 import { CommentsCard } from '../components/CommentsCard';
@@ -54,6 +54,7 @@ import {
 type Message = { text: string; tone: 'error' | 'success' } | null;
 
 export function ItemDetailScreen() {
+  const colors = useColors();
   const params = useLocalSearchParams<{ id: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const org = useSession((s) => s.org);
@@ -144,7 +145,7 @@ export function ItemDetailScreen() {
     );
   }
 
-  const tone = itemTypeColors[item.type];
+  const tone = typeTone(colors, item.type);
   const overdue = isOverdue(item, now);
   const nameOf = (u: string) => (u === uid ? 'you' : (byUid.get(u)?.fullName ?? 'someone'));
   const displayName = (u: string) =>
@@ -356,6 +357,7 @@ export function ItemDetailScreen() {
 }
 
 function DetailLine({ icon, text, color }: { icon: IconName; text: string; color?: string }) {
+  const colors = useColors();
   return (
     <View style={styles.line}>
       <MaterialIcons name={icon} size={20} color={color ?? colors.textSecondary} aria-hidden />

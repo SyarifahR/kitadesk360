@@ -16,7 +16,7 @@ import {
 import { friendlyError, hasErrors } from '@/features/auth/logic';
 import { goBack } from '@/lib/navigation';
 import { useSession } from '@/store/session';
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
 
 import { updateOrganisation } from '../api';
 import {
@@ -64,6 +64,7 @@ export function OrganisationScreen() {
 }
 
 function SummaryLine({ label, value }: { label: string; value: string }) {
+  const colors = useColors();
   return (
     <View style={styles.line}>
       <AppText variant="caption" color={colors.textSecondary}>
@@ -91,6 +92,7 @@ function SettingsSummary({ org }: { org: Organisation }) {
 type FormErrors = WorkingHoursErrors & { name?: string };
 
 function SettingsForm({ org }: { org: Organisation }) {
+  const colors = useColors();
   const [name, setName] = useState(org.name);
   const [timeZone, setTimeZone] = useState(org.timeZone);
   const [currency, setCurrency] = useState(org.currency);

@@ -16,7 +16,7 @@ import {
 } from '@/components';
 import { goBack } from '@/lib/navigation';
 import { useSession } from '@/store/session';
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
 
 import { changePassword, setProfilePhoto, updateProfile } from '../api';
 import { ProfileFields } from '../components/ProfileFields';
@@ -56,6 +56,7 @@ export function ProfileScreen() {
 }
 
 function ProfileForm({ profile }: { profile: UserProfile }) {
+  const colors = useColors();
   const [draft, setDraft] = useState<ProfileDraft>(() => draftFrom(profile));
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [message, setMessage] = useState<Message>(null);
@@ -111,6 +112,7 @@ function ProfileForm({ profile }: { profile: UserProfile }) {
 }
 
 function PhotoCard({ profile }: { profile: UserProfile }) {
+  const colors = useColors();
   const [busy, setBusy] = useState<'pick' | 'remove' | null>(null);
   const [message, setMessage] = useState<Message>(null);
 

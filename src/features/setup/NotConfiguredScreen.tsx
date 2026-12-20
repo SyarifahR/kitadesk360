@@ -2,13 +2,14 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppText, Card, Chip, GradientHeader, IconCircle, LogoMark, ProgressBar, Screen } from '@/components';
 import { firebaseEnvKeys, firebaseEnvLabels, type FirebaseEnvKey } from '@/lib/firebaseConfig';
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
 
 type Props = {
   missing: FirebaseEnvKey[];
 };
 
 export function NotConfiguredScreen({ missing }: Props) {
+  const colors = useColors();
   const setCount = firebaseEnvKeys.length - missing.length;
 
   return (

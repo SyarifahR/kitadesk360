@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, headerSubtitleOpacity, layout, radius, spacing } from '@/theme';
+import { headerSubtitleOpacity, layout, radius, spacing, useColors } from '@/theme';
 
 import { AppText } from './AppText';
 
@@ -17,6 +17,7 @@ type Props = {
 };
 
 export function GradientHeader({ title, subtitle, above, left, right, children }: Props) {
+  const colors = useColors();
   const insets = useSafeAreaInsets();
   return (
     <LinearGradient

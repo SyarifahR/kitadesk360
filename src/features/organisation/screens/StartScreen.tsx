@@ -6,11 +6,12 @@ import { SignOutButton } from '@/features/auth/components/SignOutButton';
 import { VerifyEmailBanner } from '@/features/auth/components/VerifyEmailBanner';
 import { displayJobTitle, firstName } from '@/features/auth/logic';
 import { useSession } from '@/store/session';
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
 
 import { OptionCard } from '../components/OptionCard';
 
 export function StartScreen() {
+  const colors = useColors();
   const profile = useSession((s) => s.profile);
 
   return (

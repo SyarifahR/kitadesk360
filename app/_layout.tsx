@@ -8,8 +8,8 @@ import {
 import { Stack } from 'expo-router';
 import { hideAsync, preventAutoHideAsync } from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { setBackgroundColorAsync } from 'expo-system-ui';
 import { useEffect } from 'react';
-import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -21,11 +21,13 @@ import { useOrgListener } from '@/features/organisation/useOrgListener';
 import { usePhotoSync } from '@/features/organisation/usePhotoSync';
 import { NotConfiguredScreen } from '@/features/setup/NotConfiguredScreen';
 import { firebaseConfigStatus } from '@/lib/firebaseConfig';
-import { colors } from '@/theme';
+import { makeStyles, useColors } from '@/theme';
 
 preventAutoHideAsync();
 
 export default function RootLayout() {
+  const styles = useStyles();
+  const colors = useColors();
   const [fontsLoaded, fontError] = useFonts({
     Barlow_400Regular,
     Barlow_500Medium,
@@ -37,6 +39,10 @@ export default function RootLayout() {
   useEffect(() => {
     if (ready) hideAsync();
   }, [ready]);
+
+  useEffect(() => {
+    setBackgroundColorAsync(colors.background).catch(() => undefined);
+  }, [colors.background]);
 
   if (!ready) return null;
 
@@ -55,6 +61,7 @@ export default function RootLayout() {
 }
 
 function AppNavigator() {
+  const colors = useColors();
   useSessionListener();
   useOrgListener();
   usePhotoSync();
@@ -85,9 +92,9 @@ function AppNavigator() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   root: {
     flex: 1,
     backgroundColor: colors.background,
   },
-});
+}));

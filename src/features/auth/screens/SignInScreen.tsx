@@ -15,12 +15,13 @@ import {
   TextField,
 } from '@/components';
 import { demoLogins, type DemoLogin } from '@/config/demo';
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
 
 import { signIn } from '../api';
 import { friendlyError, validateEmail, validateSignInPassword } from '../logic';
 
 export function SignInScreen() {
+  const colors = useColors();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});

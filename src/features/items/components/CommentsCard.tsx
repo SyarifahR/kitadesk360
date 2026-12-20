@@ -1,11 +1,11 @@
 import { format } from 'date-fns';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppText, Avatar, Card, FormMessage, SecondaryButton, TextField } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
 import type { Member } from '@/features/organisation/model';
-import { colors, radius, spacing } from '@/theme';
+import { makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { addComment, listenToComments } from '../api';
 import { dayLabel, ITEM_LIMITS, validateText, zoned, type Item } from '../logic';
@@ -21,6 +21,8 @@ type Props = {
 };
 
 export function CommentsCard({ orgId, item, uid, byUid, timeZone, now }: Props) {
+  const colors = useColors();
+  const styles = useStyles();
   const [comments, setComments] = useState<ItemComment[] | null>(null);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -104,7 +106,7 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now }: Props) 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   card: {
     gap: spacing.md,
   },
@@ -123,4 +125,4 @@ const styles = StyleSheet.create({
   declineBubble: {
     backgroundColor: colors.warningTint,
   },
-});
+}));

@@ -1,8 +1,8 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { useId, useState, type Ref } from 'react';
-import { Pressable, StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
+import { Pressable, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
 
-import { colors, layout, maxFontScale, radius, spacing, typography } from '@/theme';
+import { layout, makeStyles, maxFontScale, radius, spacing, typography, useColors } from '@/theme';
 
 import { AppText } from './AppText';
 
@@ -15,6 +15,8 @@ export type TextFieldProps = Omit<TextInputProps, 'style'> & {
 };
 
 export function TextField({ label, error, helper, password = false, onFocus, onBlur, ref, ...rest }: TextFieldProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(true);
   const messageId = `field-msg-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
@@ -77,7 +79,7 @@ export function TextField({ label, error, helper, password = false, onFocus, onB
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   wrapper: {
     gap: spacing.xs + 2,
   },
@@ -118,4 +120,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

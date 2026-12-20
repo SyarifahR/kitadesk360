@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { AppText, Avatar } from '@/components';
 import { displayJobTitle } from '@/features/auth/logic';
 import type { JobTitle } from '@/features/auth/logic';
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
 
 type Props = {
   person: {
@@ -20,6 +20,7 @@ type Props = {
 };
 
 export function PersonRow({ person, right, children, isYou = false }: Props) {
+  const colors = useColors();
   return (
     <View style={styles.wrapper}>
       <View style={styles.row}>

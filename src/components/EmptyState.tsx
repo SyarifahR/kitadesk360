@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
 
 import { AppText } from './AppText';
 import { PrimaryButton, type IconName } from './Button';
@@ -15,6 +15,7 @@ type Props = {
 };
 
 export function EmptyState({ icon, title, message, actionLabel, onAction }: Props) {
+  const colors = useColors();
   return (
     <View style={styles.container}>
       <IconCircle icon={icon} size={36} />

@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { AppText, Chip, TextField } from '@/components';
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
 
 import { JOB_TITLES, LIMITS, type JobTitle } from '../logic';
 
@@ -14,6 +14,7 @@ type Props = {
 };
 
 export function JobTitlePicker({ value, other, error, onChange, onChangeOther }: Props) {
+  const colors = useColors();
   return (
     <View style={styles.wrapper}>
       <AppText variant="label" nativeID="job-title-label">

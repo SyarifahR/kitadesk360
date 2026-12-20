@@ -3,12 +3,13 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppText, Card, FormMessage, IconCircle, TextButton } from '@/components';
 import { useSession } from '@/store/session';
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
 
 import { refreshEmailVerified, sendVerification } from '../api';
 import { friendlyError } from '../logic';
 
 export function VerifyEmailBanner() {
+  const colors = useColors();
   const user = useSession((s) => s.user);
   const setEmailVerified = useSession((s) => s.setEmailVerified);
   const [busy, setBusy] = useState<'resend' | 'check' | null>(null);

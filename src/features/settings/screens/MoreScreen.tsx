@@ -49,6 +49,12 @@ export function MoreScreen() {
           }
           onPress={() => router.push('/organisation')}
         />
+        <ListRow
+          icon="palette"
+          title="Appearance"
+          subtitle="Light or dark theme, accent colour and background"
+          onPress={() => router.push('/appearance')}
+        />
       </Card>
       <SignOutButton />
     </Screen>

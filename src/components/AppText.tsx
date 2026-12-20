@@ -1,6 +1,6 @@
 import { Text, type TextProps } from 'react-native';
 
-import { colors, maxFontScale, typography, type TypographyVariant } from '@/theme';
+import { maxFontScale, type TypographyVariant, typography, useColors } from '@/theme';
 
 export type AppTextProps = TextProps & {
   variant?: TypographyVariant;
@@ -10,17 +10,18 @@ export type AppTextProps = TextProps & {
 
 export function AppText({
   variant = 'body',
-  color = colors.textPrimary,
+  color,
   align,
   style,
   maxFontSizeMultiplier = maxFontScale,
   ...rest
 }: AppTextProps) {
+  const colors = useColors();
   return (
     <Text
       {...rest}
       maxFontSizeMultiplier={maxFontSizeMultiplier}
-      style={[typography[variant], { color }, align ? { textAlign: align } : null, style]}
+      style={[typography[variant], { color: color ?? colors.textPrimary }, align ? { textAlign: align } : null, style]}
     />
   );
 }

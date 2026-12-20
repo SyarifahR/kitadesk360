@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { StyleSheet, View } from 'react-native';
 
-import { colors } from '@/theme';
+import { useColors } from '@/theme';
 
 import type { IconName } from './Button';
 
@@ -12,14 +12,15 @@ type Props = {
   background?: string;
 };
 
-export function IconCircle({ icon, size = 24, color = colors.primary, background = colors.primaryLight }: Props) {
+export function IconCircle({ icon, size = 24, color, background }: Props) {
+  const colors = useColors();
   const diameter = Math.round(size * 2);
   return (
     <View
       aria-hidden
-      style={[styles.circle, { width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: background }]}
+      style={[styles.circle, { width: diameter, height: diameter, borderRadius: diameter / 2, backgroundColor: background ?? colors.primaryLight }]}
     >
-      <MaterialIcons name={icon} size={size} color={color} />
+      <MaterialIcons name={icon} size={size} color={color ?? colors.primary} />
     </View>
   );
 }

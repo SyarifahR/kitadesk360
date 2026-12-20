@@ -1,7 +1,7 @@
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, View } from 'react-native';
 
 import { initials } from '@/features/auth/logic';
-import { colors, radius } from '@/theme';
+import { makeStyles, radius, useColors } from '@/theme';
 
 import { AppText } from './AppText';
 
@@ -13,6 +13,8 @@ type Props = {
 };
 
 export function Avatar({ name, photo, size = 40, tone = 'light' }: Props) {
+  const colors = useColors();
+  const styles = useStyles();
   const box = { width: size, height: size, borderRadius: radius.pill };
   if (photo) {
     return <Image source={{ uri: photo }} style={[box, styles.image]} aria-hidden accessibilityIgnoresInvertColors />;
@@ -31,7 +33,7 @@ export function Avatar({ name, photo, size = 40, tone = 'light' }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   image: {
     backgroundColor: colors.surfaceMuted,
   },
@@ -43,4 +45,4 @@ const styles = StyleSheet.create({
   onDark: {
     backgroundColor: colors.onNavyPressed,
   },
-});
+}));

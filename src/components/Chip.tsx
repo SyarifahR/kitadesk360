@@ -1,12 +1,13 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { colors, layout, radius, spacing } from '@/theme';
+import { layout, radius, spacing, useColors, type ThemeColors } from '@/theme';
 
 import { AppText } from './AppText';
 
 export type ChipTone = 'primary' | 'neutral' | 'success' | 'warning' | 'error' | 'appointment' | 'meeting' | 'task';
 
-const tones: Record<ChipTone, { text: string; bg: string }> = {
+export function chipTone(colors: ThemeColors, tone: ChipTone): { text: string; bg: string } {
+  const tones: Record<ChipTone, { text: string; bg: string }> = {
   primary: { text: colors.primary, bg: colors.primaryLight },
   neutral: { text: colors.textSecondary, bg: colors.surfaceMuted },
   success: { text: colors.successText, bg: colors.successTint },
@@ -15,7 +16,9 @@ const tones: Record<ChipTone, { text: string; bg: string }> = {
   appointment: { text: colors.appointment, bg: colors.appointmentTint },
   meeting: { text: colors.meeting, bg: colors.meetingTint },
   task: { text: colors.task, bg: colors.taskTint },
-};
+  };
+  return tones[tone];
+}
 
 type Props = {
   label: string;
@@ -26,7 +29,8 @@ type Props = {
 };
 
 export function Chip({ label, tone = 'primary', selected, onPress, accessibilityLabel }: Props) {
-  const t = selected ? { text: colors.textOnPrimary, bg: colors.primary } : tones[tone];
+  const colors = useColors();
+  const t = selected ? { text: colors.textOnPrimary, bg: colors.primary } : chipTone(colors, tone);
   const body = (
     <View style={[styles.chip, { backgroundColor: t.bg }]}>
       <AppText variant="label" color={t.text} numberOfLines={1}>

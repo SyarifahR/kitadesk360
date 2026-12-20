@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText, Avatar, Card, TextButton } from '@/components';
 import { useMembers } from '@/features/organisation/useMembers';
-import { colors, layout, radius, spacing } from '@/theme';
+import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { listenToMyNotices, markNoticesRead } from '../api';
 import type { Notice, NoticeKind } from '../model';
@@ -25,6 +25,8 @@ const icons = {
 type Props = { orgId: string; uid: string };
 
 export function NoticesCard({ orgId, uid }: Props) {
+  const colors = useColors();
+  const styles = useStyles();
   const { byUid } = useMembers(orgId);
   const [notices, setNotices] = useState<Notice[]>([]);
 
@@ -91,7 +93,7 @@ export function NoticesCard({ orgId, uid }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   card: {
     gap: spacing.sm,
   },
@@ -143,4 +145,4 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.border,
   },
-});
+}));

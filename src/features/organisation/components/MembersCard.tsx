@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppText, Card, Chip, FormMessage, PrimaryButton, TextButton } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
 
 import { changeMemberRole, listenToMembers, removeMember } from '../api';
 import { canChangeRole, canRemoveMember, permissionLabel, sortMembers, type Permission } from '../logic';
@@ -17,6 +17,7 @@ type Props = {
 };
 
 export function MembersCard({ orgId, myUid, actor }: Props) {
+  const colors = useColors();
   const [members, setMembers] = useState<Member[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);

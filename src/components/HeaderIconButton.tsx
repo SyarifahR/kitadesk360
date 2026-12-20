@@ -1,7 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable } from 'react-native';
 
-import { colors, layout, radius } from '@/theme';
+import { layout, makeStyles, radius, useColors } from '@/theme';
 
 import type { IconName } from './Button';
 
@@ -12,6 +12,8 @@ type Props = {
 };
 
 export function HeaderIconButton({ icon, label, onPress }: Props) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <Pressable
       onPress={onPress}
@@ -25,7 +27,7 @@ export function HeaderIconButton({ icon, label, onPress }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   button: {
     width: layout.minTouchTarget,
     height: layout.minTouchTarget,
@@ -37,4 +39,4 @@ const styles = StyleSheet.create({
   pressed: {
     backgroundColor: colors.onNavyPressed,
   },
-});
+}));

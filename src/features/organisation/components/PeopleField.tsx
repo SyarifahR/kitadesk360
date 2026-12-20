@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText, Avatar, AvatarStack, PrimaryButton } from '@/components';
 import { displayJobTitle } from '@/features/auth/logic';
-import { colors, layout, radius, spacing } from '@/theme';
+import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 import type { Member } from '../model';
 
@@ -29,6 +29,8 @@ export function summarisePeople(uids: string[], nameOf: (uid: string) => string,
 }
 
 export function PeopleField({ label, members, value, onChange, myUid, error, helper, emptyLabel = 'Nobody yet', lockedUids = [] }: Props) {
+  const colors = useColors();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const byUid = new Map((members ?? []).map((m) => [m.uid, m]));
@@ -117,7 +119,7 @@ export function PeopleField({ label, members, value, onChange, myUid, error, hel
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   wrapper: {
     gap: spacing.sm,
   },
@@ -180,4 +182,4 @@ const styles = StyleSheet.create({
   optionText: {
     flex: 1,
   },
-});
+}));

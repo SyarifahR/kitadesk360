@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppText, Card, Chip, FormMessage, PrimaryButton, SecondaryButton } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
 
 import { approveJoinRequest, listenToPendingRequests, rejectJoinRequest } from '../api';
 import type { JoinRequest } from '../model';
@@ -16,6 +16,7 @@ type Props = {
 };
 
 export function JoinRequestsCard({ orgId, approverUid, hideWhenEmpty = false }: Props) {
+  const colors = useColors();
   const [requests, setRequests] = useState<JoinRequest[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);

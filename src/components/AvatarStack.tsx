@@ -1,6 +1,6 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
-import { colors, radius } from '@/theme';
+import { makeStyles, radius, useColors } from '@/theme';
 
 import { AppText } from './AppText';
 import { Avatar } from './Avatar';
@@ -14,6 +14,8 @@ type Props = {
 };
 
 export function AvatarStack({ people, size = 28, max = 3 }: Props) {
+  const colors = useColors();
+  const styles = useStyles();
   const shown = people.slice(0, max);
   const extra = people.length - shown.length;
   return (
@@ -34,7 +36,7 @@ export function AvatarStack({ people, size = 28, max = 3 }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -49,4 +51,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

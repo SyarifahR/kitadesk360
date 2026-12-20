@@ -1,7 +1,7 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
 import { StyleSheet, View } from 'react-native';
 
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, useColors, type ThemeColors } from '@/theme';
 
 import { AppText } from './AppText';
 
@@ -10,15 +10,18 @@ type Props = {
   tone?: 'error' | 'success' | 'info';
 };
 
-const tones = {
+function tones(colors: ThemeColors) {
+  return {
   error: { bg: colors.errorTint, text: colors.errorText, icon: 'error-outline' as const },
   success: { bg: colors.successTint, text: colors.successText, icon: 'check-circle-outline' as const },
   info: { bg: colors.primaryLight, text: colors.primary, icon: 'info-outline' as const },
-};
+  };
+}
 
 export function FormMessage({ message, tone = 'error' }: Props) {
+  const colors = useColors();
   if (!message) return null;
-  const t = tones[tone];
+  const t = tones(colors)[tone];
   return (
     <View
       style={[styles.box, { backgroundColor: t.bg }]}

@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, layout, radius, spacing } from '@/theme';
+import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { AppText } from './AppText';
 import { TextButton } from './Button';
@@ -20,6 +20,8 @@ type Props<T extends string> = {
 };
 
 export function SelectField<T extends string>({ label, value, options, onChange, disabled, error }: Props<T>) {
+  const colors = useColors();
+  const styles = useStyles();
   const [open, setOpen] = useState(false);
   const insets = useSafeAreaInsets();
   const listRef = useRef<ScrollViewInstance>(null);
@@ -92,7 +94,7 @@ export function SelectField<T extends string>({ label, value, options, onChange,
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   wrapper: {
     gap: spacing.sm,
   },
@@ -154,4 +156,4 @@ const styles = StyleSheet.create({
   optionSelected: {
     backgroundColor: colors.primaryLight,
   },
-});
+}));

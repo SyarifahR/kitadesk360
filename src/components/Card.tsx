@@ -1,23 +1,25 @@
-import { StyleSheet, View, type ViewProps } from 'react-native';
+import { View, type ViewProps } from 'react-native';
 
-import { colors, radius, shadows, spacing } from '@/theme';
+import { makeStyles, radius, spacing } from '@/theme';
 
 export function Card({ style, ...rest }: ViewProps) {
+  const styles = useStyles();
   return <View {...rest} style={[styles.card, style]} />;
 }
 
 export function AccentCard({ style, ...rest }: ViewProps) {
+  const styles = useStyles();
   return <View {...rest} style={[styles.card, styles.accent, style]} />;
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.card,
     padding: spacing.lg,
-    ...shadows.card,
+    boxShadow: `0 4px 16px ${colors.shadow}`,
   },
   accent: {
     backgroundColor: colors.primary,
   },
-});
+}));

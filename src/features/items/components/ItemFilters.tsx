@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText, Chip, PrimaryButton, TextButton } from '@/components';
 import type { Member } from '@/features/organisation/model';
-import { colors, layout, radius, spacing } from '@/theme';
+import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 import {
   activeFilterCount,
@@ -30,6 +30,8 @@ type SegmentProps<T extends string> = {
 };
 
 export function Segmented<T extends string>({ label, value, options, onChange }: SegmentProps<T>) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel={label}>
       {options.map((o) => {
@@ -67,6 +69,8 @@ type BarProps = {
 };
 
 export function FilterBar({ scope, view, filters, groupBy, byUid, onScope, onView, onFilters, onOpenSheet }: BarProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const count = activeFilterCount(filters);
   const active: { key: string; label: string; clear: () => void }[] = [
     ...filters.people.map((u) => ({
@@ -195,6 +199,7 @@ type SheetProps = {
 };
 
 export function FilterSheet({ visible, scope, view, filters, groupBy, members, myUid, resultCount, onFilters, onGroupBy, onClose }: SheetProps) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const statuses: ItemStatus[] = view === 'open' ? ['todo', 'in_progress'] : ['done', 'cancelled'];
 
@@ -284,6 +289,8 @@ export function FilterSheet({ visible, scope, view, filters, groupBy, members, m
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View style={styles.section}>
       <AppText variant="label" color={colors.textSecondary}>
@@ -294,9 +301,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   bar: {
-    backgroundColor: colors.background,
+    backgroundColor: colors.surface,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
@@ -420,4 +427,4 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: spacing.sm,
   },
-});
+}));

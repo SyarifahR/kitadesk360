@@ -4,13 +4,13 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppText, Avatar, Card, EmptyState, FormMessage, GradientHeader, HeaderIconButton } from '@/components';
+import { AppText, Avatar, Backdrop, Card, EmptyState, FormMessage, GradientHeader, HeaderIconButton } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
 import { useMembers } from '@/features/organisation/useMembers';
 import { useNow } from '@/lib/useNow';
 import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
-import { colors, layout, radius, spacing } from '@/theme';
+import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { listenToClosedItems, listenToOpenItems, updateItem, upgradeLegacyItems } from '../api';
 import { FilterBar, FilterSheet, type ListView, type Scope } from '../components/ItemFilters';
@@ -19,6 +19,8 @@ import { applyFilters, EMPTY_FILTERS, groupItems, type GroupBy, type ItemFilters
 import { canEditItem, describeChanges, isOverdue, itemFieldsOf, type Item } from '../logic';
 
 export function ItemsScreen() {
+  const colors = useColors();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const org = useSession((s) => s.org);
   const uid = useSession((s) => s.user?.uid ?? null);
@@ -107,6 +109,7 @@ export function ItemsScreen() {
 
   return (
     <View style={styles.root}>
+      <Backdrop />
       <GradientHeader
         title="Items"
         subtitle={subtitle}
@@ -227,7 +230,7 @@ export function ItemsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   root: {
     flex: 1,
     backgroundColor: colors.background,
@@ -276,4 +279,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.border,
     marginLeft: layout.minTouchTarget,
   },
-});
+}));

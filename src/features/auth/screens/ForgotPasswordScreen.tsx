@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { AppText, Card, FormMessage, GradientHeader, PrimaryButton, Screen, TextButton, TextField } from '@/components';
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
 
 import { requestPasswordReset } from '../api';
 import { friendlyError, validateEmail } from '../logic';
@@ -12,6 +12,7 @@ const SENT_MESSAGE =
   'If an account exists for that email, we have sent a link to reset your password. Check your inbox and spam folder.';
 
 export function ForgotPasswordScreen() {
+  const colors = useColors();
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [message, setMessage] = useState<{ text: string; tone: 'error' | 'success' } | null>(null);

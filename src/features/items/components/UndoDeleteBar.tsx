@@ -1,13 +1,15 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText, TextButton } from '@/components';
 import { usePendingDelete } from '@/store/pendingDelete';
-import { colors, layout, radius, spacing } from '@/theme';
+import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 const TAB_BAR_HEIGHT = 64;
 
 export function UndoDeleteBar() {
+  const colors = useColors();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const pending = usePendingDelete((s) => s.pending);
   const error = usePendingDelete((s) => s.error);
@@ -35,7 +37,7 @@ export function UndoDeleteBar() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   wrapper: {
     position: 'absolute',
     left: spacing.lg,
@@ -60,4 +62,4 @@ const styles = StyleSheet.create({
   button: {
     backgroundColor: colors.surface,
   },
-});
+}));

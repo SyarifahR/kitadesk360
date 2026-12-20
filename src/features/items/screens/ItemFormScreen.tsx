@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import {
   AppText,
@@ -24,7 +24,7 @@ import { PeopleField } from '@/features/organisation/components/PeopleField';
 import { useMembers } from '@/features/organisation/useMembers';
 import { goBack } from '@/lib/navigation';
 import { useSession } from '@/store/session';
-import { colors, layout, radius, spacing } from '@/theme';
+import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { createItem, listenToItem, updateItem } from '../api';
 import {
@@ -80,6 +80,7 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 }
 
 export function ItemFormScreen({ mode }: { mode: Mode }) {
+  const colors = useColors();
   const params = useLocalSearchParams<{ id?: string; from?: string; type?: string; date?: string; time?: string }>();
   const org = useSession((s) => s.org);
   const member = useSession((s) => s.member);
@@ -195,6 +196,8 @@ type FormProps = {
 };
 
 function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canManage }: FormProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const { members, byUid } = useMembers(orgId);
   const [draft, setDraft] = useState<ItemDraft>(initial);
   const [errors, setErrors] = useState<ItemErrors>({});
@@ -498,7 +501,7 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   card: {
     gap: spacing.lg,
   },
@@ -537,4 +540,4 @@ const styles = StyleSheet.create({
   segmentSelected: {
     backgroundColor: colors.primary,
   },
-});
+}));

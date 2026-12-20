@@ -1,5 +1,3 @@
-import type { ViewStyle } from 'react-native';
-
 export const spacing = {
   xs: 4,
   sm: 8,
@@ -24,8 +22,4 @@ export const radius = {
   card: 16,
   sheet: 24,
   pill: 999,
-} as const;
-
-export const shadows = {
-  card: { boxShadow: '0 4px 16px rgba(11, 31, 77, 0.08)' } satisfies ViewStyle,
 } as const;

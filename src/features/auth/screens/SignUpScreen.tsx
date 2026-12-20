@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppText, Card, FormMessage, GradientHeader, PrimaryButton, Screen, TextButton, TextField } from '@/components';
 import { useSession } from '@/store/session';
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
 
 import { createAccount, createProfile, sendVerification } from '../api';
 import { ProfileFields } from '../components/ProfileFields';
@@ -24,6 +24,7 @@ import { backToSignIn } from '../navigation';
 const emptyDraft: ProfileDraft = { fullName: '', username: '', jobTitle: null, jobTitleOther: '' };
 
 export function SignUpScreen() {
+  const colors = useColors();
   const beginSignUp = useSession((s) => s.beginSignUp);
   const endSignUp = useSession((s) => s.endSignUp);
   const [email, setEmail] = useState('');

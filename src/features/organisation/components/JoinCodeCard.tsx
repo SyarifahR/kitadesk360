@@ -1,10 +1,10 @@
 import { setStringAsync } from 'expo-clipboard';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AppText, Card, FormMessage, PrimaryButton, SecondaryButton, TextButton } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
-import { colors, radius, spacing } from '@/theme';
+import { makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { regenerateJoinCode } from '../api';
 import type { Organisation } from '../model';
@@ -15,6 +15,8 @@ type Props = {
 };
 
 export function JoinCodeCard({ org, canChange }: Props) {
+  const colors = useColors();
+  const styles = useStyles();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: 'success' | 'error' } | null>(null);
@@ -76,7 +78,7 @@ export function JoinCodeCard({ org, canChange }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   card: {
     gap: spacing.md,
   },
@@ -100,4 +102,4 @@ const styles = StyleSheet.create({
   action: {
     flexGrow: 1,
   },
-});
+}));

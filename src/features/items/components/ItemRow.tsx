@@ -1,10 +1,10 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { format } from 'date-fns';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { AppText, AvatarStack } from '@/components';
 import type { Member } from '@/features/organisation/model';
-import { colors, itemTypeColors, layout, spacing } from '@/theme';
+import { layout, makeStyles, spacing, typeTone, useColors } from '@/theme';
 
 import {
   formatWhen,
@@ -44,7 +44,9 @@ export function timeOnly(item: Pick<Item, 'type' | 'startAt' | 'endAt'>, timeZon
 }
 
 export function ItemRow({ item, timeZone, now, byUid, showDate, showPeople, canToggle, busy, onPress, onToggleDone }: Props) {
-  const tone = itemTypeColors[item.type];
+  const colors = useColors();
+  const styles = useStyles();
+  const tone = typeTone(colors, item.type);
   const overdue = isOverdue(item, now);
   const closed = item.status === 'done' || item.status === 'cancelled';
   const when = showDate ? formatWhen(item, timeZone, now) : timeOnly(item, timeZone);
@@ -122,7 +124,7 @@ export function ItemRow({ item, timeZone, now, byUid, showDate, showPeople, canT
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'stretch',
@@ -174,4 +176,4 @@ const styles = StyleSheet.create({
   metaText: {
     flex: 1,
   },
-});
+}));
