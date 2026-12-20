@@ -63,7 +63,7 @@ export function JoinOrgScreen() {
       header={
         <GradientHeader
           title="Join your team"
-          subtitle="Enter the code your manager shared with you."
+          subtitle="Enter the code your team leader shared with you."
           left={<HeaderIconButton icon="arrow-back" label="Back" onPress={backToStart} />}
         />
       }
@@ -80,7 +80,7 @@ export function JoinOrgScreen() {
             </View>
           </View>
           <AppText variant="bodySmall" color={colors.textSecondary}>
-            The Owner or a Manager will see your name, username and job title, and approve your request.
+            The Owner or a Leader will see your name, username and job title, and approve your request.
           </AppText>
           <FormMessage message={formError} />
           <PrimaryButton label="Send join request" icon="send" onPress={send} loading={busy} />

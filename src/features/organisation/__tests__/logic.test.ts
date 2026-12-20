@@ -74,7 +74,7 @@ describe('join code input', () => {
   });
 
   it('validates codes', () => {
-    expect(validateJoinCode('')).toBe('Enter the join code from your manager.');
+    expect(validateJoinCode('')).toBe('Enter the join code from your team leader.');
     expect(validateJoinCode('KD-12')).toMatch(/look like/);
     expect(validateJoinCode('KD-0OOOOO')).toMatch(/look like/);
     expect(validateJoinCode('kd-7f3k9q')).toBeNull();
@@ -97,7 +97,7 @@ describe('organisation name', () => {
 describe('permissions', () => {
   it('labels permissions', () => {
     expect(permissionLabel('owner')).toBe('Owner');
-    expect(permissionLabel('manager')).toBe('Manager');
+    expect(permissionLabel('manager')).toBe('Leader');
     expect(permissionLabel('member')).toBe('Member');
   });
 

@@ -27,7 +27,7 @@ export function RemovedScreen() {
         <EmptyState
           icon="person-off"
           title="You are no longer a member"
-          message="The Owner or a Manager removed you from the organisation. You can join another team with a code."
+          message="The Owner or a Leader removed you from the organisation. You can join another team with a code."
           actionLabel="Join another team"
           onAction={startAgain}
         />

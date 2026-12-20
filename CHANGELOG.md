@@ -40,6 +40,7 @@ All notable changes to KitaDesk360 are listed here.
 - Links in notes can be tapped.
 - Job title is a short dropdown that also lists titles your teammates typed; type your own with "Other".
 - The item page no longer has a Duplicate button, and the summary tile reopens smoothly when you scroll back up.
+- The Manager role is now called Leader, so anyone who leads a group can have it whatever their job title.
 - Separate pages for "My tasks" and "Team tasks".
 - Assignments now wait for the person to accept them. They appear under "Waiting for you", where you can read the details, send feedback without accepting, accept, or decline. Items you assign to yourself need no acceptance.
 - Priority order is personal: only people who accepted an item can place it in their own priority list.

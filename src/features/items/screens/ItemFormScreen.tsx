@@ -390,7 +390,7 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
             <AppText variant="body">{draft.picUid === uid ? 'You' : fullName(draft.picUid)}</AppText>
             {canManage ? (
               <AppText variant="caption" color={colors.textSecondary}>
-                Managers can make someone else the PIC.
+                Leaders can make someone else the PIC.
               </AppText>
             ) : null}
           </View>

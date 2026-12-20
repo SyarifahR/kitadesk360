@@ -36,7 +36,7 @@ export function normalizeJoinCode(value: string): string {
 }
 
 export function validateJoinCode(value: string): string | null {
-  if (value.trim().length === 0) return 'Enter the join code from your manager.';
+  if (value.trim().length === 0) return 'Enter the join code from your team leader.';
   if (!JOIN_CODE_PATTERN.test(normalizeJoinCode(value))) {
     return 'Join codes look like KD-7F3K9Q: KD- and 6 letters or numbers.';
   }
@@ -56,7 +56,7 @@ export function validateOrgName(value: string): string | null {
 }
 
 export function permissionLabel(permission: Permission): string {
-  return { owner: 'Owner', manager: 'Manager', member: 'Member' }[permission];
+  return { owner: 'Owner', manager: 'Leader', member: 'Member' }[permission];
 }
 
 export function canApproveRequests(permission: Permission | null | undefined): boolean {
@@ -87,7 +87,7 @@ export function formatTimeZone(timeZone: string): string {
 
 export class JoinCodeNotFoundError extends Error {
   constructor() {
-    super('We could not find a team with that code. Check it with your manager.');
+    super('We could not find a team with that code. Check it with your team leader.');
     this.name = 'JoinCodeNotFoundError';
   }
 }

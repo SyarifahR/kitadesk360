@@ -78,13 +78,13 @@ export function WaitingScreen() {
             ) : rejected ? (
               <AppText variant="body">
                 {request ? `Your request to join ${orgName} was not approved.` : 'Your join request is no longer there.'}{' '}
-                Check the code with your manager and try again.
+                Check the code with your team leader and try again.
               </AppText>
             ) : request?.status === 'approved' ? (
               <AppText variant="body">Approved! Opening {orgName}…</AppText>
             ) : (
               <AppText variant="body">
-                Your request to join <AppText variant="label">{orgName}</AppText> has been sent. The Owner or a Manager
+                Your request to join <AppText variant="label">{orgName}</AppText> has been sent. The Owner or a Leader
                 needs to approve it.
               </AppText>
             )}

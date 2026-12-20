@@ -144,7 +144,7 @@ describe('ItemFormScreen', () => {
   it('creates a team task for yourself and opens it', async () => {
     signInAs('u1', 'member');
     await render(<ItemFormScreen mode="new" />);
-    expect(screen.getByText('Managers can make someone else the PIC.')).toBeTruthy();
+    expect(screen.getByText('Leaders can make someone else the PIC.')).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText('Title'), 'Send quotation');
     await fireEvent.press(screen.getByRole('button', { name: 'Priority: Urgent' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Save' }));

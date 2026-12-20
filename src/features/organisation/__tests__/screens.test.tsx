@@ -241,7 +241,7 @@ describe('MembersScreen', () => {
     await sendMembers([member('owner'), aina, mei]);
     expect(screen.getByText('Team (3)')).toBeTruthy();
     expect(screen.getByText('Hana Ismail (you)')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Make Manager' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Make Leader' }));
     expect(changeMemberRole).toHaveBeenCalledWith('org1', 'u2', 'manager');
     await fireEvent.press(screen.getByRole('button', { name: 'Make Member' }));
     expect(changeMemberRole).toHaveBeenCalledWith('org1', 'u3', 'member');
@@ -253,7 +253,7 @@ describe('MembersScreen', () => {
     expect(removeMember).toHaveBeenCalledWith('org1', 'u3');
   });
 
-  it('lets a Manager remove Members only, without role changes or a new code', async () => {
+  it('lets a Leader remove Members only, without role changes or a new code', async () => {
     inOrg('manager');
     useSession.setState({ member: { ...member('manager'), uid: 'u1' } });
     await render(<MembersScreen />);

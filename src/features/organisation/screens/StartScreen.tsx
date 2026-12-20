@@ -35,7 +35,7 @@ export function StartScreen() {
       <OptionCard
         icon="group-add"
         title="Join with a code"
-        description="Your manager gives you a code like KD-7F3K9Q."
+        description="Your team leader gives you a code like KD-7F3K9Q."
         onPress={() => router.push('/join-org')}
       />
       <OptionCard

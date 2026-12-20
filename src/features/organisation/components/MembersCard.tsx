@@ -87,7 +87,7 @@ export function MembersCard({ orgId, myUid, actor }: Props) {
       <View style={styles.actions}>
         {roleChange ? (
           <TextButton
-            label={nextRole === 'manager' ? 'Make Manager' : 'Make Member'}
+            label={nextRole === 'manager' ? 'Make Leader' : 'Make Member'}
             icon={nextRole === 'manager' ? 'arrow-upward' : 'arrow-downward'}
             onPress={() => run(member.uid, () => changeMemberRole(orgId, member.uid, nextRole))}
             loading={busy === member.uid}
