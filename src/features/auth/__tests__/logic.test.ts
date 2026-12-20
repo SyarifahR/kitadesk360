@@ -128,7 +128,20 @@ describe('resolveGate', () => {
   it('asks for a profile, then an organisation', () => {
     expect(resolveGate({ ...base, profileStatus: 'missing' })).toBe('needsProfile');
     expect(resolveGate(base)).toBe('needsOrg');
-    expect(resolveGate({ ...base, orgId: 'org1' })).toBe('ready');
+  });
+
+  it('shows the waiting screen while a join request is pending', () => {
+    expect(resolveGate({ ...base, pendingOrgId: 'org1' })).toBe('waiting');
+  });
+
+  it('waits for the organisation that matches the profile, then follows its status', () => {
+    const inOrg = { ...base, orgId: 'org1' };
+    expect(resolveGate(inOrg)).toBe('loading');
+    expect(resolveGate({ ...inOrg, loadedOrgId: 'old', orgStatus: 'ready' })).toBe('loading');
+    expect(resolveGate({ ...inOrg, loadedOrgId: 'org1', orgStatus: 'loading' })).toBe('loading');
+    expect(resolveGate({ ...inOrg, loadedOrgId: 'org1', orgStatus: 'ready' })).toBe('ready');
+    expect(resolveGate({ ...inOrg, loadedOrgId: 'org1', orgStatus: 'removed' })).toBe('removed');
+    expect(resolveGate({ ...inOrg, loadedOrgId: 'org1', orgStatus: 'error' })).toBe('error');
   });
 
   it('reports a profile that failed to load', () => {
@@ -148,7 +161,12 @@ describe('parseUserProfile', () => {
   };
 
   it('reads a valid document', () => {
-    expect(parseUserProfile('u1', data)).toEqual({ uid: 'u1', ...data });
+    expect(parseUserProfile('u1', data)).toEqual({ uid: 'u1', ...data, pendingOrgId: null });
+  });
+
+  it('reads a pending join request from documents saved before it existed and after', () => {
+    expect(parseUserProfile('u1', { ...data, pendingOrgId: 'org1' })?.pendingOrgId).toBe('org1');
+    expect(parseUserProfile('u1', data)?.pendingOrgId).toBeNull();
   });
 
   it('rejects missing or broken documents', () => {

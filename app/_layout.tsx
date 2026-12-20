@@ -16,6 +16,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { LoadingScreen } from '@/features/auth/components/LoadingScreen';
 import { ProfileErrorScreen } from '@/features/auth/components/ProfileErrorScreen';
 import { useGate, useSessionListener } from '@/features/auth/useSessionListener';
+import { RemovedScreen } from '@/features/organisation/screens/RemovedScreen';
+import { useOrgListener } from '@/features/organisation/useOrgListener';
 import { NotConfiguredScreen } from '@/features/setup/NotConfiguredScreen';
 import { firebaseConfigStatus } from '@/lib/firebaseConfig';
 import { colors } from '@/theme';
@@ -53,10 +55,12 @@ export default function RootLayout() {
 
 function AppNavigator() {
   useSessionListener();
+  useOrgListener();
   const gate = useGate();
 
   if (gate === 'loading') return <LoadingScreen />;
   if (gate === 'error') return <ProfileErrorScreen />;
+  if (gate === 'removed') return <RemovedScreen />;
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
@@ -66,7 +70,13 @@ function AppNavigator() {
       <Stack.Protected guard={gate === 'needsProfile'}>
         <Stack.Screen name="complete-profile" />
       </Stack.Protected>
-      <Stack.Protected guard={gate === 'needsOrg' || gate === 'ready'}>
+      <Stack.Protected guard={gate === 'needsOrg'}>
+        <Stack.Screen name="(onboarding)" />
+      </Stack.Protected>
+      <Stack.Protected guard={gate === 'waiting'}>
+        <Stack.Screen name="waiting" />
+      </Stack.Protected>
+      <Stack.Protected guard={gate === 'ready'}>
         <Stack.Screen name="index" />
       </Stack.Protected>
     </Stack>

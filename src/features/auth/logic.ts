@@ -172,18 +172,36 @@ export function friendlyError(error: unknown): string {
 export type AuthStatus = 'loading' | 'signedOut' | 'signedIn';
 export type ProfileStatus = 'idle' | 'loading' | 'ready' | 'missing' | 'error';
 
-export type Gate = 'loading' | 'signedOut' | 'needsProfile' | 'needsOrg' | 'ready' | 'error';
+export type OrgStatus = 'idle' | 'loading' | 'ready' | 'removed' | 'error';
+
+export type Gate =
+  | 'loading'
+  | 'signedOut'
+  | 'needsProfile'
+  | 'needsOrg'
+  | 'waiting'
+  | 'removed'
+  | 'ready'
+  | 'error';
 
 export function resolveGate(input: {
   authStatus: AuthStatus;
   profileStatus: ProfileStatus;
   orgId: string | null | undefined;
+  pendingOrgId?: string | null;
   signingUp: boolean;
+  orgStatus?: OrgStatus;
+  loadedOrgId?: string | null;
 }): Gate {
   if (input.authStatus === 'loading') return 'loading';
   if (input.authStatus === 'signedOut' || input.signingUp) return 'signedOut';
   if (input.profileStatus === 'missing') return 'needsProfile';
   if (input.profileStatus === 'error') return 'error';
   if (input.profileStatus !== 'ready') return 'loading';
-  return input.orgId ? 'ready' : 'needsOrg';
+  if (!input.orgId) return input.pendingOrgId ? 'waiting' : 'needsOrg';
+  if (input.loadedOrgId !== input.orgId) return 'loading';
+  if (input.orgStatus === 'ready') return 'ready';
+  if (input.orgStatus === 'removed') return 'removed';
+  if (input.orgStatus === 'error') return 'error';
+  return 'loading';
 }

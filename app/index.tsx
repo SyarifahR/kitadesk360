@@ -1,3 +1,3 @@
-import { OnboardingWelcomeScreen } from '@/features/organisation/screens/OnboardingWelcomeScreen';
+import { TeamHomeScreen } from '@/features/organisation/screens/TeamHomeScreen';
 
-export default OnboardingWelcomeScreen;
+export default TeamHomeScreen;

@@ -10,6 +10,7 @@ export type { ChipTone } from './Chip';
 export { EmptyState } from './EmptyState';
 export { FormMessage } from './FormMessage';
 export { GradientHeader } from './GradientHeader';
+export { HeaderIconButton } from './HeaderIconButton';
 export { IconCircle } from './IconCircle';
 export { ProgressBar, clampProgress } from './ProgressBar';
 export { Screen } from './Screen';

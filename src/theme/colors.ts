@@ -22,6 +22,7 @@ export const colors = {
   textOnPrimary: palette.white,
   gradientStart: palette.navy900,
   gradientEnd: palette.navy700,
+  onNavyPressed: 'rgba(255, 255, 255, 0.14)',
   success: '#16A34A',
   warning: '#D97706',
   error: '#DC2626',

@@ -13,3 +13,6 @@ All notable changes to KitaDesk360 are listed here.
 - Accounts: sign up with email, password, full name, unique username and job title; sign in; reset password by email; email verification with a reminder and resend.
 - Signed-in sessions stay signed in on phones and in the browser.
 - Screens are protected by sign-in state, so each person only sees the screens meant for them.
+- Organisations: an Owner creates the team and gets a join code like KD-7F3K9Q, which they can copy or replace.
+- Join with a code: people confirm the team name and send a join request, then see a "Waiting for approval" screen that updates by itself.
+- Owners and Managers approve or reject join requests; everyone sees the team list with each person's role.

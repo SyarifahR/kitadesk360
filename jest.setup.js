@@ -17,3 +17,11 @@ jest.mock('expo-linear-gradient', () => {
   const { View } = require('react-native');
   return { LinearGradient: View };
 });
+
+jest.mock('expo-clipboard', () => ({
+  setStringAsync: jest.fn(() => Promise.resolve(true)),
+}));
+
+jest.mock('expo-crypto', () => ({
+  getRandomBytes: jest.fn((count) => Uint8Array.from({ length: count }, (_, i) => i)),
+}));

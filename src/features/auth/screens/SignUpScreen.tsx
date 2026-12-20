@@ -104,7 +104,7 @@ export function SignUpScreen() {
         <FormMessage message={formError} />
         <PrimaryButton label="Create account" onPress={submit} loading={busy} />
         <AppText variant="caption" color={colors.textSecondary} align="center">
-          We will email you a link to verify your address.
+          We will email you a link to verify your address. If it is not in your inbox, check your spam folder.
         </AppText>
       </Card>
 

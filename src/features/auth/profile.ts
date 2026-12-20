@@ -10,6 +10,7 @@ export type UserProfile = {
   jobTitle: JobTitle;
   jobTitleOther: string | null;
   orgId: string | null;
+  pendingOrgId: string | null;
   schemaVersion: number;
 };
 
@@ -19,7 +20,7 @@ function isJobTitle(value: unknown): value is JobTitle {
 
 export function parseUserProfile(uid: string, data: Record<string, unknown> | undefined): UserProfile | null {
   if (!data) return null;
-  const { fullName, username, email, jobTitle, jobTitleOther, orgId, schemaVersion } = data;
+  const { fullName, username, email, jobTitle, jobTitleOther, orgId, pendingOrgId, schemaVersion } = data;
   if (typeof fullName !== 'string' || typeof username !== 'string' || typeof email !== 'string') return null;
   if (!isJobTitle(jobTitle)) return null;
   return {
@@ -30,6 +31,7 @@ export function parseUserProfile(uid: string, data: Record<string, unknown> | un
     jobTitle,
     jobTitleOther: typeof jobTitleOther === 'string' ? jobTitleOther : null,
     orgId: typeof orgId === 'string' && orgId.length > 0 ? orgId : null,
+    pendingOrgId: typeof pendingOrgId === 'string' && pendingOrgId.length > 0 ? pendingOrgId : null,
     schemaVersion: typeof schemaVersion === 'number' ? schemaVersion : USER_SCHEMA_VERSION,
   };
 }

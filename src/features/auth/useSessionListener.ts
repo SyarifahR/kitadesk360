@@ -55,7 +55,10 @@ export function useGate() {
       authStatus: s.authStatus,
       profileStatus: s.profileStatus,
       orgId: s.profile?.orgId,
+      pendingOrgId: s.profile?.pendingOrgId,
       signingUp: s.signingUp,
+      orgStatus: s.orgStatus,
+      loadedOrgId: s.loadedOrgId,
     }),
   );
 }
