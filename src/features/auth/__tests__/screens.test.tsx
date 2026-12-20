@@ -19,6 +19,10 @@ import { SignInScreen } from '../screens/SignInScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { SignUpScreen } from '../screens/SignUpScreen';
 
+const mockMembers: { members: { jobTitle: string; jobTitleOther: string | null }[] } = { members: [] };
+jest.mock('@/features/organisation/useMembers', () => ({
+  useMembers: () => ({ members: mockMembers.members, byUid: new Map(), error: false }),
+}));
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: jest.fn(() => true) },
 }));
@@ -88,6 +92,7 @@ async function fillSignUp() {
   await fireEvent.changeText(screen.getByLabelText('Password'), 'sales2026');
   await fireEvent.changeText(screen.getByLabelText('Full name'), 'Aina Kamal');
   await fireEvent.changeText(screen.getByLabelText('Username'), 'aina');
+  await fireEvent.press(screen.getByRole('button', { name: 'Job title: Choose your job title' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Sales Executive' }));
 }
 
@@ -115,6 +120,28 @@ describe('SignUpScreen', () => {
     });
     expect(useSession.getState().signingUp).toBe(false);
     expect(useSession.getState().pendingProfile).toBeNull();
+  });
+
+  it('lets people type their own job title, capitalising each word', async () => {
+    await render(<SignUpScreen />);
+    await fillSignUp();
+    await fireEvent.press(screen.getByRole('button', { name: 'Job title: Sales Executive' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Other (type your own)' }));
+    await fireEvent.changeText(screen.getByLabelText('Your job title'), 'project LEAD');
+    expect(screen.getByLabelText('Your job title').props.value).toBe('Project Lead');
+    await fireEvent.press(screen.getByRole('button', { name: 'Create account' }));
+    expect(createProfile).toHaveBeenCalledWith(expect.objectContaining({ jobTitle: 'Other', jobTitleOther: 'Project Lead' }));
+  });
+
+  it('offers job titles that teammates typed before', async () => {
+    mockMembers.members = [{ jobTitle: 'Other', jobTitleOther: 'Project Lead' }];
+    try {
+      await render(<SignUpScreen />);
+      await fireEvent.press(screen.getByRole('button', { name: 'Job title: Choose your job title' }));
+      expect(screen.getByRole('button', { name: 'Project Lead' })).toBeTruthy();
+    } finally {
+      mockMembers.members = [];
+    }
   });
 
   it('keeps the draft for the profile screen when the username is taken', async () => {

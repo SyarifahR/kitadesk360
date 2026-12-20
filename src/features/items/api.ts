@@ -54,6 +54,7 @@ import {
 const LIST_LIMIT = 300;
 const COMMENT_LIMIT = 100;
 const NOTICE_LIMIT = 30;
+const NOTICE_HISTORY_LIMIT = 60;
 const NOTICE_FANOUT = 20;
 const CLOSED_STATUSES = STATUSES.filter((s) => !OPEN_STATUSES.includes(s));
 
@@ -574,6 +575,33 @@ export function listenToMyNotices(
       ),
     onError,
   );
+}
+
+export function listenToAllMyNotices(
+  orgId: string,
+  uid: string,
+  onChange: (notices: Notice[]) => void,
+  onError: (error: unknown) => void,
+): Unsubscribe {
+  return onSnapshot(
+    query(collection(db(), ORGS, orgId, NOTICES), where('toUid', '==', uid), limit(NOTICE_HISTORY_LIMIT)),
+    (snap) =>
+      onChange(
+        snap.docs
+          .map((d) => parseNotice(d.id, d.data()))
+          .filter((n): n is Notice => n !== null)
+          .sort((a, b) => (b.createdAt ?? Infinity) - (a.createdAt ?? Infinity)),
+      ),
+    onError,
+  );
+}
+
+export async function deleteNotices(orgId: string, ids: string[]): Promise<void> {
+  for (let i = 0; i < ids.length; i += 400) {
+    const batch = writeBatch(db());
+    for (const id of ids.slice(i, i + 400)) batch.delete(doc(db(), ORGS, orgId, NOTICES, id));
+    await batch.commit();
+  }
 }
 
 export async function markNoticesRead(orgId: string, ids: string[]): Promise<void> {

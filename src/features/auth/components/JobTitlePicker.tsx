@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { AppText, Chip, TextField } from '@/components';
-import { spacing, useColors } from '@/theme';
+import { SelectField, TextField } from '@/components';
+import { useMembers } from '@/features/organisation/useMembers';
+import { useSession } from '@/store/session';
+import { spacing } from '@/theme';
 
-import { JOB_TITLES, LIMITS, type JobTitle } from '../logic';
+import { displayJobTitle, jobTitleChoices, jobTitleFromChoice, LIMITS, titleCase, type JobTitle } from '../logic';
 
 type Props = {
   value: JobTitle | null;
@@ -13,31 +16,48 @@ type Props = {
   onChangeOther: (value: string) => void;
 };
 
+const NONE = '__none__';
+const TYPE_OWN = '__other__';
+
 export function JobTitlePicker({ value, other, error, onChange, onChangeOther }: Props) {
-  const colors = useColors();
+  const orgId = useSession((s) => s.org?.id ?? null);
+  const { members } = useMembers(orgId);
+  const [typing, setTyping] = useState(false);
+  const choices = jobTitleChoices((members ?? []).map((m) => displayJobTitle(m)));
+  const current = value === null ? NONE : value !== 'Other' ? value : !typing && choices.includes(other) ? other : TYPE_OWN;
+  const options = [
+    ...(value === null ? [{ value: NONE, label: 'Choose your job title' }] : []),
+    ...choices.map((c) => ({ value: c, label: c })),
+    { value: TYPE_OWN, label: 'Other (type your own)' },
+  ];
+
+  const choose = (choice: string) => {
+    if (choice === NONE) return;
+    if (choice === TYPE_OWN) {
+      setTyping(true);
+      onChange('Other');
+      onChangeOther('');
+      return;
+    }
+    setTyping(false);
+    const next = jobTitleFromChoice(choice);
+    onChange(next.jobTitle);
+    onChangeOther(next.jobTitleOther);
+  };
+
   return (
     <View style={styles.wrapper}>
-      <AppText variant="label" nativeID="job-title-label">
-        Job title
-      </AppText>
-      <View style={styles.chips} accessibilityRole="radiogroup" aria-labelledby="job-title-label">
-        {JOB_TITLES.map((title) => (
-          <Chip key={title} label={title} tone="neutral" selected={value === title} onPress={() => onChange(title)} />
-        ))}
-      </View>
-      {value === 'Other' ? (
+      <SelectField label="Job title" value={current} options={options} onChange={choose} error={current === TYPE_OWN ? undefined : error} />
+      {current === TYPE_OWN ? (
         <TextField
           label="Your job title"
           value={other}
-          onChangeText={onChangeOther}
+          onChangeText={(text) => onChangeOther(titleCase(text))}
           maxLength={LIMITS.jobTitleOtherMax}
           autoCapitalize="words"
+          helper="For example Project Lead or Key Account Executive."
           error={error}
         />
-      ) : error ? (
-        <AppText variant="caption" color={colors.errorText} accessibilityLiveRegion="polite">
-          {error}
-        </AppText>
       ) : null}
     </View>
   );
@@ -46,10 +66,5 @@ export function JobTitlePicker({ value, other, error, onChange, onChangeOther }:
 const styles = StyleSheet.create({
   wrapper: {
     gap: spacing.sm,
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: spacing.sm,
   },
 });

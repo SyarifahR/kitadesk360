@@ -495,6 +495,7 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
           value={draft.notes}
           onChangeText={(v) => set('notes', v)}
           error={errors.notes}
+          helper="Links you paste (https://… or www.…) can be tapped on the item page."
           maxLength={ITEM_LIMITS.notes}
           multiline
         />

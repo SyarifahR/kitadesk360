@@ -13,6 +13,7 @@ import {
   FormMessage,
   GradientHeader,
   HeaderIconButton,
+  LinkText,
   MultiSelectField,
   PrimaryButton,
   Screen,
@@ -347,12 +348,14 @@ export function ItemDetailScreen() {
     </>
   );
 
+  const pinnedKey = [awaitingMe, item.title, item.location ?? '', overdue, item.demo, item.status, item.priority, item.visibility, detailsHeight].join('|');
+
   const reminderSummary = (values: readonly string[]) =>
     values.length === 0 ? 'Off' : values.length === 1 ? shortReminder[Number(values[0]) as ReminderOffset] : `${values.length} reminders`;
   const showReminders = item.assigneeUids.includes(uid) && !item.legacy;
 
   return (
-    <Screen header={header} pinned={pinned} scrollY={scrollY}>
+    <Screen header={header} pinned={pinned} pinnedKey={pinnedKey} scrollY={scrollY}>
       {feedbackOpen ? (
         <Card style={styles.card}>
           <TextField
@@ -493,20 +496,16 @@ export function ItemDetailScreen() {
           <AppText variant="h3" accessibilityRole="header">
             Notes
           </AppText>
-          <AppText variant="body">{item.notes}</AppText>
+          <LinkText
+            variant="body"
+            text={item.notes}
+            onLinkError={() => setMessage({ text: 'Could not open that link on this device.', tone: 'error' })}
+          />
         </Card>
       ) : null}
 
       {!canComment(item, uid) ? null : <CommentsCard orgId={org.id} item={item} uid={uid} byUid={byUid} timeZone={org.timeZone} now={now} />}
 
-      <View style={styles.buttons}>
-        <SecondaryButton
-          label="Duplicate"
-          icon="content-copy"
-          onPress={() => router.push({ pathname: '/item/new', params: { from: item.id } })}
-          style={styles.flexButton}
-        />
-      </View>
       {canManageItem(item, uid) ? <TextButton label="Delete item" icon="delete-outline" onPress={remove} /> : null}
     </Screen>
   );

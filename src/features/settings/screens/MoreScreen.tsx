@@ -1,10 +1,14 @@
 import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 
-import { Avatar, Card, GradientHeader, ListRow, Screen } from '@/components';
+import { Avatar, Card, GradientHeader, HeaderIconButton, ListRow, Screen } from '@/components';
 import { SignOutButton } from '@/features/auth/components/SignOutButton';
 import { displayJobTitle } from '@/features/auth/logic';
+import { listenToMyNotices } from '@/features/items/api';
+import { NoticesDrawer } from '@/features/items/components/NoticesDrawer';
 import { canApproveRequests, canEditOrganisation, permissionLabel } from '@/features/organisation/logic';
+import { useNow } from '@/lib/useNow';
 import { useSession } from '@/store/session';
 import { spacing } from '@/theme';
 
@@ -12,8 +16,18 @@ export function MoreScreen() {
   const org = useSession((s) => s.org);
   const member = useSession((s) => s.member);
   const profile = useSession((s) => s.profile);
+  const uid = useSession((s) => s.user?.uid ?? null);
+  const now = useNow();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const orgId = org?.id ?? null;
 
-  if (!org || !member || !profile) return null;
+  useEffect(() => {
+    if (!orgId || !uid) return undefined;
+    return listenToMyNotices(orgId, uid, (list) => setUnread(list.length), () => setUnread(0));
+  }, [orgId, uid]);
+
+  if (!org || !member || !profile || !uid) return null;
 
   return (
     <Screen
@@ -24,9 +38,18 @@ export function MoreScreen() {
           title={profile.fullName}
           subtitle={`@${profile.username} · ${displayJobTitle(profile)}`}
           left={<Avatar name={profile.fullName} photo={profile.photo} size={56} tone="onDark" />}
+          right={<HeaderIconButton icon="notifications-none" label="Notifications" badge={unread} onPress={() => setDrawerOpen(true)} />}
         />
       }
     >
+      <NoticesDrawer
+        visible={drawerOpen}
+        orgId={org.id}
+        uid={uid}
+        timeZone={org.timeZone}
+        now={now}
+        onClose={() => setDrawerOpen(false)}
+      />
       <Card style={styles.list}>
         <ListRow
           icon="person"

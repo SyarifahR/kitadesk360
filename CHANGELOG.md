@@ -36,6 +36,10 @@ All notable changes to KitaDesk360 are listed here.
 - Headers stay fixed at the top of every screen. On an item's page, "Waiting for you" and the item summary stay fixed below the header (the summary shrinks to its title while you scroll), Status and My reminders are side-by-side dropdowns, the client tile is smaller, and comments take at most 60% of the screen.
 - My tasks is a single priority list you drag to reorder; the layout switch and board view are gone. Filters are two small dropdowns, Type and When, instead of the filter panel.
 - The KitaDesk360 mark sits next to the title in the headers.
+- Notifications panel: tap the bell on More to see your notifications, open the task from each one, or clear them all.
+- Links in notes can be tapped.
+- Job title is a short dropdown that also lists titles your teammates typed; type your own with "Other".
+- The item page no longer has a Duplicate button, and the summary tile reopens smoothly when you scroll back up.
 - Separate pages for "My tasks" and "Team tasks".
 - Assignments now wait for the person to accept them. They appear under "Waiting for you", where you can read the details, send feedback without accepting, accept, or decline. Items you assign to yourself need no acceptance.
 - Priority order is personal: only people who accepted an item can place it in their own priority list.

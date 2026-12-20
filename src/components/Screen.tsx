@@ -10,6 +10,7 @@ import { Backdrop } from './Backdrop';
 type Props = {
   header?: ReactNode;
   pinned?: ReactNode;
+  pinnedKey?: string;
   scrollY?: SharedValue<number>;
   children: ReactNode;
   scroll?: boolean;
@@ -17,12 +18,13 @@ type Props = {
   bottomInset?: boolean;
 };
 
-export function Screen({ header, pinned, scrollY, children, scroll = true, wide = false, bottomInset = true }: Props) {
+export function Screen({ header, pinned, pinnedKey = '', scrollY, children, scroll = true, wide = false, bottomInset = true }: Props) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const ownScrollY = useSharedValue(0);
   const offset = scrollY ?? ownScrollY;
-  const [pinnedHeight, setPinnedHeight] = useState(0);
+  const [measured, setMeasured] = useState({ key: pinnedKey, height: 0 });
+  const pinnedHeight = measured.key === pinnedKey ? measured.height : 0;
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
       offset.set(Math.max(0, event.contentOffset.y));
@@ -36,7 +38,8 @@ export function Screen({ header, pinned, scrollY, children, scroll = true, wide 
     <View
       style={[styles.pinnedWrap, scroll ? styles.pinnedFloat : null]}
       onLayout={(e) => {
-        if (offset.get() < 1) setPinnedHeight(e.nativeEvent.layout.height);
+        const height = Math.ceil(e.nativeEvent.layout.height);
+        setMeasured((m) => (m.key !== pinnedKey ? { key: pinnedKey, height } : height > m.height ? { key: pinnedKey, height } : m));
       }}
     >
       <View style={[styles.pinned, { maxWidth }]}>{pinned}</View>

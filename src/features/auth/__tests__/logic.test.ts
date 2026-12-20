@@ -1,4 +1,7 @@
 import {
+  jobTitleChoices,
+  jobTitleFromChoice,
+  titleCase,
   cleanProfile,
   displayJobTitle,
   firstName,
@@ -226,5 +229,28 @@ describe('profile photo', () => {
     expect(initials('Aina binti Rahman')).toBe('AR');
     expect(initials('Testing')).toBe('T');
     expect(initials('  ')).toBe('?');
+  });
+});
+
+describe('job titles', () => {
+  it('capitalises only the first letter of each word', () => {
+    expect(titleCase('project LEAD')).toBe('Project Lead');
+    expect(titleCase('key  account exec')).toBe('Key  Account Exec');
+  });
+
+  it('lists the common titles first, then titles people in the team typed', () => {
+    expect(jobTitleChoices(['Project Lead', 'Sales Executive', 'project lead', 'Director', 'Other', ''])).toEqual([
+      'Sales Executive',
+      'Account Manager',
+      'Team Lead',
+      'Sales Manager',
+      'Director',
+      'Project Lead',
+    ]);
+  });
+
+  it('keeps preset titles as they are and stores others as typed titles', () => {
+    expect(jobTitleFromChoice('Director')).toEqual({ jobTitle: 'Director', jobTitleOther: '' });
+    expect(jobTitleFromChoice('Project Lead')).toEqual({ jobTitle: 'Other', jobTitleOther: 'Project Lead' });
   });
 });

@@ -17,6 +17,7 @@ export { EmptyState } from './EmptyState';
 export { FormMessage } from './FormMessage';
 export { GradientHeader } from './GradientHeader';
 export { HeaderIconButton } from './HeaderIconButton';
+export { LinkText } from './LinkText';
 export { ListRow } from './ListRow';
 export { IconCircle } from './IconCircle';
 export { ProgressBar, clampProgress } from './ProgressBar';

@@ -10,7 +10,7 @@ import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 import { listenToMyNotices, markNoticesRead } from '../api';
 import type { Notice, NoticeKind } from '../model';
 
-const verbs: Record<NoticeKind, string> = {
+export const noticeVerbs: Record<NoticeKind, string> = {
   assigned: 'asked you to take on',
   accepted: 'accepted',
   declined: 'declined',
@@ -19,7 +19,7 @@ const verbs: Record<NoticeKind, string> = {
   mention: 'mentioned you in',
 };
 
-const quoted: Record<NoticeKind, boolean> = {
+export const noticeQuoted: Record<NoticeKind, boolean> = {
   assigned: false,
   accepted: false,
   declined: true,
@@ -28,7 +28,7 @@ const quoted: Record<NoticeKind, boolean> = {
   mention: true,
 };
 
-const icons = {
+export const noticeIcons = {
   assigned: 'assignment-ind',
   accepted: 'check-circle-outline',
   declined: 'undo',
@@ -75,22 +75,22 @@ export function NoticesCard({ orgId, uid }: Props) {
             <Pressable
               onPress={() => open(n)}
               accessibilityRole="button"
-              accessibilityLabel={`${name} ${verbs[n.kind]} ${n.itemTitle}${n.text ? `: ${n.text}` : ''}`}
+              accessibilityLabel={`${name} ${noticeVerbs[n.kind]} ${n.itemTitle}${n.text ? `: ${n.text}` : ''}`}
               style={({ pressed }) => [styles.row, pressed && styles.pressed]}
             >
               <View>
                 <Avatar name={name} photo={from?.photo} size={36} />
                 <View style={[styles.kind, n.kind === 'declined' && styles.kindWarning]}>
-                  <MaterialIcons name={icons[n.kind]} size={12} color={colors.textOnPrimary} aria-hidden />
+                  <MaterialIcons name={noticeIcons[n.kind]} size={12} color={colors.textOnPrimary} aria-hidden />
                 </View>
               </View>
               <View style={styles.flex}>
                 <AppText variant="bodySmall" numberOfLines={2}>
-                  <AppText variant="label">{name}</AppText> {verbs[n.kind]} <AppText variant="label">{n.itemTitle}</AppText>
+                  <AppText variant="label">{name}</AppText> {noticeVerbs[n.kind]} <AppText variant="label">{n.itemTitle}</AppText>
                 </AppText>
                 {n.text && n.kind !== 'accepted' ? (
                   <AppText variant="caption" color={colors.textSecondary} numberOfLines={2}>
-                    {quoted[n.kind] ? `“${n.text}”` : n.text}
+                    {noticeQuoted[n.kind] ? `“${n.text}”` : n.text}
                   </AppText>
                 ) : null}
               </View>

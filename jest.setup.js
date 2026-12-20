@@ -53,13 +53,18 @@ jest.mock('react-native-worklets', () => require('react-native-worklets/lib/modu
 
 jest.mock('react-native-reanimated', () => {
   const { ScrollView, View } = require('react-native');
+  const { useRef } = require('react');
   const useSharedValue = (initial) => {
-    const box = { value: initial };
-    box.get = () => box.value;
-    box.set = (next) => {
-      box.value = next;
-    };
-    return box;
+    const ref = useRef(null);
+    if (!ref.current) {
+      const box = { value: initial };
+      box.get = () => box.value;
+      box.set = (next) => {
+        box.value = next;
+      };
+      ref.current = box;
+    }
+    return ref.current;
   };
   return {
     __esModule: true,

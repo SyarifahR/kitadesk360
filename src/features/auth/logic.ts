@@ -12,6 +12,30 @@ export const JOB_TITLES = [
 
 export type JobTitle = (typeof JOB_TITLES)[number];
 
+export const COMMON_JOB_TITLES: readonly JobTitle[] = ['Sales Executive', 'Account Manager', 'Team Lead', 'Sales Manager'];
+
+export function titleCase(value: string): string {
+  return value.replace(/[^\s]+/g, (word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase());
+}
+
+export function jobTitleChoices(titlesInUse: readonly string[]): string[] {
+  const seen = new Set<string>(COMMON_JOB_TITLES.map((t) => t.toLowerCase()));
+  const extra: string[] = [];
+  for (const raw of titlesInUse) {
+    const title = normalizeName(raw);
+    const key = title.toLowerCase();
+    if (!title || key === 'other' || seen.has(key)) continue;
+    seen.add(key);
+    extra.push(title);
+  }
+  return [...COMMON_JOB_TITLES, ...extra.sort((a, b) => a.localeCompare(b))];
+}
+
+export function jobTitleFromChoice(choice: string): { jobTitle: JobTitle; jobTitleOther: string } {
+  const preset = JOB_TITLES.find((t) => t !== 'Other' && t === choice);
+  return preset ? { jobTitle: preset, jobTitleOther: '' } : { jobTitle: 'Other', jobTitleOther: choice };
+}
+
 export const LIMITS = {
   fullNameMin: 2,
   fullNameMax: 60,
@@ -124,7 +148,7 @@ export function cleanProfile(draft: ProfileDraft): CleanProfile {
     fullName: normalizeName(draft.fullName),
     username: normalizeUsername(draft.username),
     jobTitle: draft.jobTitle,
-    jobTitleOther: draft.jobTitle === 'Other' ? normalizeName(draft.jobTitleOther) : null,
+    jobTitleOther: draft.jobTitle === 'Other' ? titleCase(normalizeName(draft.jobTitleOther)) : null,
   };
 }
 
