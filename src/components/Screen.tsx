@@ -10,7 +10,7 @@ import { Backdrop } from './Backdrop';
 type Props = {
   header?: ReactNode;
   pinned?: ReactNode;
-  pinnedKey?: string;
+  pinnedFlush?: boolean;
   scrollY?: SharedValue<number>;
   children: ReactNode;
   scroll?: boolean;
@@ -18,13 +18,12 @@ type Props = {
   bottomInset?: boolean;
 };
 
-export function Screen({ header, pinned, pinnedKey = '', scrollY, children, scroll = true, wide = false, bottomInset = true }: Props) {
+export function Screen({ header, pinned, pinnedFlush = false, scrollY, children, scroll = true, wide = false, bottomInset = true }: Props) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const ownScrollY = useSharedValue(0);
   const offset = scrollY ?? ownScrollY;
-  const [measured, setMeasured] = useState({ key: pinnedKey, height: 0 });
-  const pinnedHeight = measured.key === pinnedKey ? measured.height : 0;
+  const [pinnedHeight, setPinnedHeight] = useState(0);
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
       offset.set(Math.max(0, event.contentOffset.y));
@@ -36,11 +35,8 @@ export function Screen({ header, pinned, pinnedKey = '', scrollY, children, scro
   );
   const pinnedArea = pinned ? (
     <View
-      style={[styles.pinnedWrap, scroll ? styles.pinnedFloat : null]}
-      onLayout={(e) => {
-        const height = Math.ceil(e.nativeEvent.layout.height);
-        setMeasured((m) => (m.key !== pinnedKey ? { key: pinnedKey, height } : height > m.height ? { key: pinnedKey, height } : m));
-      }}
+      style={[styles.pinnedWrap, pinnedFlush ? styles.flush : null, scroll ? styles.pinnedFloat : null]}
+      onLayout={(e) => setPinnedHeight(Math.ceil(e.nativeEvent.layout.height))}
     >
       <View style={[styles.pinned, { maxWidth }]}>{pinned}</View>
     </View>
@@ -89,6 +85,9 @@ const useStyles = makeStyles((colors) => ({
     width: '100%',
     backgroundColor: colors.background,
     paddingBottom: spacing.xs,
+  },
+  flush: {
+    paddingBottom: 0,
   },
   pinnedFloat: {
     position: 'absolute',

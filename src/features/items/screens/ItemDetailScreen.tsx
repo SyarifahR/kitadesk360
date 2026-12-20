@@ -29,7 +29,7 @@ import { goBack } from '@/lib/navigation';
 import { useNow } from '@/lib/useNow';
 import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
-import { layout, spacing, typeTone, useColors } from '@/theme';
+import { layout, radius, spacing, typeTone, useColors } from '@/theme';
 
 import {
   acceptItem,
@@ -96,13 +96,14 @@ export function ItemDetailScreen() {
   const [sendingFeedback, setSendingFeedback] = useState(false);
   const scrollY = useSharedValue(0);
   const [detailsHeight, setDetailsHeight] = useState(0);
-  const detailsStyle = useAnimatedStyle(() => {
-    if (!detailsHeight) return {};
-    const y = scrollY.get();
-    return {
-      height: interpolate(y, [0, detailsHeight], [detailsHeight, 0], Extrapolation.CLAMP),
-      opacity: interpolate(y, [0, detailsHeight * 0.6], [1, 0], Extrapolation.CLAMP),
-    };
+  const titleStyle = useAnimatedStyle(() => {
+    const end = Math.max(detailsHeight, 1);
+    const r = interpolate(scrollY.get(), [Math.max(0, end - radius.card), end], [0, radius.card], Extrapolation.CLAMP);
+    return { borderBottomLeftRadius: r, borderBottomRightRadius: r };
+  }, [detailsHeight]);
+  const gapStyle = useAnimatedStyle(() => {
+    const end = Math.max(detailsHeight, 1);
+    return { opacity: interpolate(scrollY.get(), [Math.max(0, end - radius.card), end], [0, 1], Extrapolation.CLAMP) };
   }, [detailsHeight]);
 
   useEffect(() => {
@@ -312,50 +313,53 @@ export function ItemDetailScreen() {
           </View>
         </Card>
       ) : null}
-      <Card style={styles.itemCard}>
-        <View style={styles.titleRow}>
-          <View style={[styles.typeIcon, { backgroundColor: tone.tint }]}>
-            <MaterialIcons name={typeIcons[item.type]} size={18} color={tone.solid} aria-hidden />
-          </View>
-          <AppText variant="h3" accessibilityRole="header" numberOfLines={2} style={styles.flex}>
-            {item.title}
-          </AppText>
-        </View>
-        <Animated.View style={[styles.detailsClip, detailsStyle]}>
-          <View
-            style={styles.details}
-            onLayout={(e) => {
-              const h = Math.round(e.nativeEvent.layout.height);
-              if (h > 0 && h !== detailsHeight) setDetailsHeight(h);
-            }}
-          >
-        <View style={styles.chips}>
-          <Chip label={statusLabels[item.status]} tone={item.status === 'done' ? 'success' : item.status === 'cancelled' ? 'neutral' : 'primary'} />
-          <Chip
-            label={priorityLabels[item.priority]}
-            tone={item.priority === 'urgent' ? 'error' : item.priority === 'high' ? 'warning' : 'neutral'}
-            accessibilityLabel={`${priorityLabels[item.priority]} priority`}
-          />
-          {overdue ? <Chip label="Overdue" tone="error" /> : null}
-          {item.demo ? <Chip label="Demo data" tone="neutral" /> : null}
-        </View>
-        <DetailLine icon="schedule" text={formatWhen(item, org.timeZone, now)} color={overdue ? colors.errorText : undefined} />
-        {item.location ? <DetailLine icon="place" text={item.location} /> : null}
-        <DetailLine icon={item.visibility === 'team' ? 'groups' : 'lock-outline'} text={visibilityText} />
+      <View>
+        <Animated.View style={[styles.titleTile, { backgroundColor: colors.surface }, titleStyle]}>
+          <View style={styles.titleRow}>
+            <View style={[styles.typeIcon, { backgroundColor: tone.tint }]}>
+              <MaterialIcons name={typeIcons[item.type]} size={18} color={tone.solid} aria-hidden />
+            </View>
+            <AppText variant="h3" accessibilityRole="header" numberOfLines={2} style={styles.flex}>
+              {item.title}
+            </AppText>
           </View>
         </Animated.View>
-      </Card>
+        <Animated.View style={[styles.tileGap, { backgroundColor: colors.background }, gapStyle]} />
+      </View>
     </>
   );
 
-  const pinnedKey = [awaitingMe, item.title, item.location ?? '', overdue, item.demo, item.status, item.priority, item.visibility, detailsHeight].join('|');
+  const details = (
+    <Card
+      style={styles.detailsCard}
+      onLayout={(e) => {
+        const h = Math.round(e.nativeEvent.layout.height);
+        if (h > 0 && h !== detailsHeight) setDetailsHeight(h);
+      }}
+    >
+      <View style={styles.chips}>
+        <Chip label={statusLabels[item.status]} tone={item.status === 'done' ? 'success' : item.status === 'cancelled' ? 'neutral' : 'primary'} />
+        <Chip
+          label={priorityLabels[item.priority]}
+          tone={item.priority === 'urgent' ? 'error' : item.priority === 'high' ? 'warning' : 'neutral'}
+          accessibilityLabel={`${priorityLabels[item.priority]} priority`}
+        />
+        {overdue ? <Chip label="Overdue" tone="error" /> : null}
+        {item.demo ? <Chip label="Demo data" tone="neutral" /> : null}
+      </View>
+      <DetailLine icon="schedule" text={formatWhen(item, org.timeZone, now)} color={overdue ? colors.errorText : undefined} />
+      {item.location ? <DetailLine icon="place" text={item.location} /> : null}
+      <DetailLine icon={item.visibility === 'team' ? 'groups' : 'lock-outline'} text={visibilityText} />
+    </Card>
+  );
 
   const reminderSummary = (values: readonly string[]) =>
     values.length === 0 ? 'Off' : values.length === 1 ? shortReminder[Number(values[0]) as ReminderOffset] : `${values.length} reminders`;
   const showReminders = item.assigneeUids.includes(uid) && !item.legacy;
 
   return (
-    <Screen header={header} pinned={pinned} pinnedKey={pinnedKey} scrollY={scrollY}>
+    <Screen header={header} pinned={pinned} pinnedFlush scrollY={scrollY}>
+      {details}
       {feedbackOpen ? (
         <Card style={styles.card}>
           <TextField
@@ -556,15 +560,22 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     padding: spacing.md,
   },
-  itemCard: {
+  titleTile: {
     padding: spacing.md,
+    borderTopLeftRadius: radius.card,
+    borderTopRightRadius: radius.card,
   },
-  detailsClip: {
-    overflow: 'hidden',
+  tileGap: {
+    height: spacing.xs,
   },
-  details: {
-    paddingTop: spacing.sm,
+  detailsCard: {
+    marginTop: -(spacing.lg + spacing.xs),
+    paddingTop: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.md,
     gap: spacing.sm,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
   },
   row: {
     flexDirection: 'row',
