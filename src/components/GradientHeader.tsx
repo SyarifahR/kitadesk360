@@ -1,0 +1,73 @@
+import { LinearGradient } from 'expo-linear-gradient';
+import type { ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { colors, headerSubtitleOpacity, layout, radius, spacing } from '@/theme';
+
+import { AppText } from './AppText';
+
+type Props = {
+  title: string;
+  subtitle?: string;
+  left?: ReactNode;
+  right?: ReactNode;
+  children?: ReactNode;
+};
+
+export function GradientHeader({ title, subtitle, left, right, children }: Props) {
+  const insets = useSafeAreaInsets();
+  return (
+    <LinearGradient
+      colors={[colors.gradientStart, colors.gradientEnd]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={[styles.header, { paddingTop: insets.top + spacing.lg }]}
+    >
+      <View style={styles.inner}>
+        <View style={styles.row}>
+          {left}
+          <View style={styles.titles}>
+            <AppText variant="h1" color={colors.white} accessibilityRole="header">
+              {title}
+            </AppText>
+            {subtitle ? (
+              <AppText variant="bodySmall" color={colors.white} style={styles.subtitle}>
+                {subtitle}
+              </AppText>
+            ) : null}
+          </View>
+          {right}
+        </View>
+        {children}
+      </View>
+    </LinearGradient>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: {
+    paddingBottom: spacing.xl,
+    paddingHorizontal: layout.screenPadding,
+    borderBottomLeftRadius: radius.sheet,
+    borderBottomRightRadius: radius.sheet,
+  },
+  inner: {
+    width: '100%',
+    maxWidth: layout.maxContentWidth,
+    alignSelf: 'center',
+    gap: spacing.lg,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  titles: {
+    flex: 1,
+    gap: spacing.xs,
+  },
+  subtitle: {
+    opacity: headerSubtitleOpacity,
+  },
+});

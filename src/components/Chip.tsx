@@ -1,0 +1,63 @@
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { colors, layout, radius, spacing } from '@/theme';
+
+import { AppText } from './AppText';
+
+export type ChipTone = 'primary' | 'neutral' | 'success' | 'warning' | 'error' | 'appointment' | 'meeting' | 'task';
+
+const tones: Record<ChipTone, { text: string; bg: string }> = {
+  primary: { text: colors.primary, bg: colors.primaryLight },
+  neutral: { text: colors.textSecondary, bg: colors.surfaceMuted },
+  success: { text: colors.successText, bg: colors.successTint },
+  warning: { text: colors.warningText, bg: colors.warningTint },
+  error: { text: colors.errorText, bg: colors.errorTint },
+  appointment: { text: colors.appointment, bg: colors.appointmentTint },
+  meeting: { text: colors.meeting, bg: colors.meetingTint },
+  task: { text: colors.task, bg: colors.taskTint },
+};
+
+type Props = {
+  label: string;
+  tone?: ChipTone;
+  selected?: boolean;
+  onPress?: () => void;
+};
+
+export function Chip({ label, tone = 'primary', selected, onPress }: Props) {
+  const t = selected ? { text: colors.textOnPrimary, bg: colors.primary } : tones[tone];
+  const body = (
+    <View style={[styles.chip, { backgroundColor: t.bg }]}>
+      <AppText variant="label" color={t.text} numberOfLines={1}>
+        {label}
+      </AppText>
+    </View>
+  );
+
+  if (!onPress) return body;
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: !!selected }}
+      style={styles.touch}
+    >
+      {body}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  chip: {
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+    alignSelf: 'flex-start',
+  },
+  touch: {
+    minHeight: layout.minTouchTarget,
+    justifyContent: 'center',
+  },
+});

@@ -1,23 +1,9 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { BrandLockup, EmptyState, GradientHeader, Screen } from '@/components';
 
 export default function Index() {
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>KitaDesk360</Text>
-    </View>
+    <Screen header={<GradientHeader title="Welcome" subtitle="Sign-in arrives in the next step." left={<BrandLockup />} />}>
+      <EmptyState icon="handshake" title="Firebase is connected" message="Accounts and sign-in come next." />
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F4F6FB',
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '600',
-    color: '#0B1F4D',
-  },
-});

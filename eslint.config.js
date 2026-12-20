@@ -6,4 +6,18 @@ module.exports = defineConfig([
   {
     ignores: ['dist/*', '.expo/*'],
   },
+  {
+    settings: {
+      'import/resolver': {
+        typescript: { project: './tsconfig.json' },
+        node: true,
+      },
+    },
+  },
+  {
+    files: ['scripts/**/*.js', 'jest.setup.js', 'eslint.config.js'],
+    languageOptions: {
+      globals: { require: 'readonly', module: 'writable', process: 'readonly', __dirname: 'readonly', jest: 'readonly' },
+    },
+  },
 ]);
