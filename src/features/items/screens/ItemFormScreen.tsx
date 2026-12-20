@@ -26,19 +26,19 @@ import { goBack } from '@/lib/navigation';
 import { useSession } from '@/store/session';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
-import { createItem, listenToItem, updateItem } from '../api';
+import { createItem, listenToItem, setMyReminders, updateItem } from '../api';
 import { UNRANKED } from '../ranking';
 import {
   addMinutesToTime,
   canAssignOthers,
   canEditItem,
   canManageItem,
+  canSetStatus,
   changeType,
   dateKey,
   describeChanges,
   draftToFields,
   duplicateDraft,
-  hasAttendees,
   hasChanges,
   hasClient,
   hasEnd,
@@ -158,13 +158,13 @@ export function ItemFormScreen({ mode }: { mode: Mode }) {
       : source
         ? {
             ...duplicateDraft(source, org.timeZone),
-            ...(canAssignOthers(member.permission) ? {} : { assigneeUids: [uid] }),
+            ...(canAssignOthers(member.permission) ? {} : { picUid: uid }),
           }
         : newDraft({
             type: ITEM_TYPES.includes(requestedType as ItemType) ? (requestedType as ItemType) : 'task',
             now: openedAt,
             timeZone: org.timeZone,
-            assigneeUid: uid,
+            picUid: uid,
             date: firstParam(params.date),
             time: firstParam(params.time),
           });
@@ -180,6 +180,7 @@ export function ItemFormScreen({ mode }: { mode: Mode }) {
         uid={uid}
         canAssign={canAssignOthers(member.permission)}
         canManage={mode === 'new' || (source ? canManageItem(source, uid) : true)}
+        canSetStatus={mode === 'edit' && source ? canSetStatus(source, uid) : false}
       />
     </Screen>
   );
@@ -194,9 +195,10 @@ type FormProps = {
   uid: string;
   canAssign: boolean;
   canManage: boolean;
+  canSetStatus: boolean;
 };
 
-function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canManage }: FormProps) {
+function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canManage, canSetStatus: statusAllowed }: FormProps) {
   const colors = useColors();
   const styles = useStyles();
   const { members, byUid } = useMembers(orgId);
@@ -215,8 +217,8 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
   const nameOf = (id: string) => (id === uid ? 'you' : (byUid.get(id)?.fullName ?? 'someone'));
   const fullName = (id: string) => byUid.get(id)?.fullName ?? 'Former team member';
   const involved = useMemo(
-    () => [...new Set([creatorUid, ...draft.assigneeUids])],
-    [creatorUid, draft.assigneeUids],
+    () => [...new Set([creatorUid, draft.picUid, ...draft.memberUids])],
+    [creatorUid, draft.picUid, draft.memberUids],
   );
   const startOptions = timeOptions(15, draft.startTime);
   const endOptions = timeOptions(15, draft.endTime);
@@ -244,21 +246,27 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
         editing && !canManage
           ? {
               ...computed,
+              picUid: editing.picUid,
               assigneeUids: editing.assigneeUids,
               viewerUids: editing.viewerUids,
               visibility: editing.visibility,
               acceptedUids: editing.acceptedUids,
+              doneUids: editing.doneUids,
               rankBy: editing.rankBy,
             }
           : computed;
+      const withStatus = editing && !statusAllowed ? { ...fields, status: editing.status } : fields;
       if (mode === 'edit' && source) {
         const before = itemFieldsOf(source);
-        if (hasChanges(before, fields)) {
-          await updateItem(orgId, source, fields, uid, describeChanges(before, fields, nameOf, timeZone), timeZone);
+        if (hasChanges(before, withStatus)) {
+          await updateItem(orgId, source, withStatus, uid, describeChanges(before, withStatus, nameOf, timeZone), timeZone);
         }
         goBack({ pathname: '/item/[id]', params: { id: source.id } });
       } else {
-        const id = await createItem(orgId, fields, uid);
+        const id = await createItem(orgId, withStatus, uid);
+        if (withStatus.assigneeUids.includes(uid) && draft.reminderOffsets.length > 0) {
+          await setMyReminders(uid, orgId, id, draft.reminderOffsets).catch(() => undefined);
+        }
         router.replace({ pathname: '/item/[id]', params: { id } });
       }
     } catch (error) {
@@ -363,27 +371,46 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
         ) : null}
         {draft.visibility === 'private' ? null : canManage && canAssign ? (
           <PeopleField
-            label="Assigned to"
+            single
+            label="PIC (person in charge)"
             members={members}
-            value={draft.assigneeUids}
-            onChange={(v) => set('assigneeUids', v)}
+            value={draft.picUid ? [draft.picUid] : []}
+            onChange={(v) => {
+              const pic = v[0] ?? '';
+              setDraft((d) => ({ ...d, picUid: pic, memberUids: d.memberUids.filter((u) => u !== pic) }));
+              setErrors((e) => ({ ...e, picUid: undefined }));
+            }}
             myUid={uid}
-            error={errors.assigneeUids}
-            helper="Pick one or more people."
+            error={errors.picUid}
+            helper="The PIC is the only one who can change the status."
           />
         ) : (
           <View style={styles.group}>
-            <AppText variant="label">Assigned to</AppText>
-            <AppText variant="body">
-              {draft.assigneeUids.map((u) => (u === uid ? 'You' : fullName(u))).join(', ')}
-            </AppText>
+            <AppText variant="label">PIC (person in charge)</AppText>
+            <AppText variant="body">{draft.picUid === uid ? 'You' : fullName(draft.picUid)}</AppText>
             {canManage ? (
               <AppText variant="caption" color={colors.textSecondary}>
-                Managers can assign items to other people.
+                Managers can make someone else the PIC.
               </AppText>
             ) : null}
           </View>
         )}
+        {draft.visibility === 'private' ? null : canManage ? (
+          <PeopleField
+            label="People involved"
+            members={(members ?? []).filter((m) => m.uid !== draft.picUid)}
+            value={draft.memberUids.filter((u) => u !== draft.picUid)}
+            onChange={(v) => set('memberUids', v)}
+            myUid={uid}
+            error={errors.memberUids}
+            helper="Each person accepts it, ticks their own part done and sets their own reminders."
+          />
+        ) : draft.memberUids.length > 0 ? (
+          <View style={styles.group}>
+            <AppText variant="label">People involved</AppText>
+            <AppText variant="body">{draft.memberUids.map((u) => (u === uid ? 'You' : fullName(u))).join(', ')}</AppText>
+          </View>
+        ) : null}
         {canManage && draft.visibility === 'people' ? (
           <PeopleField
             label="Also visible to"
@@ -392,7 +419,7 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
             onChange={(v) => set('sharedWithUids', v.filter((u) => !involved.includes(u)))}
             myUid={uid}
             lockedUids={involved}
-            helper="The creator and the people assigned can always see it."
+            helper="The creator, the PIC and the people involved can always see it."
           />
         ) : null}
         <View style={styles.group}>
@@ -410,7 +437,7 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
             ))}
           </View>
         </View>
-        {mode === 'edit' ? (
+        {mode === 'edit' && statusAllowed ? (
           <View style={styles.group}>
             <AppText variant="label">Status</AppText>
             <View style={styles.chips}>
@@ -459,26 +486,6 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
             maxLength={ITEM_LIMITS.location}
             placeholder={draft.type === 'meeting' ? 'e.g. Meeting room 2 or Google Meet' : 'e.g. Client office, Petaling Jaya'}
           />
-          {hasAttendees(draft.type) ? (
-            <View style={styles.group}>
-              <AppText variant="label">Attendees</AppText>
-              {members == null ? (
-                <ActivityIndicator color={colors.primary} accessibilityLabel="Loading team" />
-              ) : (
-                <View style={styles.chips}>
-                  {members.map((m) => (
-                    <Chip
-                      key={m.uid}
-                      label={m.uid === uid ? `${m.fullName} (you)` : m.fullName}
-                      selected={draft.attendeeUids.includes(m.uid)}
-                      onPress={() => set('attendeeUids', toggleValue(draft.attendeeUids, m.uid))}
-                      accessibilityLabel={`Attendee: ${m.fullName}`}
-                    />
-                  ))}
-                </View>
-              )}
-            </View>
-          ) : null}
         </Card>
       ) : null}
 
@@ -491,23 +498,25 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
           maxLength={ITEM_LIMITS.notes}
           multiline
         />
-        <View style={styles.group}>
-          <AppText variant="label">Reminders</AppText>
-          <View style={styles.chips}>
-            {REMINDER_OFFSETS.map((o) => (
-              <Chip
-                key={o}
-                label={reminderLabels[o]}
-                selected={draft.reminderOffsets.includes(o)}
-                onPress={() => set('reminderOffsets', toggleValue(draft.reminderOffsets, o))}
-                accessibilityLabel={`Remind ${reminderLabels[o]}`}
-              />
-            ))}
+        {mode === 'new' && (draft.visibility === 'private' || draft.picUid === uid || draft.memberUids.includes(uid)) ? (
+          <View style={styles.group}>
+            <AppText variant="label">My reminders</AppText>
+            <View style={styles.chips}>
+              {REMINDER_OFFSETS.map((o) => (
+                <Chip
+                  key={o}
+                  label={reminderLabels[o]}
+                  selected={draft.reminderOffsets.includes(o)}
+                  onPress={() => set('reminderOffsets', toggleValue(draft.reminderOffsets, o))}
+                  accessibilityLabel={`Remind ${reminderLabels[o]}`}
+                />
+              ))}
+            </View>
+            <AppText variant="caption" color={colors.textSecondary}>
+              Only for you. Everyone involved sets their own on the item page.
+            </AppText>
           </View>
-          <AppText variant="caption" color={colors.textSecondary}>
-            For the person it is assigned to. Reminder alerts switch on in a coming update.
-          </AppText>
-        </View>
+        ) : null}
       </Card>
 
       <FormMessage message={message} />

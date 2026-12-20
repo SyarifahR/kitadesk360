@@ -8,3 +8,4 @@ export const ITEMS = 'items';
 export const ACTIVITY = 'activity';
 export const COMMENTS = 'comments';
 export const NOTICES = 'notices';
+export const REMINDERS = 'reminders';

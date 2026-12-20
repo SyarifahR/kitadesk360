@@ -19,6 +19,7 @@ type Props = {
   helper?: string;
   emptyLabel?: string;
   lockedUids?: string[];
+  single?: boolean;
 };
 
 export function summarisePeople(uids: string[], nameOf: (uid: string) => string, myUid: string, emptyLabel: string) {
@@ -28,7 +29,7 @@ export function summarisePeople(uids: string[], nameOf: (uid: string) => string,
   return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
 }
 
-export function PeopleField({ label, members, value, onChange, myUid, error, helper, emptyLabel = 'Nobody yet', lockedUids = [] }: Props) {
+export function PeopleField({ label, members, value, onChange, myUid, error, helper, emptyLabel = 'Nobody yet', lockedUids = [], single = false }: Props) {
   const colors = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
@@ -39,6 +40,11 @@ export function PeopleField({ label, members, value, onChange, myUid, error, hel
 
   const toggle = (uid: string) => {
     if (lockedUids.includes(uid)) return;
+    if (single) {
+      onChange([uid]);
+      setOpen(false);
+      return;
+    }
     onChange(value.includes(uid) ? value.filter((u) => u !== uid) : [...value, uid]);
   };
 
@@ -76,7 +82,7 @@ export function PeopleField({ label, members, value, onChange, myUid, error, hel
               {label}
             </AppText>
             <AppText variant="caption" color={colors.textSecondary}>
-              {value.length} selected
+              {single ? 'Choose one' : `${value.length} selected`}
             </AppText>
           </View>
           <ScrollView style={styles.list}>
@@ -88,7 +94,7 @@ export function PeopleField({ label, members, value, onChange, myUid, error, hel
                   key={m.uid}
                   onPress={() => toggle(m.uid)}
                   disabled={locked}
-                  accessibilityRole="checkbox"
+                  accessibilityRole={single ? 'radio' : 'checkbox'}
                   accessibilityState={{ checked: selected, disabled: locked }}
                   accessibilityLabel={m.uid === myUid ? `${m.fullName} (you)` : m.fullName}
                   style={({ pressed }) => [styles.option, pressed && styles.pressed]}
@@ -103,7 +109,15 @@ export function PeopleField({ label, members, value, onChange, myUid, error, hel
                     </AppText>
                   </View>
                   <MaterialIcons
-                    name={selected ? 'check-box' : 'check-box-outline-blank'}
+                    name={
+                      single
+                        ? selected
+                          ? 'radio-button-checked'
+                          : 'radio-button-unchecked'
+                        : selected
+                          ? 'check-box'
+                          : 'check-box-outline-blank'
+                    }
                     size={24}
                     color={selected ? colors.primary : colors.textSecondary}
                     aria-hidden

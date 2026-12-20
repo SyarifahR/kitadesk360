@@ -27,11 +27,26 @@ import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 import { spacing, typeTone, useColors } from '@/theme';
 
-import { acceptItem, addComment, declineItem, listenToItem, updateItem } from '../api';
+import {
+  acceptItem,
+  addComment,
+  declineItem,
+  listenToItem,
+  listenToMyReminders,
+  setMyDone,
+  setMyReminders,
+  updateItem,
+} from '../api';
 import { CommentsCard } from '../components/CommentsCard';
 import {
   awaitingUids,
+  canComment,
   canDeclineItem,
+  canSeeTicks,
+  canSetStatus,
+  canTickMine,
+  isOpen,
+  REMINDER_OFFSETS,
   canEditItem,
   canManageItem,
   describeChanges,
@@ -51,6 +66,7 @@ import {
   whatsappUrl,
   type Item,
   type ItemStatus,
+  type ReminderOffset,
 } from '../logic';
 
 type Message = { text: string; tone: 'error' | 'success' } | null;
@@ -74,6 +90,8 @@ export function ItemDetailScreen() {
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [sendingDecline, setSendingDecline] = useState(false);
   const [accepting, setAccepting] = useState(false);
+  const [tickBusy, setTickBusy] = useState(false);
+  const [reminders, setReminders] = useState<ReminderOffset[]>([]);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
@@ -91,6 +109,11 @@ export function ItemDetailScreen() {
       () => setLoadError(true),
     );
   }, [org, id]);
+
+  useEffect(() => {
+    if (!uid || !id) return undefined;
+    return listenToMyReminders(uid, id, setReminders, () => setReminders([]));
+  }, [uid, id]);
 
   if (!org || !uid) return null;
 
@@ -162,6 +185,32 @@ export function ItemDetailScreen() {
   const whatsapp = item.clientPhone ? whatsappUrl(item.clientPhone) : null;
   const declinedOnly = item.declinedUids.filter((u) => !item.assigneeUids.includes(u));
   const waiting = awaitingUids(item);
+  const statusAllowed = canSetStatus(item, uid);
+  const showTicks = canSeeTicks(item, uid) && !item.legacy;
+  const others = item.assigneeUids.filter((u) => u !== item.picUid && !waiting.includes(u));
+  const mineDone = item.picUid !== uid && item.doneUids.includes(uid);
+
+  const toggleMine = async () => {
+    setTickBusy(true);
+    setMessage(null);
+    try {
+      await setMyDone(org.id, item, uid, !mineDone);
+    } catch (error) {
+      setMessage({ text: friendlyError(error), tone: 'error' });
+    } finally {
+      setTickBusy(false);
+    }
+  };
+
+  const toggleReminder = async (offset: ReminderOffset) => {
+    const next = REMINDER_OFFSETS.filter((o) => (o === offset ? !reminders.includes(o) : reminders.includes(o)));
+    setReminders(next);
+    try {
+      await setMyReminders(uid, org.id, item.id, next);
+    } catch (error) {
+      setMessage({ text: friendlyError(error), tone: 'error' });
+    }
+  };
   const awaitingMe = !item.legacy && isAwaiting(item, uid);
   const creatorName = item.createdBy === uid ? 'You' : (creator?.fullName ?? 'A former team member');
   const visibilityText =
@@ -227,7 +276,7 @@ export function ItemDetailScreen() {
     }
     setSendingFeedback(true);
     try {
-      await addComment(org.id, item, uid, feedback);
+      await addComment(org.id, item, uid, feedback, [], [item.createdBy]);
       setFeedback('');
       setFeedbackOpen(false);
       setMessage({ text: 'Feedback sent. The task stays waiting until you accept it.', tone: 'success' });
@@ -271,7 +320,7 @@ export function ItemDetailScreen() {
                   setFeedbackError(null);
                 }}
                 error={feedbackError ?? undefined}
-                helper="Everyone involved gets a notice. You can accept later."
+                helper={`${creator?.fullName ?? 'The creator'} gets a notice. You can accept later.`}
                 maxLength={ITEM_LIMITS.comment}
                 multiline
               />
@@ -317,21 +366,36 @@ export function ItemDetailScreen() {
 
       <Card style={styles.card}>
         <AppText variant="h3" accessibilityRole="header">
-          Assigned to
+          People
         </AppText>
-        {item.assigneeUids.map((a) => (
-          <View key={a} style={styles.person}>
-            <Avatar name={byUid.get(a)?.fullName ?? '?'} photo={byUid.get(a)?.photo} size={36} />
-            <View style={styles.flex}>
-              <AppText variant="label">{displayName(a)}</AppText>
-              {waiting.includes(a) && !item.legacy ? (
-                <AppText variant="caption" color={colors.warningText}>
-                  Waiting to accept
+        {[item.picUid, ...item.assigneeUids.filter((a) => a !== item.picUid)].map((a) => {
+          const pending = waiting.includes(a) && !item.legacy;
+          const tick = a === item.picUid ? !isOpen(item.status) : item.doneUids.includes(a);
+          return (
+            <View key={a} style={styles.person}>
+              <Avatar name={byUid.get(a)?.fullName ?? '?'} photo={byUid.get(a)?.photo} size={36} />
+              <View style={styles.flex}>
+                <AppText variant="label">{displayName(a)}</AppText>
+                <AppText variant="caption" color={pending ? colors.warningText : colors.textSecondary}>
+                  {[a === item.picUid ? 'PIC' : 'Involved', pending ? 'Waiting to accept' : null].filter(Boolean).join(' · ')}
                 </AppText>
+              </View>
+              {showTicks && !pending ? (
+                <MaterialIcons
+                  name={tick ? 'check-circle' : 'radio-button-unchecked'}
+                  size={22}
+                  color={tick ? colors.successText : colors.textSecondary}
+                  accessibilityLabel={tick ? 'Done' : 'Not done yet'}
+                />
               ) : null}
             </View>
-          </View>
-        ))}
+          );
+        })}
+        {showTicks && others.length > 0 ? (
+          <AppText variant="caption" color={colors.textSecondary}>
+            {others.filter((u) => item.doneUids.includes(u)).length} of {others.length} people involved ticked their part done.
+          </AppText>
+        ) : null}
         {declinedOnly.length > 0 ? (
           <AppText variant="caption" color={colors.warningText}>
             Declined by {declinedOnly.map((u) => (u === uid ? 'you' : (byUid.get(u)?.fullName ?? 'a former member'))).join(', ')}
@@ -363,11 +427,11 @@ export function ItemDetailScreen() {
         ) : null}
       </Card>
 
-      {editable ? (
-        <Card style={styles.card}>
-          <AppText variant="h3" accessibilityRole="header">
-            Status
-          </AppText>
+      <Card style={styles.card}>
+        <AppText variant="h3" accessibilityRole="header">
+          Status
+        </AppText>
+        {statusAllowed ? (
           <View style={styles.chips}>
             {STATUSES.map((s) => (
               <Chip
@@ -379,6 +443,48 @@ export function ItemDetailScreen() {
               />
             ))}
           </View>
+        ) : (
+          <>
+            <Chip label={statusLabels[item.status]} tone={item.status === 'done' ? 'success' : 'neutral'} />
+            <AppText variant="caption" color={colors.textSecondary}>
+              Only the PIC, {item.picUid === uid ? 'you' : (byUid.get(item.picUid)?.fullName ?? 'a former team member')}, can
+              change the status.
+            </AppText>
+          </>
+        )}
+        {canTickMine(item, uid) ? (
+          <SecondaryButton
+            label={mineDone ? 'Untick my part' : 'Mark my part done'}
+            icon={mineDone ? 'undo' : 'check'}
+            onPress={toggleMine}
+            loading={tickBusy}
+          />
+        ) : null}
+        {mineDone && isOpen(item.status) ? (
+          <AppText variant="caption" color={colors.successText}>
+            You ticked your part done. It moves to Done in your own list.
+          </AppText>
+        ) : null}
+      </Card>
+      {item.assigneeUids.includes(uid) && !item.legacy ? (
+        <Card style={styles.card}>
+          <AppText variant="h3" accessibilityRole="header">
+            My reminders
+          </AppText>
+          <View style={styles.chips}>
+            {REMINDER_OFFSETS.map((o) => (
+              <Chip
+                key={o}
+                label={reminderLabels[o]}
+                selected={reminders.includes(o)}
+                onPress={() => void toggleReminder(o)}
+                accessibilityLabel={`Remind me ${reminderLabels[o]}`}
+              />
+            ))}
+          </View>
+          <AppText variant="caption" color={colors.textSecondary}>
+            Only you see these. Everyone involved sets their own.
+          </AppText>
         </Card>
       ) : null}
       <FormMessage message={message?.text ?? null} tone={message?.tone} />
@@ -401,37 +507,16 @@ export function ItemDetailScreen() {
         </Card>
       ) : null}
 
-      {item.type === 'meeting' && item.attendeeUids.length > 0 ? (
+      {item.notes ? (
         <Card style={styles.card}>
           <AppText variant="h3" accessibilityRole="header">
-            Attendees
+            Notes
           </AppText>
-          {item.attendeeUids.map((a) => (
-            <View key={a} style={styles.person}>
-              <Avatar name={byUid.get(a)?.fullName ?? '?'} photo={byUid.get(a)?.photo} size={32} />
-              <AppText variant="body">{displayName(a)}</AppText>
-            </View>
-          ))}
+          <AppText variant="body">{item.notes}</AppText>
         </Card>
       ) : null}
 
-      {item.notes || item.reminderOffsets.length ? (
-        <Card style={styles.card}>
-          {item.notes ? (
-            <>
-              <AppText variant="h3" accessibilityRole="header">
-                Notes
-              </AppText>
-              <AppText variant="body">{item.notes}</AppText>
-            </>
-          ) : null}
-          {item.reminderOffsets.length ? (
-            <DetailLine icon="notifications-none" text={item.reminderOffsets.map((o) => reminderLabels[o]).join(', ')} />
-          ) : null}
-        </Card>
-      ) : null}
-
-      {item.legacy ? null : <CommentsCard orgId={org.id} item={item} uid={uid} byUid={byUid} timeZone={org.timeZone} now={now} />}
+      {!canComment(item, uid) ? null : <CommentsCard orgId={org.id} item={item} uid={uid} byUid={byUid} timeZone={org.timeZone} now={now} />}
 
       <View style={styles.buttons}>
         <SecondaryButton

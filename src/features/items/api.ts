@@ -1,6 +1,8 @@
 import {
+  arrayRemove,
   arrayUnion,
   collection,
+  deleteDoc,
   deleteField,
   doc,
   getDocs,
@@ -9,6 +11,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   Timestamp,
   where,
   writeBatch,
@@ -17,11 +20,12 @@ import {
   type WriteBatch,
 } from 'firebase/firestore';
 
-import { ACTIVITY, COMMENTS, ITEMS, NOTICES, ORGS } from '@/lib/collections';
+import { ACTIVITY, COMMENTS, ITEMS, NOTICES, ORGS, REMINDERS, USERS } from '@/lib/collections';
 import { getFirebase } from '@/lib/firebase';
 
 import {
   declineFields,
+  isInvolved,
   itemFieldsOf,
   rescheduleText,
   OPEN_STATUSES,
@@ -30,6 +34,7 @@ import {
   type ActivityAction,
   type Item,
   type ItemFields,
+  type ReminderOffset,
 } from './logic';
 import {
   ACTIVITY_SCHEMA_VERSION,
@@ -39,6 +44,8 @@ import {
   parseComment,
   parseItem,
   parseNotice,
+  parseReminderOffsets,
+  REMINDER_SCHEMA_VERSION,
   type ItemComment,
   type Notice,
   type NoticeKind,
@@ -60,10 +67,6 @@ function toFirestore(fields: ItemFields) {
     startAt: Timestamp.fromMillis(fields.startAt),
     endAt: fields.endAt != null ? Timestamp.fromMillis(fields.endAt) : null,
   };
-}
-
-function assignedText(type: ItemFields['type']): string {
-  return `Assigned you a ${typeLabels[type].toLowerCase()}. Accept it or send feedback.`;
 }
 
 function sameSet(a: string[], b: string[]): boolean {
@@ -221,6 +224,45 @@ export async function upgradeLegacyItems(orgId: string, uid: string): Promise<nu
   return count;
 }
 
+function upgradePatch(item: Item, actorUid: string) {
+  return {
+    picUid: item.picUid,
+    assigneeUids: item.assigneeUids,
+    viewerUids: item.viewerUids,
+    acceptedUids: item.acceptedUids,
+    doneUids: [],
+    ...(item.schemaVersion < 3 ? { rankBy: {} } : {}),
+    attendeeUids: deleteField(),
+    reminderOffsets: deleteField(),
+    schemaVersion: ITEM_SCHEMA_VERSION,
+    updatedBy: actorUid,
+    updatedAt: serverTimestamp(),
+  };
+}
+
+export function needsUpgrade(item: Item, uid: string): boolean {
+  return !item.legacy && !isCurrent(item) && isInvolved(item, uid);
+}
+
+const upgradeTried = new Set<string>();
+
+export async function upgradeItems(orgId: string, items: Item[], uid: string): Promise<number> {
+  const due = items.filter((item) => needsUpgrade(item, uid) && !upgradeTried.has(item.id)).slice(0, 100);
+  if (due.length === 0) return 0;
+  due.forEach((item) => upgradeTried.add(item.id));
+  const batch = writeBatch(db());
+  for (const item of due) batch.update(doc(db(), ORGS, orgId, ITEMS, item.id), upgradePatch(item, uid));
+  await batch.commit();
+  return due.length;
+}
+
+async function ensureCurrent(orgId: string, item: Item, uid: string): Promise<void> {
+  if (isCurrent(item) || item.legacy) return;
+  const batch = writeBatch(db());
+  batch.update(doc(db(), ORGS, orgId, ITEMS, item.id), upgradePatch(item, uid));
+  await batch.commit();
+}
+
 export async function createItem(orgId: string, fields: ItemFields, actorUid: string): Promise<string> {
   const ref = doc(collection(db(), ORGS, orgId, ITEMS));
   const batch = writeBatch(db());
@@ -239,16 +281,31 @@ export async function createItem(orgId: string, fields: ItemFields, actorUid: st
     fields,
     summary: `Created ${typeLabels[fields.type].toLowerCase()}`,
   });
-  addNotices(batch, orgId, {
-    kind: 'assigned',
-    fromUid: actorUid,
-    toUids: fields.assigneeUids,
-    itemId: ref.id,
-    itemTitle: fields.title,
-    text: assignedText(fields.type),
-  });
+  addAssignedNotices(batch, orgId, fields, ref.id, actorUid, fields.assigneeUids);
   await batch.commit();
   return ref.id;
+}
+
+function addAssignedNotices(batch: WriteBatch, orgId: string, fields: ItemFields, itemId: string, fromUid: string, toUids: string[]) {
+  const kind = typeLabels[fields.type].toLowerCase();
+  const pic = toUids.filter((u) => u === fields.picUid);
+  const others = toUids.filter((u) => u !== fields.picUid);
+  addNotices(batch, orgId, {
+    kind: 'assigned',
+    fromUid,
+    toUids: pic,
+    itemId,
+    itemTitle: fields.title,
+    text: `Made you the PIC of a ${kind}. Accept it or send feedback.`,
+  });
+  addNotices(batch, orgId, {
+    kind: 'assigned',
+    fromUid,
+    toUids: others,
+    itemId,
+    itemTitle: fields.title,
+    text: `Added you to a ${kind}. Accept it or send feedback.`,
+  });
 }
 
 export async function updateItem(
@@ -259,26 +316,20 @@ export async function updateItem(
   change: { action: ActivityAction; summary: string },
   timeZone?: string,
 ): Promise<void> {
+  await ensureCurrent(orgId, before, actorUid);
   const batch = writeBatch(db());
-  const { acceptedUids, rankBy, ...rest } = toFirestore(fields);
+  const { acceptedUids, rankBy, doneUids, ...rest } = toFirestore(fields);
   const peopleChanged = !sameSet(fields.assigneeUids, before.assigneeUids);
   batch.update(doc(db(), ORGS, orgId, ITEMS, before.id), {
     ...rest,
-    ...(peopleChanged || !isCurrent(before) ? { acceptedUids, rankBy } : {}),
+    ...(peopleChanged ? { acceptedUids, rankBy, doneUids } : {}),
     updatedBy: actorUid,
     updatedAt: serverTimestamp(),
     schemaVersion: ITEM_SCHEMA_VERSION,
   });
   addActivity(batch, orgId, { actorUid, action: change.action, itemId: before.id, fields, summary: change.summary });
-  const added = fields.assigneeUids.filter((u) => !before.assigneeUids.includes(u));
-  addNotices(batch, orgId, {
-    kind: 'assigned',
-    fromUid: actorUid,
-    toUids: added,
-    itemId: before.id,
-    itemTitle: fields.title,
-    text: assignedText(fields.type),
-  });
+  const added = fields.assigneeUids.filter((u) => !before.assigneeUids.includes(u) || (u === fields.picUid && u !== before.picUid));
+  addAssignedNotices(batch, orgId, fields, before.id, actorUid, added);
   const moved = timeZone ? rescheduleText(before, fields, timeZone) : null;
   if (moved) {
     addNotices(batch, orgId, {
@@ -294,12 +345,11 @@ export async function updateItem(
 }
 
 export async function acceptItem(orgId: string, item: Item, actorUid: string): Promise<void> {
+  await ensureCurrent(orgId, item, actorUid);
   const batch = writeBatch(db());
   const fields = { ...itemFieldsOf(item), acceptedUids: [...item.acceptedUids, actorUid] };
   batch.update(doc(db(), ORGS, orgId, ITEMS, item.id), {
-    ...(isCurrent(item)
-      ? { acceptedUids: arrayUnion(actorUid) }
-      : { acceptedUids: fields.acceptedUids, rankBy: {}, schemaVersion: ITEM_SCHEMA_VERSION }),
+    acceptedUids: arrayUnion(actorUid),
     updatedBy: actorUid,
     updatedAt: serverTimestamp(),
   });
@@ -307,7 +357,7 @@ export async function acceptItem(orgId: string, item: Item, actorUid: string): P
   addNotices(batch, orgId, {
     kind: 'accepted',
     fromUid: actorUid,
-    toUids: [item.createdBy],
+    toUids: [item.createdBy, item.picUid],
     itemId: item.id,
     itemTitle: item.title,
     text: `Accepted your ${typeLabels[item.type].toLowerCase()}`,
@@ -322,12 +372,10 @@ export async function setMyRank(
   value: number | null,
   summary: string,
 ): Promise<void> {
+  await ensureCurrent(orgId, item, actorUid);
   const batch = writeBatch(db());
-  const rank = isCurrent(item)
-    ? { [`rankBy.${actorUid}`]: value ?? deleteField() }
-    : { rankBy: value == null ? {} : { [actorUid]: value }, acceptedUids: item.acceptedUids, schemaVersion: ITEM_SCHEMA_VERSION };
   batch.update(doc(db(), ORGS, orgId, ITEMS, item.id), {
-    ...rank,
+    [`rankBy.${actorUid}`]: value ?? deleteField(),
     updatedBy: actorUid,
     updatedAt: serverTimestamp(),
   });
@@ -335,18 +383,37 @@ export async function setMyRank(
   await batch.commit();
 }
 
+export async function setMyDone(orgId: string, item: Item, actorUid: string, done: boolean): Promise<void> {
+  await ensureCurrent(orgId, item, actorUid);
+  const batch = writeBatch(db());
+  batch.update(doc(db(), ORGS, orgId, ITEMS, item.id), {
+    doneUids: done ? arrayUnion(actorUid) : arrayRemove(actorUid),
+    updatedBy: actorUid,
+    updatedAt: serverTimestamp(),
+  });
+  addActivity(batch, orgId, {
+    actorUid,
+    action: 'status',
+    itemId: item.id,
+    fields: item,
+    summary: done ? 'Ticked their part done' : 'Unticked their part',
+  });
+  await batch.commit();
+}
+
 export async function declineItem(orgId: string, item: Item, actorUid: string, reason: string): Promise<void> {
+  await ensureCurrent(orgId, item, actorUid);
   const after = declineFields(itemFieldsOf(item), item.createdBy, actorUid);
   const text = reason.trim();
   const batch = writeBatch(db());
   const itemRef = doc(db(), ORGS, orgId, ITEMS, item.id);
   batch.update(itemRef, {
+    picUid: after.picUid,
     assigneeUids: after.assigneeUids,
     declinedUids: after.declinedUids,
     acceptedUids: after.acceptedUids,
-    ...(isCurrent(item)
-      ? { [`rankBy.${actorUid}`]: deleteField() }
-      : { rankBy: {}, schemaVersion: ITEM_SCHEMA_VERSION }),
+    doneUids: after.doneUids,
+    [`rankBy.${actorUid}`]: deleteField(),
     updatedBy: actorUid,
     updatedAt: serverTimestamp(),
   });
@@ -355,7 +422,11 @@ export async function declineItem(orgId: string, item: Item, actorUid: string, r
     authorUid: actorUid,
     text,
     kind: 'decline',
+    mentions: [],
+    edited: false,
+    deleted: false,
     createdAt: serverTimestamp(),
+    editedAt: null,
     schemaVersion: COMMENT_SCHEMA_VERSION,
   });
   addNotices(batch, orgId, {
@@ -369,25 +440,108 @@ export async function declineItem(orgId: string, item: Item, actorUid: string, r
   await batch.commit();
 }
 
-export async function addComment(orgId: string, item: Item, actorUid: string, text: string): Promise<void> {
+export async function addComment(
+  orgId: string,
+  item: Item,
+  actorUid: string,
+  text: string,
+  mentions: string[] = [],
+  notify: string[] = [],
+): Promise<void> {
   const body = text.trim();
   const batch = writeBatch(db());
   batch.set(doc(collection(db(), ORGS, orgId, ITEMS, item.id, COMMENTS)), {
     authorUid: actorUid,
     text: body,
     kind: 'comment',
+    mentions,
+    edited: false,
+    deleted: false,
     createdAt: serverTimestamp(),
+    editedAt: null,
     schemaVersion: COMMENT_SCHEMA_VERSION,
+  });
+  addNotices(batch, orgId, {
+    kind: 'mention',
+    fromUid: actorUid,
+    toUids: mentions,
+    itemId: item.id,
+    itemTitle: item.title,
+    text: body,
   });
   addNotices(batch, orgId, {
     kind: 'comment',
     fromUid: actorUid,
-    toUids: [item.createdBy, ...item.assigneeUids],
+    toUids: notify.filter((u) => !mentions.includes(u)),
     itemId: item.id,
     itemTitle: item.title,
     text: body,
   });
   await batch.commit();
+}
+
+export async function editComment(
+  orgId: string,
+  item: Item,
+  comment: ItemComment,
+  actorUid: string,
+  text: string,
+  mentions: string[],
+): Promise<void> {
+  const body = text.trim();
+  const batch = writeBatch(db());
+  batch.update(doc(db(), ORGS, orgId, ITEMS, item.id, COMMENTS, comment.id), {
+    text: body,
+    mentions,
+    edited: true,
+    deleted: false,
+    editedAt: serverTimestamp(),
+    schemaVersion: COMMENT_SCHEMA_VERSION,
+  });
+  addNotices(batch, orgId, {
+    kind: 'mention',
+    fromUid: actorUid,
+    toUids: mentions.filter((u) => !comment.mentions.includes(u)),
+    itemId: item.id,
+    itemTitle: item.title,
+    text: body,
+  });
+  await batch.commit();
+}
+
+export async function deleteComment(orgId: string, itemId: string, comment: ItemComment): Promise<void> {
+  const batch = writeBatch(db());
+  batch.update(doc(db(), ORGS, orgId, ITEMS, itemId, COMMENTS, comment.id), {
+    text: '',
+    mentions: [],
+    edited: comment.edited,
+    deleted: true,
+    editedAt: serverTimestamp(),
+    schemaVersion: COMMENT_SCHEMA_VERSION,
+  });
+  await batch.commit();
+}
+
+export function listenToMyReminders(
+  uid: string,
+  itemId: string,
+  onChange: (offsets: ReminderOffset[]) => void,
+  onError: (error: unknown) => void,
+): Unsubscribe {
+  return onSnapshot(
+    doc(db(), USERS, uid, REMINDERS, itemId),
+    (snap) => onChange(parseReminderOffsets(snap.exists() ? snap.data() : undefined)),
+    onError,
+  );
+}
+
+export async function setMyReminders(uid: string, orgId: string, itemId: string, offsets: ReminderOffset[]): Promise<void> {
+  const ref = doc(db(), USERS, uid, REMINDERS, itemId);
+  if (offsets.length === 0) {
+    await deleteDoc(ref);
+    return;
+  }
+  await setDoc(ref, { orgId, offsets, updatedAt: serverTimestamp(), schemaVersion: REMINDER_SCHEMA_VERSION });
 }
 
 export function listenToComments(

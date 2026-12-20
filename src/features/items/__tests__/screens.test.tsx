@@ -11,6 +11,11 @@ import {
   acceptItem,
   addComment,
   createItem,
+  deleteComment,
+  editComment,
+  listenToComments,
+  setMyDone,
+  setMyReminders,
   declineItem,
   deleteItem,
   listenToClosedItems,
@@ -42,6 +47,12 @@ jest.mock('../api', () => ({
   listenToOpenItems: jest.fn(() => jest.fn()),
   listenToClosedItems: jest.fn(() => jest.fn()),
   upgradeLegacyItems: jest.fn(() => Promise.resolve(0)),
+  upgradeItems: jest.fn(() => Promise.resolve(0)),
+  setMyDone: jest.fn(() => Promise.resolve()),
+  setMyReminders: jest.fn(() => Promise.resolve()),
+  listenToMyReminders: jest.fn(() => jest.fn()),
+  editComment: jest.fn(() => Promise.resolve()),
+  deleteComment: jest.fn(() => Promise.resolve()),
   declineItem: jest.fn(() => Promise.resolve()),
   acceptItem: jest.fn(() => Promise.resolve()),
   setMyRank: jest.fn(() => Promise.resolve()),
@@ -84,15 +95,15 @@ const item: Item = {
   acceptedUids: ['u1'],
   rankBy: {},
   createdBy: 'u1',
-  attendeeUids: [],
+  picUid: 'u1',
+  doneUids: [],
   clientName: 'Encik Ali',
   clientPhone: '012-345 6789',
   location: 'PJ',
-  reminderOffsets: [30],
   sortOrder: 0,
   demo: false,
   legacy: false,
-  schemaVersion: 3,
+  schemaVersion: 4,
 };
 
 const assigned: Item = { ...item, id: 'i2', title: 'Visit Syarikat XYZ', createdBy: 'u0', assigneeUids: ['u1', 'u2'], viewerUids: ['u0', 'u1', 'u2'] };
@@ -135,7 +146,7 @@ describe('ItemFormScreen', () => {
   it('creates a team task for yourself and opens it', async () => {
     signInAs('u1', 'member');
     await render(<ItemFormScreen mode="new" />);
-    expect(screen.getByText('Managers can assign items to other people.')).toBeTruthy();
+    expect(screen.getByText('Managers can make someone else the PIC.')).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText('Title'), 'Send quotation');
     await fireEvent.press(screen.getByRole('button', { name: 'Priority: Urgent' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
@@ -145,31 +156,42 @@ describe('ItemFormScreen', () => {
         type: 'task',
         title: 'Send quotation',
         priority: 'urgent',
+        picUid: 'u1',
         assigneeUids: ['u1'],
+        acceptedUids: ['u1'],
         visibility: 'team',
         viewerUids: ['u1'],
         endAt: null,
       }),
       'u1',
     );
+    expect(setMyReminders).toHaveBeenCalledWith('u1', 'org1', 'new1', [0]);
     expect(router.replace).toHaveBeenCalledWith({ pathname: '/item/[id]', params: { id: 'new1' } });
   });
 
-  it('lets a manager assign several people', async () => {
+  it('lets a manager choose a PIC and the people involved', async () => {
     signInAs('u0', 'owner');
     await render(<ItemFormScreen mode="new" />);
     await fireEvent.changeText(screen.getByLabelText('Title'), 'Prepare tender');
-    await fireEvent.press(screen.getByRole('button', { name: /^Assigned to: / }));
+    await fireEvent.press(screen.getByRole('button', { name: /^PIC \(person in charge\): / }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Ben Lim' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^People involved: / }));
     await fireEvent.press(screen.getByRole('checkbox', { name: 'Aina Rahman' }));
-    await fireEvent.press(screen.getByRole('checkbox', { name: 'Ben Lim' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
     await fireEvent.press(screen.getByRole('radio', { name: 'Visible to: Chosen people' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
     expect(createItem).toHaveBeenCalledWith(
       'org1',
-      expect.objectContaining({ assigneeUids: ['u0', 'u1', 'u2'], visibility: 'people', viewerUids: ['u0', 'u1', 'u2'] }),
+      expect.objectContaining({
+        picUid: 'u2',
+        assigneeUids: ['u2', 'u1'],
+        acceptedUids: [],
+        visibility: 'people',
+        viewerUids: ['u0', 'u2', 'u1'],
+      }),
       'u0',
     );
+    expect(setMyReminders).not.toHaveBeenCalled();
   });
 
   it('keeps a private item to yourself', async () => {
@@ -186,7 +208,7 @@ describe('ItemFormScreen', () => {
     );
   });
 
-  it('shows client fields for appointments and attendees for meetings', async () => {
+  it('shows client fields for appointments only', async () => {
     signInAs('u0', 'owner');
     await render(<ItemFormScreen mode="new" />);
     expect(screen.queryByLabelText('Client phone')).toBeNull();
@@ -194,7 +216,7 @@ describe('ItemFormScreen', () => {
     expect(screen.getByLabelText('Client phone')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Type: Meeting' }));
     expect(screen.queryByLabelText('Client phone')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Attendee: Ben Lim' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^People involved: / })).toBeTruthy();
   });
 
   it('saves an edit with a history summary', async () => {
@@ -213,8 +235,8 @@ describe('ItemFormScreen', () => {
     );
   });
 
-  it('lets an assignee edit details but not who is involved', async () => {
-    signInAs('u2', 'member');
+  it('lets the PIC edit details but not who is involved', async () => {
+    signInAs('u1', 'member');
     const accepted = { ...assigned, acceptedUids: ['u1', 'u2'] };
     showItem(accepted);
     await render(<ItemFormScreen mode="edit" />);
@@ -229,11 +251,19 @@ describe('ItemFormScreen', () => {
         assigneeUids: ['u1', 'u2'],
         viewerUids: ['u0', 'u1', 'u2'],
         acceptedUids: ['u1', 'u2'],
+        picUid: 'u1',
       }),
-      'u2',
+      'u1',
       expect.anything(),
       KL,
     );
+  });
+
+  it('does not let people involved edit the details', async () => {
+    signInAs('u2', 'member');
+    showItem({ ...assigned, acceptedUids: ['u1', 'u2'] });
+    await render(<ItemFormScreen mode="edit" />);
+    expect(screen.getByText("You can't edit this item")).toBeTruthy();
   });
 
   it('does not let someone edit before accepting', async () => {
@@ -252,6 +282,66 @@ describe('ItemFormScreen', () => {
 });
 
 describe('ItemDetailScreen', () => {
+  it('lets only the PIC change the status, and others tick their own part', async () => {
+    signInAs('u2', 'member');
+    const shared = { ...assigned, acceptedUids: ['u1', 'u2'] };
+    showItem(shared);
+    await render(<ItemDetailScreen />);
+    expect(screen.getByText(/Only the PIC, Aina Rahman, can/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Mark Done' })).toBeNull();
+    expect(screen.queryByLabelText('Done')).toBeNull();
+    expect(screen.getByText('My reminders')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Remind me 1 day before' }));
+    expect(setMyReminders).toHaveBeenCalledWith('u2', 'org1', 'i2', [1440]);
+    await fireEvent.press(screen.getByRole('button', { name: 'Mark my part done' }));
+    expect(setMyDone).toHaveBeenCalledWith('org1', shared, 'u2', true);
+  });
+
+  it('shows the PIC who has ticked their part', async () => {
+    signInAs('u1', 'member');
+    showItem({ ...assigned, acceptedUids: ['u1', 'u2'], doneUids: ['u2'] });
+    await render(<ItemDetailScreen />);
+    expect(screen.getByRole('button', { name: 'Mark Done' })).toBeTruthy();
+    expect(screen.getByLabelText('Done')).toBeTruthy();
+    expect(screen.getByText('1 of 1 people involved ticked their part done.')).toBeTruthy();
+  });
+
+  it('suggests people to mention and only notifies them', async () => {
+    signInAs('u1', 'member');
+    showItem({ ...assigned, acceptedUids: ['u1', 'u2'] });
+    await render(<ItemDetailScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Write a comment'), 'Please check @b');
+    await fireEvent.press(screen.getByRole('button', { name: 'Mention Ben Lim' }));
+    expect(screen.getByLabelText('Write a comment').props.value).toBe('Please check @u2 ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Send comment' }));
+    expect(addComment).toHaveBeenCalledWith('org1', expect.objectContaining({ id: 'i2' }), 'u1', 'Please check @u2 ', ['u2']);
+  });
+
+  it('lets you edit or delete your own comment and keeps a trace', async () => {
+    signInAs('u1', 'member');
+    showItem({ ...assigned, acceptedUids: ['u1', 'u2'] });
+    const mine = { id: 'c1', authorUid: 'u1', text: 'First draft', kind: 'comment' as const, mentions: [], edited: false, deleted: false, createdAt: NOW, editedAt: null };
+    jest.mocked(listenToComments).mockImplementation((_o, _i, onChange) => {
+      onChange([
+        mine,
+        { ...mine, id: 'c2', authorUid: 'u2', text: 'Noted', edited: true },
+        { ...mine, id: 'c3', authorUid: 'u2', text: '', deleted: true },
+      ]);
+      return jest.fn();
+    });
+    await render(<ItemDetailScreen />);
+    expect(screen.getByText('This message was deleted')).toBeTruthy();
+    expect(screen.getByLabelText(/^Ben Lim, .*, edited: Noted$/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: /^You, .*: First draft$/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Edit message' }));
+    await fireEvent.changeText(screen.getByLabelText('Write a comment'), 'Final version');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save edit' }));
+    expect(editComment).toHaveBeenCalledWith('org1', expect.objectContaining({ id: 'i2' }), mine, 'u1', 'Final version', []);
+    await fireEvent.press(screen.getByRole('button', { name: /^You, .*: First draft$/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete message' }));
+    expect(deleteComment).toHaveBeenCalledWith('org1', 'i2', mine);
+  });
+
   it('lets the assignee accept or send feedback first', async () => {
     signInAs('u2', 'member');
     showItem(assigned);
@@ -259,11 +349,11 @@ describe('ItemDetailScreen', () => {
     expect(screen.getByText('Waiting for you')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Edit item' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mark Done' })).toBeNull();
-    expect(screen.getByText('Waiting to accept')).toBeTruthy();
+    expect(screen.getByText(/Waiting to accept/)).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));
     await fireEvent.changeText(screen.getByLabelText('Your feedback'), 'Can we move this to Thursday?');
     await fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));
-    expect(addComment).toHaveBeenCalledWith('org1', assigned, 'u2', 'Can we move this to Thursday?');
+    expect(addComment).toHaveBeenCalledWith('org1', assigned, 'u2', 'Can we move this to Thursday?', [], ['u0']);
     expect(acceptItem).not.toHaveBeenCalled();
     expect(await screen.findByText('Feedback sent. The task stays waiting until you accept it.')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Accept' }));

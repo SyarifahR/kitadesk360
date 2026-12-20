@@ -10,7 +10,7 @@ import type { Member } from '@/features/organisation/model';
 import { columnAfterDrag } from '@/lib/dragMath';
 import { layout, makeStyles, radius, spacing, typeTone, useColors } from '@/theme';
 
-import { canEditItem, formatWhen, isOverdue, priorityLabels, typeIcons, typeLabels, type Item, type ItemStatus } from '../logic';
+import { canSetStatus, formatWhen, isOverdue, priorityLabels, typeIcons, typeLabels, type Item, type ItemStatus } from '../logic';
 import { BOARD_COLUMNS, BOARD_DONE_LIMIT, boardColumnLabels, boardColumns, type BoardColumn } from '../ranking';
 
 const GAP = spacing.md;
@@ -169,7 +169,7 @@ function Card({ item, col, step, uid, byUid, timeZone, now, showPeople, drag, on
   const colors = useColors();
   const styles = useStyles();
   const tone = typeTone(colors, item.type);
-  const editable = canEditItem(item, uid) && !item.legacy;
+  const editable = canSetStatus(item, uid);
   const overdue = isOverdue(item, now);
   const flagged = item.priority === 'urgent' || item.priority === 'high';
   const people = item.assigneeUids.map((u) => ({ uid: u, name: byUid.get(u)?.fullName ?? '?', photo: byUid.get(u)?.photo }));

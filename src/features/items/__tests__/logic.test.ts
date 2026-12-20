@@ -1,5 +1,13 @@
 import {
   acceptedAfter,
+  canSeeTicks,
+  canSetStatus,
+  canTickPart,
+  forMe,
+  insertMention,
+  isDoneFor,
+  mentionedUids,
+  mentionSuggestions,
   awaitingUids,
   canRankItem,
   isAwaiting,
@@ -61,19 +69,19 @@ const baseItem: Item = {
   acceptedUids: ['u1'],
   rankBy: {},
   createdBy: 'u1',
-  attendeeUids: [],
+  picUid: 'u1',
+  doneUids: [],
   clientName: 'Encik Ali',
   clientPhone: '012-345 6789',
   location: 'PJ',
-  reminderOffsets: [30],
   sortOrder: 0,
   demo: false,
   legacy: false,
-  schemaVersion: 3,
+  schemaVersion: 4,
 };
 
 function draft(patch: Partial<ItemDraft> = {}): ItemDraft {
-  return { ...newDraft({ type: 'appointment', now: NOW, timeZone: KL, assigneeUid: 'u1' }), title: 'Visit', ...patch };
+  return { ...newDraft({ type: 'appointment', now: NOW, timeZone: KL, picUid: 'u1' }), title: 'Visit', ...patch };
 }
 
 describe('times in the organisation time zone', () => {
@@ -97,9 +105,9 @@ describe('times in the organisation time zone', () => {
 
 describe('drafts', () => {
   it('starts a new draft with sensible defaults', () => {
-    const d = newDraft({ type: 'task', now: NOW, timeZone: KL, assigneeUid: 'u1' });
+    const d = newDraft({ type: 'task', now: NOW, timeZone: KL, picUid: 'u1' });
     expect(d).toMatchObject({ date: '2026-12-20', startTime: '10:30', status: 'todo', priority: 'medium', reminderOffsets: [0] });
-    expect(newDraft({ type: 'meeting', now: NOW, timeZone: KL, assigneeUid: 'u1', date: '2026-12-24', time: '14:00' })).toMatchObject({
+    expect(newDraft({ type: 'meeting', now: NOW, timeZone: KL, picUid: 'u1', date: '2026-12-24', time: '14:00' })).toMatchObject({
       date: '2026-12-24',
       startTime: '14:00',
       endTime: '15:00',
@@ -107,7 +115,7 @@ describe('drafts', () => {
   });
 
   it('switches the default reminder with the type unless it was changed', () => {
-    const task = newDraft({ type: 'task', now: NOW, timeZone: KL, assigneeUid: 'u1' });
+    const task = newDraft({ type: 'task', now: NOW, timeZone: KL, picUid: 'u1' });
     expect(changeType(task, 'meeting').reminderOffsets).toEqual([30]);
     expect(changeType({ ...task, reminderOffsets: [1440] }, 'meeting').reminderOffsets).toEqual([1440]);
   });
@@ -124,15 +132,11 @@ describe('drafts', () => {
   });
 
   it('drops fields that do not apply to the type', () => {
-    const fields = draftToFields(
-      draft({ type: 'task', clientName: 'A', location: 'B', attendeeUids: ['u2'], reminderOffsets: [1440, 0] }),
-      KL,
-      5,
-      'u1',
-    );
-    expect(fields).toMatchObject({ endAt: null, clientName: null, location: null, attendeeUids: [], reminderOffsets: [0, 1440] });
-    const meeting = draftToFields(draft({ type: 'meeting', clientName: 'A', attendeeUids: ['u2', 'u2', 'u3'] }), KL, 5, 'u1');
-    expect(meeting).toMatchObject({ clientName: null, attendeeUids: ['u2', 'u3'] });
+    const fields = draftToFields(draft({ type: 'task', clientName: 'A', location: 'B' }), KL, 5, 'u1');
+    expect(fields).toMatchObject({ endAt: null, clientName: null, location: null });
+    expect(fields).not.toHaveProperty('reminderOffsets');
+    const meeting = draftToFields(draft({ type: 'meeting', clientName: 'A', picUid: 'u2', memberUids: ['u3', 'u3', 'u2'] }), KL, 5, 'u1');
+    expect(meeting).toMatchObject({ clientName: null, picUid: 'u2', assigneeUids: ['u2', 'u3'], acceptedUids: [], doneUids: [] });
   });
 
   it('validates the draft', () => {
@@ -143,8 +147,8 @@ describe('drafts', () => {
     expect(validateItemDraft(draft({ clientPhone: 'call me' })).clientPhone).toBeDefined();
     expect(validateItemDraft(draft({ clientPhone: '+60 12-345 6789' })).clientPhone).toBeUndefined();
     expect(validateItemDraft(draft({ date: '' })).date).toBeDefined();
-    expect(validateItemDraft(draft({ assigneeUids: [] })).assigneeUids).toBeDefined();
-    expect(validateItemDraft(draft({ assigneeUids: [], visibility: 'private' })).assigneeUids).toBeUndefined();
+    expect(validateItemDraft(draft({ picUid: '' })).picUid).toBeDefined();
+    expect(validateItemDraft(draft({ picUid: '', visibility: 'private' })).picUid).toBeUndefined();
   });
 });
 
@@ -187,7 +191,7 @@ describe('lists and labels', () => {
 
 describe('permissions', () => {
   it('lets the assignee, creator and managers edit', () => {
-    const others = { ...baseItem, assigneeUids: ['u2', 'u4'], acceptedUids: ['u4'], createdBy: 'u3' };
+    const others = { ...baseItem, picUid: 'u4', assigneeUids: ['u4', 'u2'], acceptedUids: ['u4'], createdBy: 'u3' };
     expect(canEditItem(others, 'u2')).toBe(false);
     expect(canEditItem(baseItem, 'u1')).toBe(true);
     expect(canEditItem(others, 'u1')).toBe(false);
@@ -215,8 +219,9 @@ describe('change history summaries', () => {
   });
 
   it('names a reassignment', () => {
-    const result = describeChanges(before, { ...before, assigneeUids: ['u2'] }, names, KL);
-    expect(result).toEqual({ action: 'reassign', summary: 'Assigned to Ben; removed Aina' });
+    const result = describeChanges(before, { ...before, picUid: 'u2', assigneeUids: ['u2', 'u3'] }, names, KL);
+    expect(result.action).toBe('reassign');
+    expect(result.summary).toMatch(/^PIC Aina → Ben; added /);
     expect(describeChanges(before, { ...before, visibility: 'private' }, names, KL).summary).toBe(
       'Visibility Everyone in the team → Only me',
     );
@@ -235,21 +240,25 @@ describe('change history summaries', () => {
 
   it('notices when nothing changed', () => {
     expect(hasChanges(before, { ...before, sortOrder: 99 })).toBe(false);
-    expect(hasChanges(before, { ...before, reminderOffsets: [0] })).toBe(true);
+    expect(hasChanges(before, { ...before, doneUids: ['u1'] })).toBe(false);
+    expect(hasChanges(before, { ...before, location: 'KL' })).toBe(true);
   });
 });
 
 describe('assignees and visibility', () => {
   it('works out who is assigned and who can see it', () => {
-    expect(peopleFor({ visibility: 'team', assigneeUids: ['u2', 'u3', 'u2'], sharedWithUids: ['u9'] }, 'u1')).toEqual({
+    expect(peopleFor({ visibility: 'team', picUid: 'u2', memberUids: ['u3', 'u2'], sharedWithUids: ['u9'] }, 'u1')).toEqual({
+      picUid: 'u2',
       assigneeUids: ['u2', 'u3'],
       viewerUids: ['u1', 'u2', 'u3'],
     });
-    expect(peopleFor({ visibility: 'people', assigneeUids: ['u2'], sharedWithUids: ['u9', 'u2'] }, 'u1')).toEqual({
+    expect(peopleFor({ visibility: 'people', picUid: 'u2', memberUids: [], sharedWithUids: ['u9', 'u2'] }, 'u1')).toEqual({
+      picUid: 'u2',
       assigneeUids: ['u2'],
       viewerUids: ['u1', 'u2', 'u9'],
     });
-    expect(peopleFor({ visibility: 'private', assigneeUids: ['u2'], sharedWithUids: ['u9'] }, 'u1')).toEqual({
+    expect(peopleFor({ visibility: 'private', picUid: 'u2', memberUids: ['u3'], sharedWithUids: ['u9'] }, 'u1')).toEqual({
+      picUid: 'u1',
       assigneeUids: ['u1'],
       viewerUids: ['u1'],
     });
@@ -260,11 +269,15 @@ describe('assignees and visibility', () => {
     expect(itemToDraft(item, KL).sharedWithUids).toEqual(['u9']);
   });
 
-  it('hands a declined item back to its creator when nobody is left', () => {
-    const fields = itemFieldsOf({ ...baseItem, createdBy: 'u0', assigneeUids: ['u1', 'u2'] });
-    expect(declineFields(fields, 'u0', 'u1')).toMatchObject({ assigneeUids: ['u2'], declinedUids: ['u1'] });
-    const alone = itemFieldsOf({ ...baseItem, createdBy: 'u0', assigneeUids: ['u1'] });
-    expect(declineFields(alone, 'u0', 'u1')).toMatchObject({ assigneeUids: ['u0'], declinedUids: ['u1'] });
+  it('hands the PIC role back to the creator when the PIC declines', () => {
+    const fields = itemFieldsOf({ ...baseItem, createdBy: 'u0', picUid: 'u1', assigneeUids: ['u1', 'u2'], acceptedUids: ['u2'], doneUids: ['u2'] });
+    expect(declineFields(fields, 'u0', 'u2')).toMatchObject({ picUid: 'u1', assigneeUids: ['u1'], declinedUids: ['u2'], doneUids: [] });
+    expect(declineFields(fields, 'u0', 'u1')).toMatchObject({
+      picUid: 'u0',
+      assigneeUids: ['u0', 'u2'],
+      acceptedUids: ['u0', 'u2'],
+      declinedUids: ['u1'],
+    });
   });
 });
 
@@ -287,7 +300,30 @@ describe('parseItem', () => {
       reminderOffsets: [30, 7],
       demo: true,
     });
-    expect(item).toEqual({ ...baseItem, reminderOffsets: [30], demo: true, schemaVersion: 2 });
+    expect(item).toEqual({ ...baseItem, demo: true, schemaVersion: 2 });
+  });
+
+  it('turns meeting attendees into people involved when reading an older item', () => {
+    const item = parseItem('i1', {
+      ...baseItem,
+      type: 'meeting',
+      schemaVersion: 3,
+      picUid: undefined,
+      doneUids: undefined,
+      startAt: ts(baseItem.startAt),
+      endAt: ts(baseItem.endAt as number),
+      assigneeUids: ['u2'],
+      viewerUids: ['u1', 'u2'],
+      acceptedUids: ['u2'],
+      attendeeUids: ['u3', 'u1'],
+    });
+    expect(item).toMatchObject({
+      picUid: 'u2',
+      assigneeUids: ['u2', 'u3', 'u1'],
+      viewerUids: ['u1', 'u2', 'u3'],
+      acceptedUids: ['u1', 'u2'],
+      doneUids: [],
+    });
   });
 
   it('rejects broken documents', () => {
@@ -346,5 +382,58 @@ describe('accepting assignments', () => {
       'New time: Mon 21 Dec, 11:00 AM to 12:00 PM',
     );
     expect(rescheduleText(baseItem, { ...baseItem, type: 'task', endAt: null }, KL)).toBe('New due time: Mon 21 Dec, 10:00 AM');
+  });
+});
+
+describe('PIC and personal ticks', () => {
+  const team = { ...baseItem, createdBy: 'u0', picUid: 'u1', assigneeUids: ['u1', 'u2', 'u3'], acceptedUids: ['u1', 'u2'], doneUids: ['u2'] };
+
+  it('lets only the PIC set the status and the others tick their own part', () => {
+    expect(canSetStatus(team, 'u1')).toBe(true);
+    expect(canSetStatus(team, 'u2')).toBe(false);
+    expect(canSetStatus(team, 'u0')).toBe(false);
+    expect(canTickPart(team, 'u2')).toBe(true);
+    expect(canTickPart(team, 'u3')).toBe(false);
+    expect(canTickPart(team, 'u1')).toBe(false);
+  });
+
+  it('lets the creator and an accepted PIC edit, but not the people involved', () => {
+    expect(canEditItem(team, 'u0')).toBe(true);
+    expect(canEditItem(team, 'u1')).toBe(true);
+    expect(canEditItem(team, 'u2')).toBe(false);
+    expect(canEditItem({ ...team, acceptedUids: ['u2'] }, 'u1')).toBe(false);
+  });
+
+  it('shows ticks to the PIC and the creator only', () => {
+    expect(canSeeTicks(team, 'u1')).toBe(true);
+    expect(canSeeTicks(team, 'u0')).toBe(true);
+    expect(canSeeTicks(team, 'u2')).toBe(false);
+  });
+
+  it('marks an item done in my own list once I tick my part', () => {
+    expect(isDoneFor(team, 'u2')).toBe(true);
+    expect(forMe(team, 'u2').status).toBe('done');
+    expect(forMe(team, 'u1').status).toBe('todo');
+    expect(isDoneFor({ ...team, status: 'done' }, 'u3')).toBe(true);
+  });
+});
+
+describe('mentions', () => {
+  const people = [
+    { uid: 'u1', username: 'aina', fullName: 'Aina Rahman' },
+    { uid: 'u2', username: 'ben_lim', fullName: 'Ben Lim' },
+  ];
+
+  it('suggests people while typing after @', () => {
+    expect(mentionSuggestions('Hi @b', people, 'u1').map((p) => p.uid)).toEqual(['u2']);
+    expect(mentionSuggestions('Hi @', people, 'u1').map((p) => p.uid)).toEqual(['u2']);
+    expect(mentionSuggestions('Hi there', people, 'u1')).toEqual([]);
+    expect(mentionSuggestions('email@b', people, 'u1')).toEqual([]);
+  });
+
+  it('inserts the username and finds who was mentioned', () => {
+    expect(insertMention('Hi @be', 'ben_lim')).toBe('Hi @ben_lim ');
+    expect(mentionedUids('Thanks @ben_lim and @aina, see @nobody', people, 'u1')).toEqual(['u2']);
+    expect(mentionedUids('mail me at x@ben_lim.com', people, 'u1')).toEqual([]);
   });
 });

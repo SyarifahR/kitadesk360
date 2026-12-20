@@ -13,7 +13,7 @@ import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
-import { listenToClosedItems, listenToOpenItems, upgradeLegacyItems } from '../api';
+import { listenToClosedItems, listenToOpenItems, upgradeItems, upgradeLegacyItems } from '../api';
 import { Board } from '../components/Board';
 import { FilterBar, FilterSheet, type ListView, type Scope, type ViewMode } from '../components/ItemFilters';
 import { ItemMenu, type MenuAction, type RankContext } from '../components/ItemMenu';
@@ -21,13 +21,15 @@ import { ItemRow } from '../components/ItemRow';
 import { applyFilters, EMPTY_FILTERS, groupItems, type GroupBy, type ItemFilters, type ItemGroup } from '../filters';
 import {
   awaitingUids,
-  canEditItem,
   canRankItem,
+  canSetStatus,
+  canTickPart,
+  forMe,
   compareByTime,
   hasAccepted,
   isAwaiting,
+  isOpen,
   isOverdue,
-  withMyRank,
   type Item,
   type ItemStatus,
 } from '../logic';
@@ -91,7 +93,8 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
   const [menu, setMenu] = useState<{ item: Item; rank: RankContext | null } | null>(null);
   const orgId = org?.id ?? null;
   const showClosed = mode === 'list' && view === 'closed';
-  const open = useItemsQuery(orgId, uid, 'open', !showClosed);
+  const mine = scope === 'mine';
+  const open = useItemsQuery(orgId, uid, 'open', !showClosed || mine);
   const closed = useItemsQuery(orgId, uid, 'closed', showClosed || mode === 'board');
 
   useEffect(() => {
@@ -99,12 +102,23 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
     upgradeLegacyItems(orgId, uid).catch(() => undefined);
   }, [orgId, uid]);
 
+  useEffect(() => {
+    if (!orgId || !uid) return;
+    const loaded = [...(open.items ?? []), ...(closed.items ?? [])];
+    if (loaded.length) upgradeItems(orgId, loaded, uid).catch(() => undefined);
+  }, [orgId, uid, open.items, closed.items]);
+
   const items = useMemo(() => {
-    if (showClosed) return closed.items;
-    if (mode !== 'board') return open.items;
+    if (!uid) return null;
+    const own = (list: Item[]) => (mine ? list.map((i) => forMe(i, uid)) : list);
+    if (showClosed) {
+      if (!closed.items || (mine && !open.items)) return null;
+      return [...own(closed.items), ...own(open.items ?? []).filter((i) => mine && i.status === 'done')];
+    }
+    if (mode !== 'board') return open.items ? own(open.items).filter((i) => isOpen(i.status)) : null;
     if (!open.items || !closed.items) return null;
-    return [...open.items, ...closed.items.filter((i) => i.status === 'done')];
-  }, [showClosed, mode, open.items, closed.items]);
+    return [...own(open.items), ...own(closed.items).filter((i) => i.status === 'done')];
+  }, [uid, mine, showClosed, mode, open.items, closed.items]);
   const loadError = open.error || closed.error;
 
   const visible = useMemo(() => {
@@ -126,8 +140,8 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
   }, [mode, visible, groupBy, now, org, view, uid, byUid, scope, filters.people]);
 
   const ranked = useMemo(
-    () => (mode === 'ranked' && visible && uid ? sortByRank(visible.map((i) => withMyRank(i, uid))) : []),
-    [mode, visible, uid],
+    () => (mode === 'ranked' && visible ? sortByRank(visible) : []),
+    [mode, visible],
   );
 
   const waiting = useMemo(() => {
@@ -158,10 +172,16 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
             .filter(Boolean)
             .join(' · ');
   const personName = (u: string) => (u === uid ? 'you' : (byUid.get(u)?.fullName ?? 'a former member'));
-  const noteFor = (item: Item) => {
+  const noteFor = (item: Item, groupUid?: string) => {
     const pending = item.legacy ? [] : awaitingUids(item);
-    return pending.length ? `Waiting for ${pending.map(personName).join(', ')} to accept` : undefined;
+    if (pending.length) return `Waiting for ${pending.map(personName).join(', ')} to accept`;
+    if (item.picUid === uid || item.picUid === groupUid) return undefined;
+    return `PIC: ${byUid.get(item.picUid)?.fullName ?? 'a former member'}`;
   };
+  const noteProps = (item: Item, groupUid?: string) => ({
+    note: noteFor(item, groupUid),
+    noteWarning: !item.legacy && awaitingUids(item).length > 0,
+  });
 
   const run = async (id: string | null, work: () => Promise<void>) => {
     setBusyId(id);
@@ -177,7 +197,12 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
   };
 
   const toggleDone = (item: Item) =>
-    run(item.id, () => actions.setStatus(item, item.status === 'done' ? 'todo' : 'done')).catch(() => undefined);
+    run(item.id, () =>
+      canSetStatus(item, uid)
+        ? actions.setStatus(item, item.status === 'done' ? 'todo' : 'done')
+        : actions.tickMine(item, !item.doneUids.includes(uid)),
+    ).catch(() => undefined);
+  const canToggle = (item: Item) => canSetStatus(item, uid) || canTickPart(item, uid);
 
   const openItem = (item: Item) => router.push({ pathname: '/item/[id]', params: { id: item.id } });
 
@@ -190,6 +215,9 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
         break;
       case 'accept':
         run(item.id, () => actions.accept(item)).catch(() => undefined);
+        break;
+      case 'mine':
+        run(item.id, () => actions.tickMine(item, action.done)).catch(() => undefined);
         break;
       case 'edit':
         router.push({ pathname: '/item/edit/[id]', params: { id: item.id } });
@@ -264,6 +292,7 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
                   showPeople={false}
                   canToggle={false}
                   note={`From ${item.createdBy === uid ? 'you' : (byUid.get(item.createdBy)?.fullName ?? 'a former member')}`}
+                  noteWarning
                   busy={busyId === item.id}
                   onPress={() => openItem(item)}
                   onToggleDone={() => undefined}
@@ -341,8 +370,8 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
                           byUid={byUid}
                           showDate={groupBy !== 'date' || view === 'closed' || !SINGLE_DAY_GROUPS.includes(group.key)}
                           showPeople={scope === 'team' && (groupBy !== 'person' || item.assigneeUids.length > 1)}
-                          note={scope === 'team' ? noteFor(item) : undefined}
-                          canToggle={canEditItem(item, uid) && !item.legacy}
+                          {...noteProps(item, group.personUid)}
+                          canToggle={canToggle(item)}
                           busy={busyId === item.id}
                           onPress={() => openItem(item)}
                           onToggleDone={() => void toggleDone(item)}
@@ -372,8 +401,9 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
                     byUid={byUid}
                     showDate
                     showRanked
+                    {...noteProps(item)}
                     showPeople={false}
-                    canToggle={canEditItem(item, uid) && !item.legacy}
+                    canToggle={canToggle(item)}
                     busy={busyId === item.id}
                     onPress={() => openItem(item)}
                     onToggleDone={() => void toggleDone(item)}
@@ -416,7 +446,7 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
                   showDate
                   showPeople={false}
                   canToggle={false}
-                  note={noteFor(item)}
+                  {...noteProps(item)}
                   onPress={() => openItem(item)}
                   onToggleDone={() => undefined}
                   onMenu={() => setMenu({ item, rank: null })}

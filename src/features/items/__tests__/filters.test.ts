@@ -23,15 +23,15 @@ function item(id: string, patch: Partial<Item> = {}): Item {
     acceptedUids: ['u1'],
     rankBy: {},
     createdBy: 'u1',
-    attendeeUids: [],
+    picUid: 'u1',
+    doneUids: [],
     clientName: null,
     clientPhone: null,
     location: null,
-    reminderOffsets: [],
     sortOrder: 0,
     demo: false,
     legacy: false,
-    schemaVersion: 3,
+    schemaVersion: 4,
     ...patch,
   };
 }

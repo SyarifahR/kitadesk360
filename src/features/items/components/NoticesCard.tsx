@@ -16,6 +16,7 @@ const verbs: Record<NoticeKind, string> = {
   declined: 'declined',
   comment: 'commented on',
   rescheduled: 'changed the time of',
+  mention: 'mentioned you in',
 };
 
 const quoted: Record<NoticeKind, boolean> = {
@@ -24,6 +25,7 @@ const quoted: Record<NoticeKind, boolean> = {
   declined: true,
   comment: true,
   rescheduled: false,
+  mention: true,
 };
 
 const icons = {
@@ -32,6 +34,7 @@ const icons = {
   declined: 'undo',
   comment: 'chat-bubble-outline',
   rescheduled: 'event',
+  mention: 'alternate-email',
 } as const satisfies Record<NoticeKind, string>;
 
 type Props = { orgId: string; uid: string };

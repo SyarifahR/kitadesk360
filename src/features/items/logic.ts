@@ -27,8 +27,9 @@ export const visibilityLabels: Record<Visibility, string> = {
 };
 
 export const ITEM_LIMITS = {
-  assignees: 20,
-  viewers: 60,
+  assignees: 50,
+  viewers: 80,
+  mentions: 20,
   comment: 1000,
   declineReason: 300,
   title: 100,
@@ -82,18 +83,18 @@ export type Item = {
   status: ItemStatus;
   startAt: number;
   endAt: number | null;
+  picUid: string;
   assigneeUids: string[];
   visibility: Visibility;
   viewerUids: string[];
   declinedUids: string[];
   acceptedUids: string[];
+  doneUids: string[];
   rankBy: Record<string, number>;
   createdBy: string;
-  attendeeUids: string[];
   clientName: string | null;
   clientPhone: string | null;
   location: string | null;
-  reminderOffsets: ReminderOffset[];
   sortOrder: number;
   demo: boolean;
   legacy: boolean;
@@ -111,17 +112,17 @@ export type ItemDraft = {
   date: string;
   startTime: string;
   endTime: string;
-  assigneeUids: string[];
+  picUid: string;
+  memberUids: string[];
   visibility: Visibility;
   sharedWithUids: string[];
-  attendeeUids: string[];
   clientName: string;
   clientPhone: string;
   location: string;
   reminderOffsets: ReminderOffset[];
 };
 
-export type ItemErrors = Partial<Record<'title' | 'notes' | 'date' | 'endTime' | 'clientName' | 'clientPhone' | 'location' | 'assigneeUids', string>>;
+export type ItemErrors = Partial<Record<'title' | 'notes' | 'date' | 'endTime' | 'clientName' | 'clientPhone' | 'location' | 'picUid' | 'memberUids', string>>;
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -136,10 +137,6 @@ export function hasEnd(type: ItemType): boolean {
 
 export function hasClient(type: ItemType): boolean {
   return type === 'appointment';
-}
-
-export function hasAttendees(type: ItemType): boolean {
-  return type === 'meeting';
 }
 
 function parseDate(date: string): [number, number, number] | null {
@@ -195,7 +192,7 @@ export function newDraft(options: {
   type: ItemType;
   now: number;
   timeZone: string;
-  assigneeUid: string;
+  picUid: string;
   date?: string;
   time?: string;
 }): ItemDraft {
@@ -211,10 +208,10 @@ export function newDraft(options: {
     date,
     startTime,
     endTime: addMinutesToTime(startTime, 60),
-    assigneeUids: [options.assigneeUid],
+    picUid: options.picUid,
+    memberUids: [],
     visibility: 'team',
     sharedWithUids: [],
-    attendeeUids: [],
     clientName: '',
     clientPhone: '',
     location: '',
@@ -241,17 +238,17 @@ export function itemToDraft(item: Item, timeZone: string): ItemDraft {
     date: dateKey(item.startAt, timeZone),
     startTime: timeKey(item.startAt, timeZone),
     endTime: item.endAt != null ? timeKey(item.endAt, timeZone) : addMinutesToTime(timeKey(item.startAt, timeZone), 60),
-    assigneeUids: item.assigneeUids,
+    picUid: item.picUid,
+    memberUids: item.assigneeUids.filter((u) => u !== item.picUid),
     visibility: item.visibility,
     sharedWithUids:
       item.visibility === 'people'
         ? item.viewerUids.filter((u) => u !== item.createdBy && !item.assigneeUids.includes(u))
         : [],
-    attendeeUids: item.attendeeUids,
     clientName: item.clientName ?? '',
     clientPhone: item.clientPhone ?? '',
     location: item.location ?? '',
-    reminderOffsets: item.reminderOffsets,
+    reminderOffsets: defaultReminders(item.type),
   };
 }
 
@@ -278,9 +275,11 @@ export function validateItemDraft(draft: ItemDraft): ItemErrors {
   if (hasEnd(draft.type) && TIME_PATTERN.test(draft.startTime) && TIME_PATTERN.test(draft.endTime)) {
     if (draft.endTime <= draft.startTime) errors.endTime = 'End time must be after the start time.';
   }
-  if (draft.visibility !== 'private' && draft.assigneeUids.length === 0) errors.assigneeUids = 'Choose who it is for.';
-  else if (draft.assigneeUids.length > ITEM_LIMITS.assignees) {
-    errors.assigneeUids = `Choose up to ${ITEM_LIMITS.assignees} people.`;
+  if (draft.visibility !== 'private') {
+    if (!draft.picUid) errors.picUid = 'Choose the person in charge (PIC).';
+    if (unique(draft.memberUids).filter((u) => u !== draft.picUid).length > ITEM_LIMITS.assignees - 1) {
+      errors.memberUids = `Choose up to ${ITEM_LIMITS.assignees - 1} people.`;
+    }
   }
   if (hasClient(draft.type)) {
     if (tooLong(draft.clientName, ITEM_LIMITS.clientName)) errors.clientName = 'That name is too long.';
@@ -302,11 +301,18 @@ function unique(list: string[]): string[] {
   return [...new Set(list.filter(Boolean))];
 }
 
-export function peopleFor(draft: Pick<ItemDraft, 'visibility' | 'assigneeUids' | 'sharedWithUids'>, creatorUid: string) {
-  if (draft.visibility === 'private') return { assigneeUids: [creatorUid], viewerUids: [creatorUid] };
-  const assigneeUids = unique(draft.assigneeUids).slice(0, ITEM_LIMITS.assignees);
+export function peopleFor(
+  draft: Pick<ItemDraft, 'visibility' | 'picUid' | 'memberUids' | 'sharedWithUids'>,
+  creatorUid: string,
+) {
+  if (draft.visibility === 'private') return { picUid: creatorUid, assigneeUids: [creatorUid], viewerUids: [creatorUid] };
+  const assigneeUids = unique([draft.picUid, ...draft.memberUids]).slice(0, ITEM_LIMITS.assignees);
   const extra = draft.visibility === 'people' ? draft.sharedWithUids : [];
-  return { assigneeUids, viewerUids: unique([creatorUid, ...assigneeUids, ...extra]).slice(0, ITEM_LIMITS.viewers) };
+  return {
+    picUid: draft.picUid,
+    assigneeUids,
+    viewerUids: unique([creatorUid, ...assigneeUids, ...extra]).slice(0, ITEM_LIMITS.viewers),
+  };
 }
 
 export function acceptedAfter(assigneeUids: string[], creatorUid: string, before: string[] = []): string[] {
@@ -324,14 +330,13 @@ export function draftToFields(
   sortOrder: number,
   creatorUid: string,
   declinedUids: string[] = [],
-  previous?: Pick<Item, 'acceptedUids' | 'rankBy'>,
+  previous?: Pick<Item, 'acceptedUids' | 'rankBy' | 'doneUids'>,
 ): ItemFields {
   const people = peopleFor(draft, creatorUid);
   const acceptedUids = acceptedAfter(people.assigneeUids, creatorUid, previous?.acceptedUids);
   const startAt = toInstant(draft.date, draft.startTime, timeZone);
   if (startAt == null) throw new Error('Pick a valid date and time.');
   const endAt = hasEnd(draft.type) ? toInstant(draft.date, draft.endTime, timeZone) : null;
-  const reminderOffsets = REMINDER_OFFSETS.filter((o) => draft.reminderOffsets.includes(o));
   return {
     type: draft.type,
     title: draft.title.trim(),
@@ -344,12 +349,11 @@ export function draftToFields(
     visibility: draft.visibility,
     declinedUids,
     acceptedUids,
+    doneUids: (previous?.doneUids ?? []).filter((u) => acceptedUids.includes(u)),
     rankBy: rankAfter(previous?.rankBy ?? {}, acceptedUids),
-    attendeeUids: hasAttendees(draft.type) ? [...new Set(draft.attendeeUids)].slice(0, ITEM_LIMITS.attendees) : [],
     clientName: hasClient(draft.type) ? optional(draft.clientName) : null,
     clientPhone: hasClient(draft.type) ? optional(draft.clientPhone) : null,
     location: draft.type === 'task' ? null : optional(draft.location),
-    reminderOffsets,
     sortOrder,
   };
 }
@@ -395,8 +399,46 @@ export function awaitingUids(item: Pick<Item, 'assigneeUids' | 'acceptedUids'>):
   return item.assigneeUids.filter((u) => !item.acceptedUids.includes(u));
 }
 
-export function canEditItem(item: Pick<Item, 'acceptedUids' | 'createdBy'>, uid: string): boolean {
-  return item.createdBy === uid || item.acceptedUids.includes(uid);
+export function isPic(item: Pick<Item, 'picUid'>, uid: string): boolean {
+  return item.picUid === uid;
+}
+
+export function canEditItem(item: Pick<Item, 'acceptedUids' | 'createdBy' | 'picUid'>, uid: string): boolean {
+  return item.createdBy === uid || (item.picUid === uid && item.acceptedUids.includes(uid));
+}
+
+export function canSetStatus(item: Pick<Item, 'acceptedUids' | 'picUid' | 'legacy'>, uid: string): boolean {
+  return !item.legacy && item.picUid === uid && item.acceptedUids.includes(uid);
+}
+
+export function canTickMine(item: Pick<Item, 'acceptedUids' | 'picUid' | 'legacy' | 'status'>, uid: string): boolean {
+  return !item.legacy && item.picUid !== uid && item.acceptedUids.includes(uid) && isOpen(item.status);
+}
+
+export function canTickPart(item: Pick<Item, 'acceptedUids' | 'picUid' | 'legacy'>, uid: string): boolean {
+  return !item.legacy && item.picUid !== uid && item.acceptedUids.includes(uid);
+}
+
+export function canSeeTicks(item: Pick<Item, 'picUid' | 'createdBy'>, uid: string): boolean {
+  return item.picUid === uid || item.createdBy === uid;
+}
+
+export function canComment(item: Pick<Item, 'assigneeUids' | 'createdBy' | 'legacy'>, uid: string): boolean {
+  return !item.legacy && isInvolved(item, uid);
+}
+
+export function involvedUids(item: Pick<Item, 'assigneeUids' | 'createdBy'>): string[] {
+  return unique([item.createdBy, ...item.assigneeUids]);
+}
+
+export function isDoneFor(item: Pick<Item, 'status' | 'picUid' | 'doneUids'>, uid: string): boolean {
+  if (!isOpen(item.status)) return true;
+  return item.picUid !== uid && item.doneUids.includes(uid);
+}
+
+export function forMe<T extends Item>(item: T, uid: string): T {
+  const status: ItemStatus = isOpen(item.status) && item.picUid !== uid && item.doneUids.includes(uid) ? 'done' : item.status;
+  return { ...item, status, sortOrder: item.rankBy[uid] ?? 0 };
 }
 
 export function canRankItem(item: Pick<Item, 'acceptedUids' | 'legacy'>, uid: string): boolean {
@@ -420,12 +462,16 @@ export function canSeeItem(item: Pick<Item, 'visibility' | 'viewerUids'>, uid: s
 }
 
 export function declineFields(fields: ItemFields, createdBy: string, uid: string): ItemFields {
+  const wasPic = fields.picUid === uid;
   const rest = fields.assigneeUids.filter((u) => u !== uid);
-  const assigneeUids = rest.length ? rest : [createdBy];
+  const picUid = wasPic ? createdBy : fields.picUid;
+  const assigneeUids = unique(wasPic ? [createdBy, ...rest] : rest.length ? rest : [createdBy]);
   const acceptedUids = acceptedAfter(assigneeUids, createdBy, fields.acceptedUids);
   return {
     ...fields,
+    picUid,
     assigneeUids,
+    doneUids: fields.doneUids.filter((u) => u !== uid && acceptedUids.includes(u)),
     declinedUids: unique([...fields.declinedUids, uid]),
     acceptedUids,
     rankBy: rankAfter(fields.rankBy, acceptedUids),
@@ -489,6 +535,36 @@ export function telUrl(phone: string): string | null {
 
 export type ActivityAction = 'create' | 'edit' | 'status' | 'reassign' | 'delete' | 'reorder' | 'decline' | 'accept';
 
+export type Mentionable = { uid: string; username: string; fullName: string };
+
+export function mentionQuery(text: string): string | null {
+  const match = /(?:^|\s)@([a-z0-9_]*)$/i.exec(text);
+  return match ? match[1].toLowerCase() : null;
+}
+
+export function mentionSuggestions(text: string, people: Mentionable[], selfUid: string): Mentionable[] {
+  const query = mentionQuery(text);
+  if (query == null) return [];
+  return people
+    .filter((p) => p.uid !== selfUid)
+    .filter((p) => p.username.toLowerCase().startsWith(query) || p.fullName.toLowerCase().includes(query))
+    .slice(0, 6);
+}
+
+export function insertMention(text: string, username: string): string {
+  return text.replace(/@([a-z0-9_]*)$/i, `@${username} `);
+}
+
+export function mentionedUids(text: string, people: Mentionable[], selfUid: string): string[] {
+  const found = new Set(
+    [...text.matchAll(/(?:^|[^a-z0-9_])@([a-z0-9_]+)/gi)].map((m) => m[1].toLowerCase()),
+  );
+  return people
+    .filter((p) => p.uid !== selfUid && found.has(p.username.toLowerCase()))
+    .map((p) => p.uid)
+    .slice(0, ITEM_LIMITS.mentions);
+}
+
 export function describeChanges(
   before: ItemFields,
   after: ItemFields,
@@ -497,10 +573,14 @@ export function describeChanges(
 ): { action: ActivityAction; summary: string } {
   const parts: string[] = [];
   let action: ActivityAction = 'edit';
-  const added = after.assigneeUids.filter((u) => !before.assigneeUids.includes(u));
-  const removed = before.assigneeUids.filter((u) => !after.assigneeUids.includes(u));
+  const added = after.assigneeUids.filter((u) => !before.assigneeUids.includes(u) && u !== after.picUid);
+  const removed = before.assigneeUids.filter((u) => !after.assigneeUids.includes(u) && u !== before.picUid);
+  if (before.picUid !== after.picUid) {
+    parts.push(`PIC ${nameOf(before.picUid)} → ${nameOf(after.picUid)}`);
+    action = 'reassign';
+  }
   if (added.length || removed.length) {
-    if (added.length) parts.push(`assigned to ${added.map(nameOf).join(', ')}`);
+    if (added.length) parts.push(`added ${added.map(nameOf).join(', ')}`);
     if (removed.length) parts.push(`removed ${removed.map(nameOf).join(', ')}`);
     action = 'reassign';
   }
@@ -521,10 +601,7 @@ export function describeChanges(
   }
   if (before.type !== after.type) parts.push(`type ${typeLabels[before.type]} → ${typeLabels[after.type]}`);
   const detailKeys = ['notes', 'clientName', 'clientPhone', 'location'] as const;
-  if (detailKeys.some((k) => before[k] !== after[k]) || before.attendeeUids.join() !== after.attendeeUids.join()) {
-    parts.push('details updated');
-  }
-  if (before.reminderOffsets.join() !== after.reminderOffsets.join()) parts.push('reminders changed');
+  if (detailKeys.some((k) => before[k] !== after[k])) parts.push('details updated');
   if (parts.length > 1 && action === 'status') action = 'edit';
   const summary = parts.length ? capitalise(parts.join('; ')) : 'No changes';
   return { action, summary: summary.slice(0, 300) };
@@ -536,7 +613,7 @@ function capitalise(text: string): string {
 
 export function hasChanges(before: ItemFields, after: ItemFields): boolean {
   return (Object.keys(after) as (keyof ItemFields)[]).some((key) => {
-    if (key === 'sortOrder' || key === 'declinedUids' || key === 'acceptedUids' || key === 'rankBy') return false;
+    if (['sortOrder', 'declinedUids', 'acceptedUids', 'rankBy', 'doneUids'].includes(key)) return false;
     const a = before[key];
     const b = after[key];
     return Array.isArray(a) && Array.isArray(b) ? a.join() !== b.join() : a !== b;
@@ -552,17 +629,17 @@ export function itemFieldsOf(item: Item): ItemFields {
     status: item.status,
     startAt: item.startAt,
     endAt: item.endAt,
+    picUid: item.picUid,
     assigneeUids: item.assigneeUids,
     visibility: item.visibility,
     viewerUids: item.viewerUids,
     declinedUids: item.declinedUids,
     acceptedUids: item.acceptedUids,
+    doneUids: item.doneUids,
     rankBy: item.rankBy,
-    attendeeUids: item.attendeeUids,
     clientName: item.clientName,
     clientPhone: item.clientPhone,
     location: item.location,
-    reminderOffsets: item.reminderOffsets,
     sortOrder: item.sortOrder,
   };
 }

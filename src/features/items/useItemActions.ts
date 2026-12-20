@@ -2,7 +2,7 @@ import type { Member } from '@/features/organisation/model';
 import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 
-import { acceptItem, setMyRank, updateItem } from './api';
+import { acceptItem, setMyDone, setMyRank, updateItem } from './api';
 import { describeChanges, itemFieldsOf, type Item, type ItemStatus } from './logic';
 import { sortOrderForMove } from './ranking';
 
@@ -33,6 +33,11 @@ export function useItemActions(byUid: Map<string, Member>) {
     await setMyRank(org.id, item, uid, null, 'Priority ranking reset');
   };
 
+  const tickMine = async (item: Item, done: boolean) => {
+    if (!org || !uid) return;
+    await setMyDone(org.id, item, uid, done);
+  };
+
   const accept = async (item: Item) => {
     if (!org || !uid) return;
     await acceptItem(org.id, item, uid);
@@ -43,5 +48,5 @@ export function useItemActions(byUid: Map<string, Member>) {
     schedule({ item, orgId: org.id, actorUid: uid });
   };
 
-  return { setStatus, move, resetRank, accept, remove };
+  return { setStatus, move, resetRank, accept, tickMine, remove };
 }

@@ -14,9 +14,10 @@ import {
 } from './logic';
 import { normaliseSortOrder, RANK_BASE } from './ranking';
 
-export const ITEM_SCHEMA_VERSION = 3;
+export const ITEM_SCHEMA_VERSION = 4;
 export const ACTIVITY_SCHEMA_VERSION = 2;
-export const COMMENT_SCHEMA_VERSION = 1;
+export const COMMENT_SCHEMA_VERSION = 2;
+export const REMINDER_SCHEMA_VERSION = 1;
 export const NOTICE_SCHEMA_VERSION = 1;
 
 type Data = Record<string, unknown> | undefined;
@@ -50,17 +51,16 @@ export function parseItem(id: string, data: Data): Item | null {
   const assigneeUids = legacy ? (legacyAssignee ? [legacyAssignee] : []) : strings(data.assigneeUids);
   if (assigneeUids.length === 0) return null;
   const visibility: Visibility = !legacy && oneOf<Visibility>(VISIBILITIES, data.visibility) ? data.visibility : 'team';
-  const viewerUids = legacy ? [...new Set([createdBy, ...assigneeUids])] : strings(data.viewerUids);
-  const attendees = strings(data.attendeeUids);
-  const assignees = assigneeUids.slice(0, ITEM_LIMITS.assignees);
-  const acceptedUids = Array.isArray(data.acceptedUids)
-    ? strings(data.acceptedUids).filter((u) => assignees.includes(u))
-    : assignees.includes(createdBy)
-      ? [createdBy]
-      : [];
-  const offsets = Array.isArray(data.reminderOffsets)
-    ? REMINDER_OFFSETS.filter((o): o is ReminderOffset => (data.reminderOffsets as unknown[]).includes(o))
-    : [];
+  const current = data.schemaVersion === 4;
+  const extra = !current && !legacy && visibility !== 'private' ? strings(data.attendeeUids) : [];
+  const viewerUids = legacy
+    ? [...new Set([createdBy, ...assigneeUids])]
+    : [...new Set([...strings(data.viewerUids), ...extra])];
+  const assignees = [...new Set([...assigneeUids, ...extra])].slice(0, ITEM_LIMITS.assignees);
+  const storedPic = text(data.picUid);
+  const picUid = storedPic && assignees.includes(storedPic) ? storedPic : assignees[0];
+  const stored = Array.isArray(data.acceptedUids) ? strings(data.acceptedUids).filter((u) => assignees.includes(u)) : [];
+  const acceptedUids = assignees.includes(createdBy) ? [...new Set([createdBy, ...stored])] : stored;
   return {
     id,
     type: data.type,
@@ -70,18 +70,18 @@ export function parseItem(id: string, data: Data): Item | null {
     status: oneOf<ItemStatus>(STATUSES, data.status) ? data.status : 'todo',
     startAt,
     endAt: millis(data.endAt),
+    picUid,
     assigneeUids: assignees,
     visibility,
     viewerUids: viewerUids.slice(0, ITEM_LIMITS.viewers),
     declinedUids: legacy ? [] : strings(data.declinedUids),
     acceptedUids,
+    doneUids: current ? strings(data.doneUids).filter((u) => acceptedUids.includes(u)) : [],
     rankBy: ranks(data.rankBy, acceptedUids),
     createdBy,
-    attendeeUids: attendees.slice(0, ITEM_LIMITS.attendees),
     clientName: text(data.clientName),
     clientPhone: text(data.clientPhone),
     location: text(data.location),
-    reminderOffsets: offsets,
     sortOrder: normaliseSortOrder(data.sortOrder),
     demo: data.demo === true,
     legacy,
@@ -110,24 +110,33 @@ export type ItemComment = {
   authorUid: string;
   text: string;
   kind: CommentKind;
+  mentions: string[];
+  edited: boolean;
+  deleted: boolean;
   createdAt: number | null;
+  editedAt: number | null;
 };
 
 export function parseComment(id: string, data: Data): ItemComment | null {
   if (!data) return null;
   const authorUid = text(data.authorUid);
-  const body = text(data.text);
-  if (!authorUid || !body) return null;
+  const deleted = data.deleted === true;
+  const body = deleted ? '' : text(data.text);
+  if (!authorUid || body == null) return null;
   return {
     id,
     authorUid,
     text: body,
     kind: data.kind === 'decline' ? 'decline' : 'comment',
+    mentions: strings(data.mentions),
+    edited: data.edited === true,
+    deleted,
     createdAt: millis(data.createdAt),
+    editedAt: millis(data.editedAt),
   };
 }
 
-export const NOTICE_KINDS = ['assigned', 'accepted', 'declined', 'comment', 'rescheduled'] as const;
+export const NOTICE_KINDS = ['assigned', 'accepted', 'declined', 'comment', 'rescheduled', 'mention'] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
 export type Notice = {
@@ -156,4 +165,9 @@ export function parseNotice(id: string, data: Data): Notice | null {
     read: data.read === true,
     createdAt: millis(data.createdAt),
   };
+}
+
+export function parseReminderOffsets(data: Data): ReminderOffset[] {
+  const list = data && Array.isArray(data.offsets) ? (data.offsets as unknown[]) : [];
+  return REMINDER_OFFSETS.filter((o) => list.includes(o));
 }

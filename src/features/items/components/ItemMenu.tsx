@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '@/components';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
-import { canEditItem, canManageItem, canRankItem, isAwaiting, statusLabels, typeLabels, type Item, type ItemStatus } from '../logic';
+import { canEditItem, canManageItem, canRankItem, canSetStatus, canTickPart, isAwaiting, statusLabels, typeLabels, type Item, type ItemStatus } from '../logic';
 import { isRanked } from '../ranking';
 
 export type MenuAction =
@@ -14,6 +14,7 @@ export type MenuAction =
   | { kind: 'accept' }
   | { kind: 'edit' }
   | { kind: 'status'; status: ItemStatus }
+  | { kind: 'mine'; done: boolean }
   | { kind: 'top' }
   | { kind: 'up' }
   | { kind: 'down' }
@@ -34,28 +35,38 @@ export type RankContext = { index: number; count: number };
 
 export function menuEntries(item: Item, uid: string, rank: RankContext | null): Entry[] {
   const entries: Entry[] = [{ key: 'open', label: 'Open', icon: 'open-in-new', action: { kind: 'open' } }];
-  const editable = canEditItem(item, uid) && !item.legacy;
   if (!item.legacy && isAwaiting(item, uid)) {
     entries.push({ key: 'accept', label: 'Accept', icon: 'check', action: { kind: 'accept' } });
   }
-  if (editable) {
+  if (canEditItem(item, uid) && !item.legacy) {
     entries.push({ key: 'edit', label: 'Edit', icon: 'edit', action: { kind: 'edit' } });
+  }
+  if (canSetStatus(item, uid)) {
     (['todo', 'in_progress', 'done', 'cancelled'] as const)
       .filter((s) => s !== item.status)
       .forEach((s) =>
         entries.push({ key: `s-${s}`, label: `Mark ${statusLabels[s]}`, icon: statusIcons[s], action: { kind: 'status', status: s } }),
       );
-    if (rank && canRankItem(item, uid)) {
-      if (rank.index > 0) {
-        entries.push({ key: 'top', label: 'Move to top', icon: 'vertical-align-top', action: { kind: 'top' } });
-        entries.push({ key: 'up', label: 'Move up', icon: 'arrow-upward', action: { kind: 'up' } });
-      }
-      if (rank.index < rank.count - 1) {
-        entries.push({ key: 'down', label: 'Move down', icon: 'arrow-downward', action: { kind: 'down' } });
-      }
-      if (isRanked(item)) {
-        entries.push({ key: 'unrank', label: 'Sort automatically again', icon: 'auto-fix-high', action: { kind: 'unrank' } });
-      }
+  }
+  if (canTickPart(item, uid)) {
+    const done = item.doneUids.includes(uid);
+    entries.push({
+      key: 'mine',
+      label: done ? 'Untick my part' : 'Mark my part done',
+      icon: done ? 'undo' : 'check-circle',
+      action: { kind: 'mine', done: !done },
+    });
+  }
+  if (rank && canRankItem(item, uid)) {
+    if (rank.index > 0) {
+      entries.push({ key: 'top', label: 'Move to top', icon: 'vertical-align-top', action: { kind: 'top' } });
+      entries.push({ key: 'up', label: 'Move up', icon: 'arrow-upward', action: { kind: 'up' } });
+    }
+    if (rank.index < rank.count - 1) {
+      entries.push({ key: 'down', label: 'Move down', icon: 'arrow-downward', action: { kind: 'down' } });
+    }
+    if (isRanked(item)) {
+      entries.push({ key: 'unrank', label: 'Sort automatically again', icon: 'auto-fix-high', action: { kind: 'unrank' } });
     }
   }
   if (canManageItem(item, uid)) {
