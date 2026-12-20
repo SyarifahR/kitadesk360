@@ -27,14 +27,16 @@ import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 import { spacing, typeTone, useColors } from '@/theme';
 
-import { declineItem, listenToItem, updateItem } from '../api';
+import { acceptItem, addComment, declineItem, listenToItem, updateItem } from '../api';
 import { CommentsCard } from '../components/CommentsCard';
 import {
+  awaitingUids,
   canDeclineItem,
   canEditItem,
   canManageItem,
   describeChanges,
   formatWhen,
+  isAwaiting,
   isOverdue,
   itemFieldsOf,
   ITEM_LIMITS,
@@ -71,6 +73,11 @@ export function ItemDetailScreen() {
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [sendingDecline, setSendingDecline] = useState(false);
+  const [accepting, setAccepting] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [sendingFeedback, setSendingFeedback] = useState(false);
 
   useEffect(() => {
     if (!org || !id) return undefined;
@@ -154,6 +161,9 @@ export function ItemDetailScreen() {
   const call = item.clientPhone ? telUrl(item.clientPhone) : null;
   const whatsapp = item.clientPhone ? whatsappUrl(item.clientPhone) : null;
   const declinedOnly = item.declinedUids.filter((u) => !item.assigneeUids.includes(u));
+  const waiting = awaitingUids(item);
+  const awaitingMe = !item.legacy && isAwaiting(item, uid);
+  const creatorName = item.createdBy === uid ? 'You' : (creator?.fullName ?? 'A former team member');
   const visibilityText =
     item.visibility === 'team'
       ? 'Everyone in the team can see this'
@@ -196,6 +206,38 @@ export function ItemDetailScreen() {
     }
   };
 
+  const accept = async () => {
+    setAccepting(true);
+    setMessage(null);
+    try {
+      await acceptItem(org.id, item, uid);
+      setMessage({ text: `Accepted. It is now in My tasks, and ${creator?.fullName ?? 'the creator'} has been told.`, tone: 'success' });
+    } catch (error) {
+      setMessage({ text: friendlyError(error), tone: 'error' });
+    } finally {
+      setAccepting(false);
+    }
+  };
+
+  const sendFeedback = async () => {
+    const problem = validateText(feedback, ITEM_LIMITS.comment, 'Write your feedback first.');
+    if (problem) {
+      setFeedbackError(problem);
+      return;
+    }
+    setSendingFeedback(true);
+    try {
+      await addComment(org.id, item, uid, feedback);
+      setFeedback('');
+      setFeedbackOpen(false);
+      setMessage({ text: 'Feedback sent. The task stays waiting until you accept it.', tone: 'success' });
+    } catch (error) {
+      setFeedbackError(friendlyError(error));
+    } finally {
+      setSendingFeedback(false);
+    }
+  };
+
   const remove = () => {
     schedule({ item, orgId: org.id, actorUid: uid });
     router.replace('/items');
@@ -207,6 +249,49 @@ export function ItemDetailScreen() {
 
   return (
     <Screen header={header}>
+      {awaitingMe ? (
+        <Card style={[styles.card, { borderColor: colors.primary, borderWidth: 2 }]}>
+          <View style={styles.line}>
+            <MaterialIcons name="assignment-ind" size={24} color={colors.primary} aria-hidden />
+            <AppText variant="h3" accessibilityRole="header" style={styles.flex}>
+              Waiting for you
+            </AppText>
+          </View>
+          <AppText variant="body">
+            {creatorName} asked you to take this on. Read the details, then accept it to add it to your list. If something
+            needs changing, send feedback first: it stays here, waiting, until you accept.
+          </AppText>
+          {feedbackOpen ? (
+            <View style={styles.decline}>
+              <TextField
+                label="Your feedback"
+                value={feedback}
+                onChangeText={(v) => {
+                  setFeedback(v);
+                  setFeedbackError(null);
+                }}
+                error={feedbackError ?? undefined}
+                helper="Everyone involved gets a notice. You can accept later."
+                maxLength={ITEM_LIMITS.comment}
+                multiline
+              />
+              <PrimaryButton label="Send feedback" icon="send" onPress={sendFeedback} loading={sendingFeedback} />
+              <TextButton label="Cancel" onPress={() => setFeedbackOpen(false)} disabled={sendingFeedback} />
+            </View>
+          ) : (
+            <View style={styles.buttons}>
+              <PrimaryButton label="Accept" icon="check" onPress={accept} loading={accepting} style={styles.flexButton} />
+              <SecondaryButton
+                label="Send feedback"
+                icon="chat-bubble-outline"
+                onPress={() => setFeedbackOpen(true)}
+                disabled={accepting}
+                style={styles.flexButton}
+              />
+            </View>
+          )}
+        </Card>
+      ) : null}
       <Card style={styles.card}>
         <View style={styles.titleRow}>
           <View style={[styles.typeIcon, { backgroundColor: tone.tint }]}>
@@ -237,9 +322,14 @@ export function ItemDetailScreen() {
         {item.assigneeUids.map((a) => (
           <View key={a} style={styles.person}>
             <Avatar name={byUid.get(a)?.fullName ?? '?'} photo={byUid.get(a)?.photo} size={36} />
-            <AppText variant="label" style={styles.flex}>
-              {displayName(a)}
-            </AppText>
+            <View style={styles.flex}>
+              <AppText variant="label">{displayName(a)}</AppText>
+              {waiting.includes(a) && !item.legacy ? (
+                <AppText variant="caption" color={colors.warningText}>
+                  Waiting to accept
+                </AppText>
+              ) : null}
+            </View>
           </View>
         ))}
         {declinedOnly.length > 0 ? (

@@ -86,6 +86,8 @@ export type Item = {
   visibility: Visibility;
   viewerUids: string[];
   declinedUids: string[];
+  acceptedUids: string[];
+  rankBy: Record<string, number>;
   createdBy: string;
   attendeeUids: string[];
   clientName: string | null;
@@ -95,9 +97,10 @@ export type Item = {
   sortOrder: number;
   demo: boolean;
   legacy: boolean;
+  schemaVersion: number;
 };
 
-export type ItemFields = Omit<Item, 'id' | 'createdBy' | 'demo' | 'legacy'>;
+export type ItemFields = Omit<Item, 'id' | 'createdBy' | 'demo' | 'legacy' | 'schemaVersion'>;
 
 export type ItemDraft = {
   type: ItemType;
@@ -306,13 +309,25 @@ export function peopleFor(draft: Pick<ItemDraft, 'visibility' | 'assigneeUids' |
   return { assigneeUids, viewerUids: unique([creatorUid, ...assigneeUids, ...extra]).slice(0, ITEM_LIMITS.viewers) };
 }
 
+export function acceptedAfter(assigneeUids: string[], creatorUid: string, before: string[] = []): string[] {
+  const kept = before.filter((u) => assigneeUids.includes(u) && u !== creatorUid);
+  return assigneeUids.includes(creatorUid) ? [creatorUid, ...kept] : kept;
+}
+
+export function rankAfter(rankBy: Record<string, number>, acceptedUids: string[]): Record<string, number> {
+  return Object.fromEntries(Object.entries(rankBy).filter(([u]) => acceptedUids.includes(u)));
+}
+
 export function draftToFields(
   draft: ItemDraft,
   timeZone: string,
   sortOrder: number,
   creatorUid: string,
   declinedUids: string[] = [],
+  previous?: Pick<Item, 'acceptedUids' | 'rankBy'>,
 ): ItemFields {
+  const people = peopleFor(draft, creatorUid);
+  const acceptedUids = acceptedAfter(people.assigneeUids, creatorUid, previous?.acceptedUids);
   const startAt = toInstant(draft.date, draft.startTime, timeZone);
   if (startAt == null) throw new Error('Pick a valid date and time.');
   const endAt = hasEnd(draft.type) ? toInstant(draft.date, draft.endTime, timeZone) : null;
@@ -325,9 +340,11 @@ export function draftToFields(
     status: draft.status,
     startAt,
     endAt,
-    ...peopleFor(draft, creatorUid),
+    ...people,
     visibility: draft.visibility,
     declinedUids,
+    acceptedUids,
+    rankBy: rankAfter(previous?.rankBy ?? {}, acceptedUids),
     attendeeUids: hasAttendees(draft.type) ? [...new Set(draft.attendeeUids)].slice(0, ITEM_LIMITS.attendees) : [],
     clientName: hasClient(draft.type) ? optional(draft.clientName) : null,
     clientPhone: hasClient(draft.type) ? optional(draft.clientPhone) : null,
@@ -355,8 +372,39 @@ export function isInvolved(item: Pick<Item, 'assigneeUids' | 'createdBy'>, uid: 
   return item.createdBy === uid || item.assigneeUids.includes(uid);
 }
 
-export function canEditItem(item: Pick<Item, 'assigneeUids' | 'createdBy'>, uid: string): boolean {
-  return isInvolved(item, uid);
+export function rescheduleText(
+  before: Pick<Item, 'startAt' | 'endAt'>,
+  after: Pick<Item, 'type' | 'startAt' | 'endAt'>,
+  timeZone: string,
+): string | null {
+  if (before.startAt === after.startAt && before.endAt === after.endAt) return null;
+  const start = format(zoned(after.startAt, timeZone), 'EEE d MMM, h:mm a');
+  if (after.type === 'task' || after.endAt == null) return `New due time: ${start}`;
+  return `New time: ${start} to ${format(zoned(after.endAt, timeZone), 'h:mm a')}`;
+}
+
+export function hasAccepted(item: Pick<Item, 'acceptedUids'>, uid: string): boolean {
+  return item.acceptedUids.includes(uid);
+}
+
+export function isAwaiting(item: Pick<Item, 'assigneeUids' | 'acceptedUids'>, uid: string): boolean {
+  return item.assigneeUids.includes(uid) && !item.acceptedUids.includes(uid);
+}
+
+export function awaitingUids(item: Pick<Item, 'assigneeUids' | 'acceptedUids'>): string[] {
+  return item.assigneeUids.filter((u) => !item.acceptedUids.includes(u));
+}
+
+export function canEditItem(item: Pick<Item, 'acceptedUids' | 'createdBy'>, uid: string): boolean {
+  return item.createdBy === uid || item.acceptedUids.includes(uid);
+}
+
+export function canRankItem(item: Pick<Item, 'acceptedUids' | 'legacy'>, uid: string): boolean {
+  return !item.legacy && item.acceptedUids.includes(uid);
+}
+
+export function withMyRank<T extends Item>(item: T, uid: string): T {
+  return { ...item, sortOrder: item.rankBy[uid] ?? 0 };
 }
 
 export function canManageItem(item: Pick<Item, 'createdBy'>, uid: string): boolean {
@@ -373,10 +421,14 @@ export function canSeeItem(item: Pick<Item, 'visibility' | 'viewerUids'>, uid: s
 
 export function declineFields(fields: ItemFields, createdBy: string, uid: string): ItemFields {
   const rest = fields.assigneeUids.filter((u) => u !== uid);
+  const assigneeUids = rest.length ? rest : [createdBy];
+  const acceptedUids = acceptedAfter(assigneeUids, createdBy, fields.acceptedUids);
   return {
     ...fields,
-    assigneeUids: rest.length ? rest : [createdBy],
+    assigneeUids,
     declinedUids: unique([...fields.declinedUids, uid]),
+    acceptedUids,
+    rankBy: rankAfter(fields.rankBy, acceptedUids),
   };
 }
 
@@ -435,7 +487,7 @@ export function telUrl(phone: string): string | null {
   return cleaned.replace(/\D/g, '').length >= 6 ? `tel:${cleaned}` : null;
 }
 
-export type ActivityAction = 'create' | 'edit' | 'status' | 'reassign' | 'delete' | 'reorder' | 'decline';
+export type ActivityAction = 'create' | 'edit' | 'status' | 'reassign' | 'delete' | 'reorder' | 'decline' | 'accept';
 
 export function describeChanges(
   before: ItemFields,
@@ -484,7 +536,7 @@ function capitalise(text: string): string {
 
 export function hasChanges(before: ItemFields, after: ItemFields): boolean {
   return (Object.keys(after) as (keyof ItemFields)[]).some((key) => {
-    if (key === 'sortOrder' || key === 'declinedUids') return false;
+    if (key === 'sortOrder' || key === 'declinedUids' || key === 'acceptedUids' || key === 'rankBy') return false;
     const a = before[key];
     const b = after[key];
     return Array.isArray(a) && Array.isArray(b) ? a.join() !== b.join() : a !== b;
@@ -504,6 +556,8 @@ export function itemFieldsOf(item: Item): ItemFields {
     visibility: item.visibility,
     viewerUids: item.viewerUids,
     declinedUids: item.declinedUids,
+    acceptedUids: item.acceptedUids,
+    rankBy: item.rankBy,
     attendeeUids: item.attendeeUids,
     clientName: item.clientName,
     clientPhone: item.clientPhone,

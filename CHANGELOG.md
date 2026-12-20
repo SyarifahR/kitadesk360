@@ -29,8 +29,12 @@ All notable changes to KitaDesk360 are listed here.
 - Someone assigned by mistake can decline with a reason. The item goes back to the creator, who gets a notice, and the reason shows in the item's comments.
 - Comments on items, with a "For your attention" card on Home for new assignments, declines and comments.
 - Items tab redesigned: a compact filter bar (Mine or Team, Open or Done), a filter panel (people, type, when, priority, status), grouping by person, date or type with collapsible groups, and tidy rows with a one-tap done button.
-- Three layouts in Items: List (grouped), Priority list and Board.
-- Priority list for Mine or Team: sorted by your own order, then priority, then due date. Drag the handle to reorder; each move saves only the item you moved and is recorded in the history. Items you ranked by hand show a pin, and "Sort automatically again" undoes it.
+- Separate pages for "My tasks" and "Team tasks".
+- Assignments now wait for the person to accept them. They appear under "Waiting for you", where you can read the details, send feedback without accepting, accept, or decline. Items you assign to yourself need no acceptance.
+- Priority order is personal: only people who accepted an item can place it in their own priority list.
+- Notices for assignment requests, acceptances, declines, comments and changes to the date or time.
+- Three layouts in My tasks: List (grouped), Priority list and Board.
+- Priority list: sorted by your own order, then priority, then due date. Drag the handle to reorder; each move saves only the item you moved and is recorded in the history. Items you ranked by hand show a pin, and "Sort automatically again" undoes it.
 - Board with To do, In progress and Done columns: drag a card by its handle to change its status.
 - Long-press any item (or tap its ⋮ button) for quick actions: open, edit, change status, move up, down or to the top, and delete (creator only).
 - Existing items are converted automatically: each keeps its one assignee and becomes visible to the whole team.

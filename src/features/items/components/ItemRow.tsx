@@ -33,6 +33,7 @@ type Props = {
   onMenu?: () => void;
   trailing?: ReactNode;
   showRanked?: boolean;
+  note?: string;
 };
 
 const statusIcon = {
@@ -48,7 +49,7 @@ export function timeOnly(item: Pick<Item, 'type' | 'startAt' | 'endAt'>, timeZon
   return item.endAt != null ? `${start} – ${format(zoned(item.endAt, timeZone), 'h:mm a')}` : start;
 }
 
-export function ItemRow({ item, timeZone, now, byUid, showDate, showPeople, canToggle, busy, onPress, onToggleDone, onMenu, trailing, showRanked }: Props) {
+export function ItemRow({ item, timeZone, now, byUid, showDate, showPeople, canToggle, busy, onPress, onToggleDone, onMenu, trailing, showRanked, note }: Props) {
   const colors = useColors();
   const styles = useStyles();
   const tone = typeTone(colors, item.type);
@@ -88,6 +89,7 @@ export function ItemRow({ item, timeZone, now, byUid, showDate, showPeople, canT
           flagged ? `${priorityLabels[item.priority]} priority` : null,
           item.status === 'in_progress' ? 'In progress' : null,
           showPeople ? `For ${peopleNames}` : null,
+          note ?? null,
         ]
           .filter(Boolean)
           .join('. ')}
@@ -126,6 +128,11 @@ export function ItemRow({ item, timeZone, now, byUid, showDate, showPeople, canT
           {place ? (
             <AppText variant="caption" numberOfLines={1} color={colors.textSecondary}>
               {place}
+            </AppText>
+          ) : null}
+          {note ? (
+            <AppText variant="caption" numberOfLines={1} color={colors.warningText}>
+              {note}
             </AppText>
           ) : null}
         </View>

@@ -1,6 +1,6 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -19,9 +19,27 @@ import { FilterBar, FilterSheet, type ListView, type Scope, type ViewMode } from
 import { ItemMenu, type MenuAction, type RankContext } from '../components/ItemMenu';
 import { ItemRow } from '../components/ItemRow';
 import { applyFilters, EMPTY_FILTERS, groupItems, type GroupBy, type ItemFilters, type ItemGroup } from '../filters';
-import { canEditItem, isOverdue, type Item, type ItemStatus } from '../logic';
+import {
+  awaitingUids,
+  canEditItem,
+  canRankItem,
+  compareByTime,
+  hasAccepted,
+  isAwaiting,
+  isOverdue,
+  withMyRank,
+  type Item,
+  type ItemStatus,
+} from '../logic';
 import { sortByRank } from '../ranking';
 import { useItemActions } from '../useItemActions';
+
+const MODES: Record<Scope, readonly ViewMode[]> = {
+  mine: ['list', 'ranked', 'board'],
+  team: ['list', 'board'],
+};
+
+const TITLES: Record<Scope, string> = { mine: 'My tasks', team: 'Team tasks' };
 
 const SINGLE_DAY_GROUPS = ['today', 'tomorrow'];
 const BOARD_GAP = spacing.md;
@@ -51,7 +69,7 @@ export function boardColumnWidth(windowWidth: number): { width: number; fits: bo
   return { width: Math.min(300, Math.round(available * 0.82)), fits: false };
 }
 
-export function ItemsScreen() {
+export function ItemsScreen({ scope }: { scope: Scope }) {
   const colors = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
@@ -62,18 +80,16 @@ export function ItemsScreen() {
   const now = useNow();
   const { members, byUid } = useMembers(org?.id ?? null);
   const actions = useItemActions(byUid);
-  const [scope, setScope] = useState<Scope>('mine');
   const [mode, setMode] = useState<ViewMode>('list');
   const [view, setView] = useState<ListView>('open');
   const [filters, setFilters] = useState<ItemFilters>(EMPTY_FILTERS);
-  const [groupByFor, setGroupByFor] = useState<Record<Scope, GroupBy>>({ mine: 'date', team: 'person' });
+  const [groupBy, setGroupBy] = useState<GroupBy>(scope === 'mine' ? 'date' : 'person');
   const [sheetOpen, setSheetOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ item: Item; rank: RankContext | null } | null>(null);
   const orgId = org?.id ?? null;
-  const groupBy = groupByFor[scope];
   const showClosed = mode === 'list' && view === 'closed';
   const open = useItemsQuery(orgId, uid, 'open', !showClosed);
   const closed = useItemsQuery(orgId, uid, 'closed', showClosed || mode === 'board');
@@ -93,7 +109,7 @@ export function ItemsScreen() {
 
   const visible = useMemo(() => {
     if (!items || !uid || !org) return null;
-    const scoped = items.filter((i) => i.id !== pendingId && (scope === 'team' || i.assigneeUids.includes(uid)));
+    const scoped = items.filter((i) => i.id !== pendingId && (scope === 'team' || hasAccepted(i, uid)));
     return applyFilters(scoped, scope === 'team' ? filters : { ...filters, people: [] }, now, org.timeZone);
   }, [items, uid, org, pendingId, scope, filters, now]);
 
@@ -109,7 +125,21 @@ export function ItemsScreen() {
     });
   }, [mode, visible, groupBy, now, org, view, uid, byUid, scope, filters.people]);
 
-  const ranked = useMemo(() => (mode === 'ranked' && visible ? sortByRank(visible) : []), [mode, visible]);
+  const ranked = useMemo(
+    () => (mode === 'ranked' && visible && uid ? sortByRank(visible.map((i) => withMyRank(i, uid))) : []),
+    [mode, visible, uid],
+  );
+
+  const waiting = useMemo(() => {
+    if (scope !== 'mine' || showClosed || !open.items || !uid) return { forMe: [], forOthers: [] };
+    const live = open.items.filter((i) => i.id !== pendingId && !i.legacy);
+    return {
+      forMe: live.filter((i) => isAwaiting(i, uid)).sort(compareByTime),
+      forOthers: live
+        .filter((i) => i.createdBy === uid && awaitingUids(i).some((u) => u !== uid))
+        .sort(compareByTime),
+    };
+  }, [scope, showClosed, open.items, uid, pendingId]);
 
   if (!org || !uid) return null;
 
@@ -120,7 +150,18 @@ export function ItemsScreen() {
       ? 'Appointments, meetings and tasks'
       : showClosed
         ? `${visible.length} finished`
-        : `${openVisible.length} open${overdueCount ? ` · ${overdueCount} overdue` : ''}`;
+        : [
+            `${openVisible.length} open`,
+            overdueCount ? `${overdueCount} overdue` : null,
+            waiting.forMe.length ? `${waiting.forMe.length} waiting for you` : null,
+          ]
+            .filter(Boolean)
+            .join(' · ');
+  const personName = (u: string) => (u === uid ? 'you' : (byUid.get(u)?.fullName ?? 'a former member'));
+  const noteFor = (item: Item) => {
+    const pending = item.legacy ? [] : awaitingUids(item);
+    return pending.length ? `Waiting for ${pending.map(personName).join(', ')} to accept` : undefined;
+  };
 
   const run = async (id: string | null, work: () => Promise<void>) => {
     setBusyId(id);
@@ -146,6 +187,9 @@ export function ItemsScreen() {
     switch (action.kind) {
       case 'open':
         openItem(item);
+        break;
+      case 'accept':
+        run(item.id, () => actions.accept(item)).catch(() => undefined);
         break;
       case 'edit':
         router.push({ pathname: '/item/edit/[id]', params: { id: item.id } });
@@ -184,18 +228,17 @@ export function ItemsScreen() {
     <View style={styles.root}>
       <Backdrop />
       <GradientHeader
-        title="Items"
+        title={TITLES[scope]}
         subtitle={subtitle}
         right={<HeaderIconButton icon="add" label="New item" onPress={add} />}
       />
       <FilterBar
-        scope={scope}
+        modes={MODES[scope]}
         mode={mode}
         view={view}
         filters={filters}
         groupBy={groupBy}
         byUid={byUid}
-        onScope={setScope}
         onMode={setMode}
         onView={setView}
         onFilters={setFilters}
@@ -205,6 +248,30 @@ export function ItemsScreen() {
         <View style={styles.content}>
           {loadError ? <FormMessage message="Could not load items. Check your connection." /> : null}
           {actionError ? <FormMessage message={actionError} /> : null}
+          {waiting.forMe.length > 0 ? (
+            <WaitingCard
+              title="Waiting for you"
+              hint="Open each one to read the details, then accept it or send feedback."
+              icon="assignment-ind"
+              items={waiting.forMe}
+              render={(item) => (
+                <ItemRow
+                  item={item}
+                  timeZone={org.timeZone}
+                  now={now}
+                  byUid={byUid}
+                  showDate
+                  showPeople={false}
+                  canToggle={false}
+                  note={`From ${item.createdBy === uid ? 'you' : (byUid.get(item.createdBy)?.fullName ?? 'a former member')}`}
+                  busy={busyId === item.id}
+                  onPress={() => openItem(item)}
+                  onToggleDone={() => undefined}
+                  onMenu={() => setMenu({ item, rank: null })}
+                />
+              )}
+            />
+          ) : null}
           {visible == null && !loadError ? (
             <ActivityIndicator color={colors.primary} size="large" style={styles.loading} accessibilityLabel="Loading items" />
           ) : null}
@@ -274,6 +341,7 @@ export function ItemsScreen() {
                           byUid={byUid}
                           showDate={groupBy !== 'date' || view === 'closed' || !SINGLE_DAY_GROUPS.includes(group.key)}
                           showPeople={scope === 'team' && (groupBy !== 'person' || item.assigneeUids.length > 1)}
+                          note={scope === 'team' ? noteFor(item) : undefined}
                           canToggle={canEditItem(item, uid) && !item.legacy}
                           busy={busyId === item.id}
                           onPress={() => openItem(item)}
@@ -292,7 +360,7 @@ export function ItemsScreen() {
               data={ranked}
               keyOf={(item) => item.id}
               gap={spacing.sm}
-              canDrag={(item) => canEditItem(item, uid) && !item.legacy}
+              canDrag={(item) => canRankItem(item, uid)}
               dragLabel={(item) => `Reorder ${item.title}`}
               onMove={(from, to) => run(ranked[from]?.id ?? null, () => actions.move(ranked, from, to))}
               renderItem={(item, index, handle) => (
@@ -304,7 +372,7 @@ export function ItemsScreen() {
                     byUid={byUid}
                     showDate
                     showRanked
-                    showPeople={scope === 'team'}
+                    showPeople={false}
                     canToggle={canEditItem(item, uid) && !item.legacy}
                     busy={busyId === item.id}
                     onPress={() => openItem(item)}
@@ -333,6 +401,30 @@ export function ItemsScreen() {
             />
           </View>
         ) : null}
+        {waiting.forOthers.length > 0 ? (
+          <View style={[styles.content, styles.after]}>
+            <WaitingCard
+              title="Sent by you, not yet accepted"
+              icon="outbox"
+              items={waiting.forOthers}
+              render={(item) => (
+                <ItemRow
+                  item={item}
+                  timeZone={org.timeZone}
+                  now={now}
+                  byUid={byUid}
+                  showDate
+                  showPeople={false}
+                  canToggle={false}
+                  note={noteFor(item)}
+                  onPress={() => openItem(item)}
+                  onToggleDone={() => undefined}
+                  onMenu={() => setMenu({ item, rank: null })}
+                />
+              )}
+            />
+          </View>
+        ) : null}
       </ScrollView>
       <ItemMenu
         item={menu?.item ?? null}
@@ -352,14 +444,58 @@ export function ItemsScreen() {
         myUid={uid}
         resultCount={visible?.length ?? 0}
         onFilters={setFilters}
-        onGroupBy={(g) => setGroupByFor((current) => ({ ...current, [scope]: g }))}
+        onGroupBy={setGroupBy}
         onClose={() => setSheetOpen(false)}
       />
     </View>
   );
 }
 
+type WaitingProps = {
+  title: string;
+  hint?: string;
+  icon: 'assignment-ind' | 'outbox';
+  items: Item[];
+  render: (item: Item) => ReactNode;
+};
+
+function WaitingCard({ title, hint, icon, items, render }: WaitingProps) {
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <View style={styles.group}>
+      <View style={styles.groupHead}>
+        <MaterialIcons name={icon} size={24} color={colors.primary} aria-hidden />
+        <View style={styles.groupText}>
+          <AppText variant="label" accessibilityRole="header">
+            {title} ({items.length})
+          </AppText>
+          {hint ? (
+            <AppText variant="caption" color={colors.textSecondary}>
+              {hint}
+            </AppText>
+          ) : null}
+        </View>
+      </View>
+      <Card style={[styles.groupCard, styles.waitingCard]}>
+        {items.map((item, index) => (
+          <Fragment key={item.id}>
+            {index > 0 ? <View style={styles.divider} /> : null}
+            {render(item)}
+          </Fragment>
+        ))}
+      </Card>
+    </View>
+  );
+}
+
 const useStyles = makeStyles((colors) => ({
+  after: {
+    paddingTop: spacing.lg,
+  },
+  waitingCard: {
+    borderColor: colors.primary,
+  },
   root: {
     flex: 1,
     backgroundColor: colors.background,

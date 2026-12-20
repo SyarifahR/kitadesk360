@@ -7,7 +7,18 @@ import type { Member, Organisation } from '@/features/organisation/model';
 import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 
-import { createItem, declineItem, deleteItem, listenToClosedItems, listenToItem, listenToOpenItems, updateItem } from '../api';
+import {
+  acceptItem,
+  addComment,
+  createItem,
+  declineItem,
+  deleteItem,
+  listenToClosedItems,
+  listenToItem,
+  listenToOpenItems,
+  setMyRank,
+  updateItem,
+} from '../api';
 import { RANK_BASE } from '../ranking';
 import type { Item } from '../logic';
 import { ItemDetailScreen } from '../screens/ItemDetailScreen';
@@ -32,6 +43,8 @@ jest.mock('../api', () => ({
   listenToClosedItems: jest.fn(() => jest.fn()),
   upgradeLegacyItems: jest.fn(() => Promise.resolve(0)),
   declineItem: jest.fn(() => Promise.resolve()),
+  acceptItem: jest.fn(() => Promise.resolve()),
+  setMyRank: jest.fn(() => Promise.resolve()),
   addComment: jest.fn(() => Promise.resolve()),
   listenToComments: jest.fn(() => jest.fn()),
 }));
@@ -68,6 +81,8 @@ const item: Item = {
   visibility: 'team',
   viewerUids: ['u1'],
   declinedUids: [],
+  acceptedUids: ['u1'],
+  rankBy: {},
   createdBy: 'u1',
   attendeeUids: [],
   clientName: 'Encik Ali',
@@ -77,6 +92,7 @@ const item: Item = {
   sortOrder: 0,
   demo: false,
   legacy: false,
+  schemaVersion: 3,
 };
 
 const assigned: Item = { ...item, id: 'i2', title: 'Visit Syarikat XYZ', createdBy: 'u0', assigneeUids: ['u1', 'u2'], viewerUids: ['u0', 'u1', 'u2'] };
@@ -193,23 +209,38 @@ describe('ItemFormScreen', () => {
       expect.objectContaining({ status: 'in_progress', title: 'Demo with ABC' }),
       'u1',
       { action: 'status', summary: 'Status To do → In progress' },
+      KL,
     );
   });
 
   it('lets an assignee edit details but not who is involved', async () => {
     signInAs('u2', 'member');
-    showItem(assigned);
+    const accepted = { ...assigned, acceptedUids: ['u1', 'u2'] };
+    showItem(accepted);
     await render(<ItemFormScreen mode="edit" />);
     expect(screen.queryByRole('radio', { name: 'Visible to: Only me' })).toBeNull();
     await fireEvent.changeText(screen.getByLabelText('Title'), 'Visit XYZ HQ');
     await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
     expect(updateItem).toHaveBeenCalledWith(
       'org1',
-      assigned,
-      expect.objectContaining({ title: 'Visit XYZ HQ', assigneeUids: ['u1', 'u2'], viewerUids: ['u0', 'u1', 'u2'] }),
+      accepted,
+      expect.objectContaining({
+        title: 'Visit XYZ HQ',
+        assigneeUids: ['u1', 'u2'],
+        viewerUids: ['u0', 'u1', 'u2'],
+        acceptedUids: ['u1', 'u2'],
+      }),
       'u2',
       expect.anything(),
+      KL,
     );
+  });
+
+  it('does not let someone edit before accepting', async () => {
+    signInAs('u2', 'member');
+    showItem(assigned);
+    await render(<ItemFormScreen mode="edit" />);
+    expect(screen.getByText("You can't edit this item")).toBeTruthy();
   });
 
   it('refuses edits from anyone not involved, even the owner', async () => {
@@ -221,6 +252,24 @@ describe('ItemFormScreen', () => {
 });
 
 describe('ItemDetailScreen', () => {
+  it('lets the assignee accept or send feedback first', async () => {
+    signInAs('u2', 'member');
+    showItem(assigned);
+    await render(<ItemDetailScreen />);
+    expect(screen.getByText('Waiting for you')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Edit item' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mark Done' })).toBeNull();
+    expect(screen.getByText('Waiting to accept')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));
+    await fireEvent.changeText(screen.getByLabelText('Your feedback'), 'Can we move this to Thursday?');
+    await fireEvent.press(screen.getByRole('button', { name: 'Send feedback' }));
+    expect(addComment).toHaveBeenCalledWith('org1', assigned, 'u2', 'Can we move this to Thursday?');
+    expect(acceptItem).not.toHaveBeenCalled();
+    expect(await screen.findByText('Feedback sent. The task stays waiting until you accept it.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Accept' }));
+    expect(acceptItem).toHaveBeenCalledWith('org1', assigned, 'u2');
+  });
+
   it('shows the item with call and WhatsApp buttons', async () => {
     signInAs('u1', 'member');
     showItem(item);
@@ -293,13 +342,13 @@ describe('ItemsScreen', () => {
   it('lists my open items and hides one waiting to be deleted', async () => {
     signInAs('u1', 'member');
     jest.mocked(listenToOpenItems).mockImplementation((_o, _u, onChange) => {
-      onChange([item, { ...item, id: 'i3', title: 'Second' }, { ...assigned, assigneeUids: ['u2'] }]);
+      onChange([item, { ...item, id: 'i3', title: 'Second' }, { ...assigned, assigneeUids: ['u2'], acceptedUids: ['u2'] }]);
       return jest.fn();
     });
     usePendingDelete.setState({ pending: { item: { ...item, id: 'i3' }, orgId: 'org1', actorUid: 'u1' } });
     await render(
       <GestureHandlerRootView>
-        <ItemsScreen />
+        <ItemsScreen scope="mine" />
       </GestureHandlerRootView>,
     );
     expect(listenToOpenItems).toHaveBeenCalledWith('org1', 'u1', expect.any(Function), expect.any(Function));
@@ -317,7 +366,7 @@ describe('ItemsScreen', () => {
     });
     await render(
       <GestureHandlerRootView>
-        <ItemsScreen />
+        <ItemsScreen scope="mine" />
       </GestureHandlerRootView>,
     );
     const row = screen.getByRole('button', { name: /Appointment: Demo with ABC/ });
@@ -333,12 +382,14 @@ describe('ItemsScreen', () => {
     });
     await render(
       <GestureHandlerRootView>
-        <ItemsScreen />
+        <ItemsScreen scope="team" />
       </GestureHandlerRootView>,
     );
-    await fireEvent.press(screen.getByRole('radio', { name: 'Team' }));
+    expect(screen.getByText('Team tasks')).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'Priority list' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Aina Rahman (you), 2 items' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Ben Lim, 1 item' })).toBeTruthy();
+    expect(screen.getAllByText('Waiting for Ben Lim to accept').length).toBeGreaterThan(0);
     await fireEvent.press(screen.getByRole('button', { name: 'Ben Lim, 1 item' }));
     expect(screen.getAllByRole('button', { name: /^Appointment: Visit Syarikat XYZ/ })).toHaveLength(1);
   });
@@ -351,7 +402,7 @@ describe('ItemsScreen', () => {
     });
     await render(
       <GestureHandlerRootView>
-        <ItemsScreen />
+        <ItemsScreen scope="mine" />
       </GestureHandlerRootView>,
     );
     await fireEvent.press(screen.getByRole('checkbox', { name: 'Mark Demo with ABC done' }));
@@ -365,7 +416,7 @@ describe('ItemsScreen', () => {
       onChange([later, item]);
       return jest.fn();
     });
-    await render(<ItemsScreen />);
+    await render(<ItemsScreen scope="mine" />);
     await fireEvent.press(screen.getByRole('radio', { name: 'Priority list' }));
     const rows = screen.getAllByRole('button', { name: /^Appointment: / });
     expect(rows.map((r) => r.props.accessibilityLabel.split('.')[0])).toEqual([
@@ -375,15 +426,15 @@ describe('ItemsScreen', () => {
     expect(screen.getByLabelText('Reorder Low priority call')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'More actions for Low priority call' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Move to top' }));
-    expect(updateItem).toHaveBeenCalledWith(
+    expect(setMyRank).toHaveBeenCalledWith(
       'org1',
-      later,
-      expect.objectContaining({ sortOrder: expect.any(Number) }),
+      expect.objectContaining({ id: 'i4' }),
       'u1',
-      { action: 'reorder', summary: 'Moved to the top of the priority list' },
+      expect.any(Number),
+      'Moved to the top of their priority list',
     );
-    const saved = jest.mocked(updateItem).mock.calls[0][2].sortOrder;
-    expect(saved).toBeGreaterThanOrEqual(RANK_BASE);
+    expect(jest.mocked(setMyRank).mock.calls[0][3]).toBeGreaterThanOrEqual(RANK_BASE);
+    expect(updateItem).not.toHaveBeenCalled();
   });
 
   it('shows a board and changes status from the card menu', async () => {
@@ -396,7 +447,7 @@ describe('ItemsScreen', () => {
       onChange([{ ...item, id: 'i9', title: 'Finished visit', status: 'done' }]);
       return jest.fn();
     });
-    await render(<ItemsScreen />);
+    await render(<ItemsScreen scope="mine" />);
     await fireEvent.press(screen.getByRole('radio', { name: 'Board view' }));
     expect(screen.getByLabelText('To do, 1 items')).toBeTruthy();
     expect(screen.getByLabelText('In progress, 0 items')).toBeTruthy();
@@ -416,12 +467,44 @@ describe('ItemsScreen', () => {
       onChange([item]);
       return jest.fn();
     });
-    await render(<ItemsScreen />);
-    await fireEvent.press(screen.getByRole('radio', { name: 'Team' }));
+    await render(<ItemsScreen scope="team" />);
     await fireEvent.press(screen.getByRole('button', { name: 'More actions for Demo with ABC' }));
     expect(screen.getByRole('button', { name: 'Open' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+  });
+
+  it('keeps new assignments waiting until the person accepts them', async () => {
+    signInAs('u2', 'member');
+    jest.mocked(listenToOpenItems).mockImplementation((_o, _u, onChange) => {
+      onChange([assigned, { ...item, id: 'i5', title: 'My own call', createdBy: 'u2', assigneeUids: ['u2'], acceptedUids: ['u2'] }]);
+      return jest.fn();
+    });
+    await render(<ItemsScreen scope="mine" />);
+    expect(screen.getByText('Waiting for you (1)')).toBeTruthy();
+    expect(screen.getByText('From Hana Ismail')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /^Appointment: / }).map((r) => r.props.accessibilityLabel.split('.')[0])).toEqual([
+      'Appointment: Visit Syarikat XYZ',
+      'Appointment: My own call',
+    ]);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Priority list' }));
+    expect(screen.queryByLabelText('Reorder Visit Syarikat XYZ')).toBeNull();
+    expect(screen.getByLabelText('Reorder My own call')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'More actions for Visit Syarikat XYZ' }));
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Accept' }));
+    expect(acceptItem).toHaveBeenCalledWith('org1', assigned, 'u2');
+  });
+
+  it('shows what you assigned that is still waiting', async () => {
+    signInAs('u0', 'owner');
+    jest.mocked(listenToOpenItems).mockImplementation((_o, _u, onChange) => {
+      onChange([assigned]);
+      return jest.fn();
+    });
+    await render(<ItemsScreen scope="mine" />);
+    expect(screen.getByText('Sent by you, not yet accepted (1)')).toBeTruthy();
+    expect(screen.getByText('Waiting for Ben Lim to accept')).toBeTruthy();
   });
 
   it('offers to add the first item', async () => {
@@ -432,7 +515,7 @@ describe('ItemsScreen', () => {
     });
     await render(
       <GestureHandlerRootView>
-        <ItemsScreen />
+        <ItemsScreen scope="mine" />
       </GestureHandlerRootView>,
     );
     await fireEvent.press(screen.getAllByRole('button', { name: 'New item' })[0]);

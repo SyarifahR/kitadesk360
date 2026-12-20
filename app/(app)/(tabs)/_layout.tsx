@@ -38,7 +38,8 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: tabIcon('home') }} />
       <Tabs.Screen name="calendar" options={{ title: 'Calendar', tabBarIcon: tabIcon('calendar-month') }} />
-      <Tabs.Screen name="items" options={{ title: 'Items', tabBarIcon: tabIcon('checklist') }} />
+      <Tabs.Screen name="items" options={{ title: 'My tasks', tabBarIcon: tabIcon('checklist') }} />
+      <Tabs.Screen name="team" options={{ title: 'Team tasks', tabBarIcon: tabIcon('groups') }} />
       <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: tabIcon('menu') }} />
     </Tabs>
   );

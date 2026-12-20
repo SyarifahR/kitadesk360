@@ -6,11 +6,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '@/components';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
-import { canEditItem, canManageItem, statusLabels, typeLabels, type Item, type ItemStatus } from '../logic';
+import { canEditItem, canManageItem, canRankItem, isAwaiting, statusLabels, typeLabels, type Item, type ItemStatus } from '../logic';
 import { isRanked } from '../ranking';
 
 export type MenuAction =
   | { kind: 'open' }
+  | { kind: 'accept' }
   | { kind: 'edit' }
   | { kind: 'status'; status: ItemStatus }
   | { kind: 'top' }
@@ -34,6 +35,9 @@ export type RankContext = { index: number; count: number };
 export function menuEntries(item: Item, uid: string, rank: RankContext | null): Entry[] {
   const entries: Entry[] = [{ key: 'open', label: 'Open', icon: 'open-in-new', action: { kind: 'open' } }];
   const editable = canEditItem(item, uid) && !item.legacy;
+  if (!item.legacy && isAwaiting(item, uid)) {
+    entries.push({ key: 'accept', label: 'Accept', icon: 'check', action: { kind: 'accept' } });
+  }
   if (editable) {
     entries.push({ key: 'edit', label: 'Edit', icon: 'edit', action: { kind: 'edit' } });
     (['todo', 'in_progress', 'done', 'cancelled'] as const)
@@ -41,7 +45,7 @@ export function menuEntries(item: Item, uid: string, rank: RankContext | null): 
       .forEach((s) =>
         entries.push({ key: `s-${s}`, label: `Mark ${statusLabels[s]}`, icon: statusIcons[s], action: { kind: 'status', status: s } }),
       );
-    if (rank) {
+    if (rank && canRankItem(item, uid)) {
       if (rank.index > 0) {
         entries.push({ key: 'top', label: 'Move to top', icon: 'vertical-align-top', action: { kind: 'top' } });
         entries.push({ key: 'up', label: 'Move up', icon: 'arrow-upward', action: { kind: 'up' } });

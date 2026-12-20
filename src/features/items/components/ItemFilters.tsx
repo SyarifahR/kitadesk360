@@ -23,7 +23,7 @@ export type Scope = 'mine' | 'team';
 export type ListView = 'open' | 'closed';
 export type ViewMode = 'list' | 'ranked' | 'board';
 
-const modeOptions = [
+export const modeOptions = [
   { value: 'list', label: 'List view', icon: 'view-agenda' },
   { value: 'ranked', label: 'Priority list', icon: 'format-list-numbered' },
   { value: 'board', label: 'Board view', icon: 'view-week' },
@@ -69,20 +69,19 @@ export function Segmented<T extends string>({ label, value, options, onChange, s
 }
 
 type BarProps = {
-  scope: Scope;
+  modes: readonly ViewMode[];
   mode: ViewMode;
   view: ListView;
   filters: ItemFilters;
   groupBy: GroupBy;
   byUid: Map<string, Member>;
-  onScope: (scope: Scope) => void;
   onMode: (mode: ViewMode) => void;
   onView: (view: ListView) => void;
   onFilters: (filters: ItemFilters) => void;
   onOpenSheet: () => void;
 };
 
-export function FilterBar({ scope, mode, view, filters, groupBy, byUid, onScope, onMode, onView, onFilters, onOpenSheet }: BarProps) {
+export function FilterBar({ modes, mode, view, filters, groupBy, byUid, onMode, onView, onFilters, onOpenSheet }: BarProps) {
   const colors = useColors();
   const styles = useStyles();
   const count = activeFilterCount(filters);
@@ -116,16 +115,7 @@ export function FilterBar({ scope, mode, view, filters, groupBy, byUid, onScope,
     <View style={styles.bar}>
       <View style={styles.barInner}>
         <View style={styles.row}>
-          <Segmented
-            label="Whose items"
-            value={scope}
-            options={[
-              { value: 'mine', label: 'Mine' },
-              { value: 'team', label: 'Team' },
-            ]}
-            onChange={onScope}
-          />
-          <Segmented label="Layout" value={mode} options={modeOptions} onChange={onMode} />
+          <Segmented label="Layout" value={mode} options={modeOptions.filter((o) => modes.includes(o.value))} onChange={onMode} />
           <View style={styles.spacer} />
           <Pressable
             onPress={onOpenSheet}

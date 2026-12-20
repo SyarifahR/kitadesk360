@@ -11,15 +11,27 @@ import { listenToMyNotices, markNoticesRead } from '../api';
 import type { Notice, NoticeKind } from '../model';
 
 const verbs: Record<NoticeKind, string> = {
-  assigned: 'assigned you',
+  assigned: 'asked you to take on',
+  accepted: 'accepted',
   declined: 'declined',
   comment: 'commented on',
+  rescheduled: 'changed the time of',
+};
+
+const quoted: Record<NoticeKind, boolean> = {
+  assigned: false,
+  accepted: false,
+  declined: true,
+  comment: true,
+  rescheduled: false,
 };
 
 const icons = {
   assigned: 'assignment-ind',
+  accepted: 'check-circle-outline',
   declined: 'undo',
   comment: 'chat-bubble-outline',
+  rescheduled: 'event',
 } as const satisfies Record<NoticeKind, string>;
 
 type Props = { orgId: string; uid: string };
@@ -73,9 +85,9 @@ export function NoticesCard({ orgId, uid }: Props) {
                 <AppText variant="bodySmall" numberOfLines={2}>
                   <AppText variant="label">{name}</AppText> {verbs[n.kind]} <AppText variant="label">{n.itemTitle}</AppText>
                 </AppText>
-                {n.text && n.kind !== 'assigned' ? (
+                {n.text && n.kind !== 'accepted' ? (
                   <AppText variant="caption" color={colors.textSecondary} numberOfLines={2}>
-                    “{n.text}”
+                    {quoted[n.kind] ? `“${n.text}”` : n.text}
                   </AppText>
                 ) : null}
               </View>

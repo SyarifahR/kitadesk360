@@ -1,4 +1,11 @@
 import {
+  acceptedAfter,
+  awaitingUids,
+  canRankItem,
+  isAwaiting,
+  rankAfter,
+  rescheduleText,
+  withMyRank,
   addMinutesToTime,
   canAssignOthers,
   canDeclineItem,
@@ -32,6 +39,7 @@ import {
   type ItemDraft,
 } from '../logic';
 import { parseItem } from '../model';
+import { RANK_BASE } from '../ranking';
 
 const KL = 'Asia/Kuala_Lumpur';
 const at = (iso: string) => new Date(iso).getTime();
@@ -50,6 +58,8 @@ const baseItem: Item = {
   visibility: 'team',
   viewerUids: ['u1'],
   declinedUids: [],
+  acceptedUids: ['u1'],
+  rankBy: {},
   createdBy: 'u1',
   attendeeUids: [],
   clientName: 'Encik Ali',
@@ -59,6 +69,7 @@ const baseItem: Item = {
   sortOrder: 0,
   demo: false,
   legacy: false,
+  schemaVersion: 3,
 };
 
 function draft(patch: Partial<ItemDraft> = {}): ItemDraft {
@@ -176,7 +187,8 @@ describe('lists and labels', () => {
 
 describe('permissions', () => {
   it('lets the assignee, creator and managers edit', () => {
-    const others = { ...baseItem, assigneeUids: ['u2', 'u4'], createdBy: 'u3' };
+    const others = { ...baseItem, assigneeUids: ['u2', 'u4'], acceptedUids: ['u4'], createdBy: 'u3' };
+    expect(canEditItem(others, 'u2')).toBe(false);
     expect(canEditItem(baseItem, 'u1')).toBe(true);
     expect(canEditItem(others, 'u1')).toBe(false);
     expect(canEditItem(others, 'u4')).toBe(true);
@@ -275,7 +287,7 @@ describe('parseItem', () => {
       reminderOffsets: [30, 7],
       demo: true,
     });
-    expect(item).toEqual({ ...baseItem, reminderOffsets: [30], demo: true });
+    expect(item).toEqual({ ...baseItem, reminderOffsets: [30], demo: true, schemaVersion: 2 });
   });
 
   it('rejects broken documents', () => {
@@ -283,5 +295,56 @@ describe('parseItem', () => {
     expect(parseItem('i1', { ...baseItem, type: 'party' })).toBeNull();
     expect(parseItem('i1', { ...baseItem, startAt: 'soon' })).toBeNull();
     expect(parseItem('i1', { ...baseItem, title: '' })).toBeNull();
+  });
+});
+
+describe('accepting assignments', () => {
+  it('keeps acceptance only for people still assigned, and the creator always accepts their own', () => {
+    expect(acceptedAfter(['u1', 'u2'], 'u1')).toEqual(['u1']);
+    expect(acceptedAfter(['u2', 'u3'], 'u1', ['u1', 'u2'])).toEqual(['u2']);
+    expect(acceptedAfter(['u2'], 'u1', ['u2', 'u3'])).toEqual(['u2']);
+    expect(rankAfter({ u2: RANK_BASE, u3: RANK_BASE + 1 }, ['u2'])).toEqual({ u2: RANK_BASE });
+  });
+
+  it('treats older items assigned by someone else as waiting', () => {
+    const stored = parseItem('i9', {
+      type: 'task',
+      title: 'Call back',
+      startAt: NOW,
+      assigneeUids: ['u2', 'u3'],
+      viewerUids: ['u1', 'u2', 'u3'],
+      visibility: 'team',
+      createdBy: 'u1',
+      rankBy: { u2: RANK_BASE + 5 },
+      schemaVersion: 2,
+    });
+    expect(stored?.acceptedUids).toEqual([]);
+    expect(stored?.rankBy).toEqual({});
+    expect(isAwaiting(stored!, 'u2')).toBe(true);
+    expect(awaitingUids(stored!)).toEqual(['u2', 'u3']);
+  });
+
+  it('uses each person’s own order', () => {
+    const shared = { ...baseItem, assigneeUids: ['u1', 'u2'], acceptedUids: ['u1', 'u2'], rankBy: { u2: RANK_BASE + 9 } };
+    expect(withMyRank(shared, 'u2').sortOrder).toBe(RANK_BASE + 9);
+    expect(withMyRank(shared, 'u1').sortOrder).toBe(0);
+    expect(canRankItem(shared, 'u2')).toBe(true);
+    expect(canRankItem({ ...shared, acceptedUids: ['u1'] }, 'u2')).toBe(false);
+  });
+
+  it('declining drops your acceptance and your order', () => {
+    const fields = itemFieldsOf({ ...baseItem, createdBy: 'u3', assigneeUids: ['u2'], acceptedUids: ['u2'], rankBy: { u2: RANK_BASE } });
+    const after = declineFields(fields, 'u3', 'u2');
+    expect(after.assigneeUids).toEqual(['u3']);
+    expect(after.acceptedUids).toEqual(['u3']);
+    expect(after.rankBy).toEqual({});
+  });
+
+  it('describes a new time for the notice', () => {
+    expect(rescheduleText(baseItem, baseItem, KL)).toBeNull();
+    expect(rescheduleText(baseItem, { ...baseItem, startAt: baseItem.startAt + 3600000, endAt: (baseItem.endAt as number) + 3600000 }, KL)).toBe(
+      'New time: Mon 21 Dec, 11:00 AM to 12:00 PM',
+    );
+    expect(rescheduleText(baseItem, { ...baseItem, type: 'task', endAt: null }, KL)).toBe('New due time: Mon 21 Dec, 10:00 AM');
   });
 });

@@ -2,9 +2,9 @@ import type { Member } from '@/features/organisation/model';
 import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 
-import { updateItem } from './api';
+import { acceptItem, setMyRank, updateItem } from './api';
 import { describeChanges, itemFieldsOf, type Item, type ItemStatus } from './logic';
-import { sortOrderForMove, UNRANKED } from './ranking';
+import { sortOrderForMove } from './ranking';
 
 export function useItemActions(byUid: Map<string, Member>) {
   const org = useSession((s) => s.org);
@@ -20,24 +20,28 @@ export function useItemActions(byUid: Map<string, Member>) {
     await updateItem(org.id, item, after, uid, describeChanges(before, after, nameOf, org.timeZone));
   };
 
-  const setSortOrder = async (item: Item, sortOrder: number, summary: string) => {
-    if (!org || !uid) return;
-    await updateItem(org.id, item, { ...itemFieldsOf(item), sortOrder }, uid, { action: 'reorder', summary });
-  };
-
   const move = async (list: Item[], from: number, to: number) => {
+    if (!org || !uid) return;
     const value = sortOrderForMove(list, from, to);
     if (value == null) return;
-    const summary = to <= 0 ? 'Moved to the top of the priority list' : `Moved to number ${to + 1} in the priority list`;
-    await setSortOrder(list[from], value, summary);
+    const summary = to <= 0 ? 'Moved to the top of their priority list' : `Moved to number ${to + 1} in their priority list`;
+    await setMyRank(org.id, list[from], uid, value, summary);
   };
 
-  const resetRank = (item: Item) => setSortOrder(item, UNRANKED, 'Priority ranking reset');
+  const resetRank = async (item: Item) => {
+    if (!org || !uid) return;
+    await setMyRank(org.id, item, uid, null, 'Priority ranking reset');
+  };
+
+  const accept = async (item: Item) => {
+    if (!org || !uid) return;
+    await acceptItem(org.id, item, uid);
+  };
 
   const remove = (item: Item) => {
     if (!org || !uid) return;
     schedule({ item, orgId: org.id, actorUid: uid });
   };
 
-  return { setStatus, move, resetRank, remove };
+  return { setStatus, move, resetRank, accept, remove };
 }

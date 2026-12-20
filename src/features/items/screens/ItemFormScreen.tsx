@@ -231,15 +231,30 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
     setMessage(null);
     setSaving(true);
     try {
-      const computed = draftToFields(draft, timeZone, mode === 'edit' && source ? source.sortOrder : UNRANKED, creatorUid, source?.declinedUids ?? []);
+      const editing = mode === 'edit' && source ? source : null;
+      const computed = draftToFields(
+        draft,
+        timeZone,
+        editing ? editing.sortOrder : UNRANKED,
+        creatorUid,
+        editing?.declinedUids ?? [],
+        editing ?? undefined,
+      );
       const fields =
-        source && !canManage
-          ? { ...computed, assigneeUids: source.assigneeUids, viewerUids: source.viewerUids, visibility: source.visibility }
+        editing && !canManage
+          ? {
+              ...computed,
+              assigneeUids: editing.assigneeUids,
+              viewerUids: editing.viewerUids,
+              visibility: editing.visibility,
+              acceptedUids: editing.acceptedUids,
+              rankBy: editing.rankBy,
+            }
           : computed;
       if (mode === 'edit' && source) {
         const before = itemFieldsOf(source);
         if (hasChanges(before, fields)) {
-          await updateItem(orgId, source, fields, uid, describeChanges(before, fields, nameOf, timeZone));
+          await updateItem(orgId, source, fields, uid, describeChanges(before, fields, nameOf, timeZone), timeZone);
         }
         goBack({ pathname: '/item/[id]', params: { id: source.id } });
       } else {

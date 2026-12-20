@@ -1,5 +1,7 @@
 import {
+  arrayUnion,
   collection,
+  deleteField,
   doc,
   getDocs,
   limit,
@@ -21,6 +23,7 @@ import { getFirebase } from '@/lib/firebase';
 import {
   declineFields,
   itemFieldsOf,
+  rescheduleText,
   OPEN_STATUSES,
   STATUSES,
   typeLabels,
@@ -57,6 +60,18 @@ function toFirestore(fields: ItemFields) {
     startAt: Timestamp.fromMillis(fields.startAt),
     endAt: fields.endAt != null ? Timestamp.fromMillis(fields.endAt) : null,
   };
+}
+
+function assignedText(type: ItemFields['type']): string {
+  return `Assigned you a ${typeLabels[type].toLowerCase()}. Accept it or send feedback.`;
+}
+
+function sameSet(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((v) => b.includes(v));
+}
+
+function isCurrent(item: Pick<Item, 'schemaVersion'>): boolean {
+  return item.schemaVersion >= ITEM_SCHEMA_VERSION;
 }
 
 function addActivity(
@@ -230,7 +245,7 @@ export async function createItem(orgId: string, fields: ItemFields, actorUid: st
     toUids: fields.assigneeUids,
     itemId: ref.id,
     itemTitle: fields.title,
-    text: `Assigned you a ${typeLabels[fields.type].toLowerCase()}`,
+    text: assignedText(fields.type),
   });
   await batch.commit();
   return ref.id;
@@ -242,22 +257,81 @@ export async function updateItem(
   fields: ItemFields,
   actorUid: string,
   change: { action: ActivityAction; summary: string },
+  timeZone?: string,
 ): Promise<void> {
   const batch = writeBatch(db());
+  const { acceptedUids, rankBy, ...rest } = toFirestore(fields);
+  const peopleChanged = !sameSet(fields.assigneeUids, before.assigneeUids);
   batch.update(doc(db(), ORGS, orgId, ITEMS, before.id), {
-    ...toFirestore(fields),
+    ...rest,
+    ...(peopleChanged || !isCurrent(before) ? { acceptedUids, rankBy } : {}),
     updatedBy: actorUid,
     updatedAt: serverTimestamp(),
+    schemaVersion: ITEM_SCHEMA_VERSION,
   });
   addActivity(batch, orgId, { actorUid, action: change.action, itemId: before.id, fields, summary: change.summary });
+  const added = fields.assigneeUids.filter((u) => !before.assigneeUids.includes(u));
   addNotices(batch, orgId, {
     kind: 'assigned',
     fromUid: actorUid,
-    toUids: fields.assigneeUids.filter((u) => !before.assigneeUids.includes(u)),
+    toUids: added,
     itemId: before.id,
     itemTitle: fields.title,
-    text: `Assigned you a ${typeLabels[fields.type].toLowerCase()}`,
+    text: assignedText(fields.type),
   });
+  const moved = timeZone ? rescheduleText(before, fields, timeZone) : null;
+  if (moved) {
+    addNotices(batch, orgId, {
+      kind: 'rescheduled',
+      fromUid: actorUid,
+      toUids: [before.createdBy, ...fields.assigneeUids].filter((u) => !added.includes(u)),
+      itemId: before.id,
+      itemTitle: fields.title,
+      text: moved,
+    });
+  }
+  await batch.commit();
+}
+
+export async function acceptItem(orgId: string, item: Item, actorUid: string): Promise<void> {
+  const batch = writeBatch(db());
+  const fields = { ...itemFieldsOf(item), acceptedUids: [...item.acceptedUids, actorUid] };
+  batch.update(doc(db(), ORGS, orgId, ITEMS, item.id), {
+    ...(isCurrent(item)
+      ? { acceptedUids: arrayUnion(actorUid) }
+      : { acceptedUids: fields.acceptedUids, rankBy: {}, schemaVersion: ITEM_SCHEMA_VERSION }),
+    updatedBy: actorUid,
+    updatedAt: serverTimestamp(),
+  });
+  addActivity(batch, orgId, { actorUid, action: 'accept', itemId: item.id, fields, summary: 'Accepted the assignment' });
+  addNotices(batch, orgId, {
+    kind: 'accepted',
+    fromUid: actorUid,
+    toUids: [item.createdBy],
+    itemId: item.id,
+    itemTitle: item.title,
+    text: `Accepted your ${typeLabels[item.type].toLowerCase()}`,
+  });
+  await batch.commit();
+}
+
+export async function setMyRank(
+  orgId: string,
+  item: Item,
+  actorUid: string,
+  value: number | null,
+  summary: string,
+): Promise<void> {
+  const batch = writeBatch(db());
+  const rank = isCurrent(item)
+    ? { [`rankBy.${actorUid}`]: value ?? deleteField() }
+    : { rankBy: value == null ? {} : { [actorUid]: value }, acceptedUids: item.acceptedUids, schemaVersion: ITEM_SCHEMA_VERSION };
+  batch.update(doc(db(), ORGS, orgId, ITEMS, item.id), {
+    ...rank,
+    updatedBy: actorUid,
+    updatedAt: serverTimestamp(),
+  });
+  addActivity(batch, orgId, { actorUid, action: 'reorder', itemId: item.id, fields: item, summary });
   await batch.commit();
 }
 
@@ -269,6 +343,10 @@ export async function declineItem(orgId: string, item: Item, actorUid: string, r
   batch.update(itemRef, {
     assigneeUids: after.assigneeUids,
     declinedUids: after.declinedUids,
+    acceptedUids: after.acceptedUids,
+    ...(isCurrent(item)
+      ? { [`rankBy.${actorUid}`]: deleteField() }
+      : { rankBy: {}, schemaVersion: ITEM_SCHEMA_VERSION }),
     updatedBy: actorUid,
     updatedAt: serverTimestamp(),
   });

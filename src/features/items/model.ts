@@ -12,9 +12,9 @@ import {
   type ReminderOffset,
   type Visibility,
 } from './logic';
-import { normaliseSortOrder } from './ranking';
+import { normaliseSortOrder, RANK_BASE } from './ranking';
 
-export const ITEM_SCHEMA_VERSION = 2;
+export const ITEM_SCHEMA_VERSION = 3;
 export const ACTIVITY_SCHEMA_VERSION = 2;
 export const COMMENT_SCHEMA_VERSION = 1;
 export const NOTICE_SCHEMA_VERSION = 1;
@@ -52,6 +52,12 @@ export function parseItem(id: string, data: Data): Item | null {
   const visibility: Visibility = !legacy && oneOf<Visibility>(VISIBILITIES, data.visibility) ? data.visibility : 'team';
   const viewerUids = legacy ? [...new Set([createdBy, ...assigneeUids])] : strings(data.viewerUids);
   const attendees = strings(data.attendeeUids);
+  const assignees = assigneeUids.slice(0, ITEM_LIMITS.assignees);
+  const acceptedUids = Array.isArray(data.acceptedUids)
+    ? strings(data.acceptedUids).filter((u) => assignees.includes(u))
+    : assignees.includes(createdBy)
+      ? [createdBy]
+      : [];
   const offsets = Array.isArray(data.reminderOffsets)
     ? REMINDER_OFFSETS.filter((o): o is ReminderOffset => (data.reminderOffsets as unknown[]).includes(o))
     : [];
@@ -64,10 +70,12 @@ export function parseItem(id: string, data: Data): Item | null {
     status: oneOf<ItemStatus>(STATUSES, data.status) ? data.status : 'todo',
     startAt,
     endAt: millis(data.endAt),
-    assigneeUids: assigneeUids.slice(0, ITEM_LIMITS.assignees),
+    assigneeUids: assignees,
     visibility,
     viewerUids: viewerUids.slice(0, ITEM_LIMITS.viewers),
     declinedUids: legacy ? [] : strings(data.declinedUids),
+    acceptedUids,
+    rankBy: ranks(data.rankBy, acceptedUids),
     createdBy,
     attendeeUids: attendees.slice(0, ITEM_LIMITS.attendees),
     clientName: text(data.clientName),
@@ -77,7 +85,18 @@ export function parseItem(id: string, data: Data): Item | null {
     sortOrder: normaliseSortOrder(data.sortOrder),
     demo: data.demo === true,
     legacy,
+    schemaVersion: typeof data.schemaVersion === 'number' ? data.schemaVersion : 1,
   };
+}
+
+function ranks(value: unknown, acceptedUids: string[]): Record<string, number> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      (entry): entry is [string, number] =>
+        acceptedUids.includes(entry[0]) && typeof entry[1] === 'number' && Number.isFinite(entry[1]) && entry[1] >= RANK_BASE,
+    ),
+  );
 }
 
 function strings(value: unknown): string[] {
@@ -108,7 +127,7 @@ export function parseComment(id: string, data: Data): ItemComment | null {
   };
 }
 
-export const NOTICE_KINDS = ['assigned', 'declined', 'comment'] as const;
+export const NOTICE_KINDS = ['assigned', 'accepted', 'declined', 'comment', 'rescheduled'] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 
 export type Notice = {

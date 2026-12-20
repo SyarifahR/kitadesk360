@@ -20,6 +20,8 @@ function item(id: string, patch: Partial<Item> = {}): Item {
     visibility: 'team',
     viewerUids: ['u1'],
     declinedUids: [],
+    acceptedUids: ['u1'],
+    rankBy: {},
     createdBy: 'u1',
     attendeeUids: [],
     clientName: null,
@@ -29,6 +31,7 @@ function item(id: string, patch: Partial<Item> = {}): Item {
     sortOrder: 0,
     demo: false,
     legacy: false,
+    schemaVersion: 3,
     ...patch,
   };
 }
