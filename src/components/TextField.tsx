@@ -1,6 +1,6 @@
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { useId, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { useId, useState, type Ref } from 'react';
+import { Pressable, StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
 
 import { colors, layout, maxFontScale, radius, spacing, typography } from '@/theme';
 
@@ -11,9 +11,10 @@ export type TextFieldProps = Omit<TextInputProps, 'style'> & {
   error?: string;
   helper?: string;
   password?: boolean;
+  ref?: Ref<TextInputInstance>;
 };
 
-export function TextField({ label, error, helper, password = false, onFocus, onBlur, ...rest }: TextFieldProps) {
+export function TextField({ label, error, helper, password = false, onFocus, onBlur, ref, ...rest }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(true);
   const messageId = `field-msg-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
@@ -31,6 +32,7 @@ export function TextField({ label, error, helper, password = false, onFocus, onB
       >
         <TextInput
           {...rest}
+          ref={ref}
           accessibilityLabel={label}
           accessibilityHint={message}
           aria-describedby={message ? messageId : undefined}

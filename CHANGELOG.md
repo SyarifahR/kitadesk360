@@ -10,3 +10,6 @@ All notable changes to KitaDesk360 are listed here.
 - Original handshake logo, app icon, Android adaptive icon, splash screen and web favicon.
 - Shared components: header, cards, buttons, text field, chips, progress bar, empty state.
 - A clear "Firebase is not configured" screen when settings are missing.
+- Accounts: sign up with email, password, full name, unique username and job title; sign in; reset password by email; email verification with a reminder and resend.
+- Signed-in sessions stay signed in on phones and in the browser.
+- Screens are protected by sign-in state, so each person only sees the screens meant for them.

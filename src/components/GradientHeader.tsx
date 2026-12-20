@@ -10,12 +10,13 @@ import { AppText } from './AppText';
 type Props = {
   title: string;
   subtitle?: string;
+  above?: ReactNode;
   left?: ReactNode;
   right?: ReactNode;
   children?: ReactNode;
 };
 
-export function GradientHeader({ title, subtitle, left, right, children }: Props) {
+export function GradientHeader({ title, subtitle, above, left, right, children }: Props) {
   const insets = useSafeAreaInsets();
   return (
     <LinearGradient
@@ -25,6 +26,7 @@ export function GradientHeader({ title, subtitle, left, right, children }: Props
       style={[styles.header, { paddingTop: insets.top + spacing.lg }]}
     >
       <View style={styles.inner}>
+        {above}
         <View style={styles.row}>
           {left}
           <View style={styles.titles}>

@@ -1,0 +1,163 @@
+import {
+  cleanProfile,
+  displayJobTitle,
+  firstName,
+  friendlyError,
+  hasErrors,
+  normalizeUsername,
+  resolveGate,
+  UsernameTakenError,
+  validateEmail,
+  validateFullName,
+  validateJobTitle,
+  validatePassword,
+  validateProfile,
+  validateSignInPassword,
+  validateUsername,
+} from '../logic';
+import { parseUserProfile } from '../profile';
+
+describe('validateEmail', () => {
+  it('accepts normal addresses, ignoring case and spaces', () => {
+    expect(validateEmail('  Aina@Example.com ')).toBeNull();
+  });
+
+  it('rejects empty and malformed addresses', () => {
+    expect(validateEmail('')).toBe('Enter your email address.');
+    expect(validateEmail('aina@')).toBe('Enter a valid email address.');
+    expect(validateEmail('aina example.com')).toBe('Enter a valid email address.');
+  });
+});
+
+describe('validatePassword', () => {
+  it('needs 8 characters with a letter and a number', () => {
+    expect(validatePassword('')).toBe('Enter a password.');
+    expect(validatePassword('abc12')).toBe('Use at least 8 characters.');
+    expect(validatePassword('abcdefgh')).toBe('Use at least one letter and one number.');
+    expect(validatePassword('12345678')).toBe('Use at least one letter and one number.');
+    expect(validatePassword('sales2026')).toBeNull();
+  });
+
+  it('only checks presence on sign-in', () => {
+    expect(validateSignInPassword('')).toBe('Enter your password.');
+    expect(validateSignInPassword('x')).toBeNull();
+  });
+});
+
+describe('usernames', () => {
+  it('normalises case, spaces and a leading @', () => {
+    expect(normalizeUsername('  @Aina_K ')).toBe('aina_k');
+  });
+
+  it('enforces length, first letter and allowed characters', () => {
+    expect(validateUsername('')).toBe('Choose a username.');
+    expect(validateUsername('ab')).toBe('Use 3 to 20 characters.');
+    expect(validateUsername('a'.repeat(21))).toBe('Use 3 to 20 characters.');
+    expect(validateUsername('1aina')).toBe('Start with a letter.');
+    expect(validateUsername('aina.k')).toBe('Use only letters, numbers and underscores.');
+    expect(validateUsername('@Aina_K2')).toBeNull();
+  });
+});
+
+describe('profile fields', () => {
+  it('validates the full name', () => {
+    expect(validateFullName('  ')).toBe('Enter your full name.');
+    expect(validateFullName('A')).toBe('Your name looks too short.');
+    expect(validateFullName('Aina Kamal')).toBeNull();
+  });
+
+  it('requires free text when the job title is Other', () => {
+    expect(validateJobTitle(null, '')).toBe('Choose your job title.');
+    expect(validateJobTitle('Other', ' ')).toBe('Enter your job title.');
+    expect(validateJobTitle('Other', 'Key Account Lead')).toBeNull();
+    expect(validateJobTitle('Sales Executive', '')).toBeNull();
+  });
+
+  it('collects errors for a whole draft', () => {
+    const errors = validateProfile({ fullName: '', username: 'x', jobTitle: null, jobTitleOther: '' });
+    expect(Object.keys(errors).sort()).toEqual(['fullName', 'jobTitle', 'username']);
+    expect(hasErrors(errors)).toBe(true);
+    expect(hasErrors({})).toBe(false);
+  });
+
+  it('cleans a valid draft and drops Other text when not needed', () => {
+    expect(
+      cleanProfile({ fullName: ' Aina   Kamal ', username: '@Aina', jobTitle: 'Team Lead', jobTitleOther: 'ignored' }),
+    ).toEqual({ fullName: 'Aina Kamal', username: 'aina', jobTitle: 'Team Lead', jobTitleOther: null });
+    expect(
+      cleanProfile({ fullName: 'Aina', username: 'aina', jobTitle: 'Other', jobTitleOther: ' Key  Accounts ' }).jobTitleOther,
+    ).toBe('Key Accounts');
+  });
+
+  it('shows the free-text title for Other', () => {
+    expect(displayJobTitle({ jobTitle: 'Other', jobTitleOther: 'Key Accounts' })).toBe('Key Accounts');
+    expect(displayJobTitle({ jobTitle: 'Director', jobTitleOther: null })).toBe('Director');
+  });
+
+  it('takes the first name', () => {
+    expect(firstName('  Nur  Aina Kamal')).toBe('Nur');
+  });
+});
+
+describe('friendlyError', () => {
+  it('maps Firebase codes to plain messages', () => {
+    expect(friendlyError({ code: 'auth/invalid-credential' })).toBe('The email or password is not correct.');
+    expect(friendlyError({ code: 'auth/email-already-in-use' })).toMatch(/already exists/);
+    expect(friendlyError(new UsernameTakenError())).toBe('That username is already taken.');
+  });
+
+  it('falls back to a generic message', () => {
+    expect(friendlyError(new Error('boom'))).toBe('Something went wrong. Please try again.');
+    expect(friendlyError(null)).toBe('Something went wrong. Please try again.');
+  });
+});
+
+describe('resolveGate', () => {
+  const base = { authStatus: 'signedIn', profileStatus: 'ready', orgId: null, signingUp: false } as const;
+
+  it('waits while auth or profile loads', () => {
+    expect(resolveGate({ ...base, authStatus: 'loading' })).toBe('loading');
+    expect(resolveGate({ ...base, profileStatus: 'loading' })).toBe('loading');
+  });
+
+  it('routes signed-out users and users mid sign-up to the auth screens', () => {
+    expect(resolveGate({ ...base, authStatus: 'signedOut' })).toBe('signedOut');
+    expect(resolveGate({ ...base, profileStatus: 'missing', signingUp: true })).toBe('signedOut');
+  });
+
+  it('asks for a profile, then an organisation', () => {
+    expect(resolveGate({ ...base, profileStatus: 'missing' })).toBe('needsProfile');
+    expect(resolveGate(base)).toBe('needsOrg');
+    expect(resolveGate({ ...base, orgId: 'org1' })).toBe('ready');
+  });
+
+  it('reports a profile that failed to load', () => {
+    expect(resolveGate({ ...base, profileStatus: 'error' })).toBe('error');
+  });
+});
+
+describe('parseUserProfile', () => {
+  const data = {
+    fullName: 'Aina Kamal',
+    username: 'aina',
+    email: 'aina@example.com',
+    jobTitle: 'Sales Executive',
+    jobTitleOther: null,
+    orgId: null,
+    schemaVersion: 1,
+  };
+
+  it('reads a valid document', () => {
+    expect(parseUserProfile('u1', data)).toEqual({ uid: 'u1', ...data });
+  });
+
+  it('rejects missing or broken documents', () => {
+    expect(parseUserProfile('u1', undefined)).toBeNull();
+    expect(parseUserProfile('u1', { ...data, jobTitle: 'Astronaut' })).toBeNull();
+    expect(parseUserProfile('u1', { ...data, fullName: 5 })).toBeNull();
+  });
+
+  it('treats an empty orgId as no organisation', () => {
+    expect(parseUserProfile('u1', { ...data, orgId: '' })?.orgId).toBeNull();
+  });
+});

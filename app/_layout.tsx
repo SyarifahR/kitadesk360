@@ -13,6 +13,9 @@ import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { LoadingScreen } from '@/features/auth/components/LoadingScreen';
+import { ProfileErrorScreen } from '@/features/auth/components/ProfileErrorScreen';
+import { useGate, useSessionListener } from '@/features/auth/useSessionListener';
 import { NotConfiguredScreen } from '@/features/setup/NotConfiguredScreen';
 import { firebaseConfigStatus } from '@/lib/firebaseConfig';
 import { colors } from '@/theme';
@@ -39,12 +42,34 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <StatusBar style="light" />
         {firebaseConfigStatus.configured ? (
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
+          <AppNavigator />
         ) : (
           <NotConfiguredScreen missing={firebaseConfigStatus.missing} />
         )}
       </SafeAreaProvider>
     </GestureHandlerRootView>
+  );
+}
+
+function AppNavigator() {
+  useSessionListener();
+  const gate = useGate();
+
+  if (gate === 'loading') return <LoadingScreen />;
+  if (gate === 'error') return <ProfileErrorScreen />;
+
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+      <Stack.Protected guard={gate === 'signedOut'}>
+        <Stack.Screen name="(auth)" />
+      </Stack.Protected>
+      <Stack.Protected guard={gate === 'needsProfile'}>
+        <Stack.Screen name="complete-profile" />
+      </Stack.Protected>
+      <Stack.Protected guard={gate === 'needsOrg' || gate === 'ready'}>
+        <Stack.Screen name="index" />
+      </Stack.Protected>
+    </Stack>
   );
 }
 

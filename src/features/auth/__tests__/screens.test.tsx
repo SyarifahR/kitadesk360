@@ -1,0 +1,131 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+
+import { useSession } from '@/store/session';
+
+import { createAccount, createProfile, requestPasswordReset, sendVerification, signIn } from '../api';
+import { UsernameTakenError } from '../logic';
+import { ForgotPasswordScreen } from '../screens/ForgotPasswordScreen';
+import { SignInScreen } from '../screens/SignInScreen';
+import { SignUpScreen } from '../screens/SignUpScreen';
+
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: jest.fn(() => true) },
+}));
+
+jest.mock('@/config/demo', () => ({
+  demoLogins: [{ key: 'head', label: 'Try as Head', email: 'head@demo.test', password: 'demo-pass-1' }],
+}));
+
+jest.mock('../api', () => ({
+  signIn: jest.fn(() => Promise.resolve()),
+  createAccount: jest.fn(() => Promise.resolve()),
+  createProfile: jest.fn(() => Promise.resolve()),
+  sendVerification: jest.fn(() => Promise.resolve()),
+  requestPasswordReset: jest.fn(() => Promise.resolve()),
+}));
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  useSession.setState({ signingUp: false, pendingProfile: null });
+});
+
+describe('SignInScreen', () => {
+  it('shows field errors and does not call Firebase when empty', async () => {
+    await render(<SignInScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
+    expect(screen.getByText('Enter your email address.')).toBeTruthy();
+    expect(screen.getByText('Enter your password.')).toBeTruthy();
+    expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it('signs in with what was typed', async () => {
+    await render(<SignInScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'Aina@Example.com');
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'sales2026');
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
+    expect(signIn).toHaveBeenCalledWith('Aina@Example.com', 'sales2026');
+  });
+
+  it('shows a friendly message when Firebase rejects the login', async () => {
+    jest.mocked(signIn).mockRejectedValueOnce({ code: 'auth/invalid-credential' });
+    await render(<SignInScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'aina@example.com');
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'wrong');
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByText('The email or password is not correct.')).toBeTruthy();
+  });
+
+  it('offers demo logins with the reset note', async () => {
+    await render(<SignInScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Try as Head' }));
+    expect(signIn).toHaveBeenCalledWith('head@demo.test', 'demo-pass-1');
+    expect(screen.getByText('Demo data resets regularly.')).toBeTruthy();
+  });
+});
+
+async function fillSignUp() {
+  await fireEvent.changeText(screen.getByLabelText('Email'), 'aina@example.com');
+  await fireEvent.changeText(screen.getByLabelText('Password'), 'sales2026');
+  await fireEvent.changeText(screen.getByLabelText('Full name'), 'Aina Kamal');
+  await fireEvent.changeText(screen.getByLabelText('Username'), 'aina');
+  await fireEvent.press(screen.getByRole('button', { name: 'Sales Executive' }));
+}
+
+describe('SignUpScreen', () => {
+  it('validates every field before creating an account', async () => {
+    await render(<SignUpScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Create account' }));
+    expect(screen.getByText('Enter your email address.')).toBeTruthy();
+    expect(screen.getByText('Choose your job title.')).toBeTruthy();
+    expect(createAccount).not.toHaveBeenCalled();
+  });
+
+  it('creates the account, sends verification and saves the profile', async () => {
+    await render(<SignUpScreen />);
+    await fillSignUp();
+    await fireEvent.press(screen.getByRole('button', { name: 'Create account' }));
+    await waitFor(() => expect(createProfile).toHaveBeenCalled());
+    expect(createAccount).toHaveBeenCalledWith('aina@example.com', 'sales2026');
+    expect(sendVerification).toHaveBeenCalled();
+    expect(createProfile).toHaveBeenCalledWith({
+      fullName: 'Aina Kamal',
+      username: 'aina',
+      jobTitle: 'Sales Executive',
+      jobTitleOther: null,
+    });
+    expect(useSession.getState().signingUp).toBe(false);
+    expect(useSession.getState().pendingProfile).toBeNull();
+  });
+
+  it('keeps the draft for the profile screen when the username is taken', async () => {
+    jest.mocked(createProfile).mockRejectedValueOnce(new UsernameTakenError());
+    await render(<SignUpScreen />);
+    await fillSignUp();
+    await fireEvent.press(screen.getByRole('button', { name: 'Create account' }));
+    await waitFor(() => expect(useSession.getState().pendingProfile).not.toBeNull());
+    const pending = useSession.getState().pendingProfile;
+    expect(pending?.errors.username).toBe('That username is already taken.');
+    expect(pending?.draft.fullName).toBe('Aina Kamal');
+    expect(useSession.getState().signingUp).toBe(false);
+  });
+
+  it('stays on the form when the email is already used', async () => {
+    jest.mocked(createAccount).mockRejectedValueOnce({ code: 'auth/email-already-in-use' });
+    await render(<SignUpScreen />);
+    await fillSignUp();
+    await fireEvent.press(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByText(/already exists/)).toBeTruthy();
+    expect(createProfile).not.toHaveBeenCalled();
+    expect(useSession.getState().signingUp).toBe(false);
+  });
+});
+
+describe('ForgotPasswordScreen', () => {
+  it('shows the same message whether or not the account exists', async () => {
+    jest.mocked(requestPasswordReset).mockRejectedValueOnce({ code: 'auth/user-not-found' });
+    await render(<ForgotPasswordScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'nobody@example.com');
+    await fireEvent.press(screen.getByRole('button', { name: 'Send reset link' }));
+    expect(await screen.findByText(/If an account exists for that email/)).toBeTruthy();
+  });
+});

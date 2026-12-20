@@ -1,0 +1,61 @@
+import { onAuthStateChanged } from 'firebase/auth';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { useEffect } from 'react';
+
+import { getFirebase } from '@/lib/firebase';
+import { useSession } from '@/store/session';
+
+import { USERS } from './api';
+import { resolveGate } from './logic';
+import { parseUserProfile } from './profile';
+
+export function useSessionListener() {
+  const retryCount = useSession((s) => s.retryCount);
+
+  useEffect(() => {
+    const { auth, db } = getFirebase();
+    const store = useSession.getState();
+    let stopProfile: (() => void) | null = null;
+
+    const stopAuth = onAuthStateChanged(auth, (user) => {
+      stopProfile?.();
+      stopProfile = null;
+
+      if (!user) {
+        store.setSignedOut();
+        return;
+      }
+
+      store.setUser({ uid: user.uid, email: user.email, emailVerified: user.emailVerified });
+      stopProfile = onSnapshot(
+        doc(db, USERS, user.uid),
+        { includeMetadataChanges: true },
+        (snap) => {
+          if (!snap.exists()) {
+            if (!snap.metadata.fromCache) store.setProfile(null, 'missing');
+            return;
+          }
+          const profile = parseUserProfile(user.uid, snap.data());
+          store.setProfile(profile, profile ? 'ready' : 'error');
+        },
+        () => store.setProfile(null, 'error'),
+      );
+    });
+
+    return () => {
+      stopAuth();
+      stopProfile?.();
+    };
+  }, [retryCount]);
+}
+
+export function useGate() {
+  return useSession((s) =>
+    resolveGate({
+      authStatus: s.authStatus,
+      profileStatus: s.profileStatus,
+      orgId: s.profile?.orgId,
+      signingUp: s.signingUp,
+    }),
+  );
+}
