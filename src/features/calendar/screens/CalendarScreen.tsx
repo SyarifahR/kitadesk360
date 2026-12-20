@@ -1,15 +1,247 @@
-import { Card, EmptyState, GradientHeader, Screen } from '@/components';
+import { MaterialIcons } from '@expo/vector-icons';
+import { router, useIsFocused } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, View } from 'react-native';
+
+import { AppText, Card, DropdownPill, FormMessage, GradientHeader, HeaderIconButton, Screen, TextButton } from '@/components';
+import { listenToClosedItems, listenToOpenItems } from '@/features/items/api';
+import { ItemRow } from '@/features/items/components/ItemRow';
+import { Segmented } from '@/features/items/components/ItemFilters';
+import { dateKey, toInstant, type Item } from '@/features/items/logic';
+import { useMembers } from '@/features/organisation/useMembers';
+import { useNow } from '@/lib/useNow';
+import { usePendingDelete } from '@/store/pendingDelete';
+import { useSession } from '@/store/session';
+import { layout, makeStyles, spacing, useColors } from '@/theme';
+
+import { MonthGrid } from '../components/MonthGrid';
+import { HOUR_HEIGHT, TimeGrid } from '../components/TimeGrid';
+import { WeekHeader } from '../components/WeekHeader';
+import {
+  CALENDAR_VIEWS,
+  calendarViewLabels,
+  itemsByDay,
+  longDayLabel,
+  matchesPerson,
+  minutesOf,
+  rangeTitle,
+  shiftAnchor,
+  weekKeys,
+  type CalendarView,
+  type PersonFilter,
+} from '../logic';
+
+type Loaded = { key: string; open: Item[] | null; closed: Item[] | null; error: boolean };
+
+function useCalendarItems(orgId: string | null, uid: string | null, withClosed: boolean) {
+  const key = `${orgId}:${uid}`;
+  const [state, setState] = useState<Loaded>({ key: '', open: null, closed: null, error: false });
+
+  useEffect(() => {
+    if (!orgId || !uid) return undefined;
+    const onError = () => setState((s) => ({ ...s, key, error: true }));
+    return listenToOpenItems(orgId, uid, (open) => setState((s) => ({ ...(s.key === key ? s : { closed: null }), key, open, error: false })), onError);
+  }, [orgId, uid, key]);
+
+  useEffect(() => {
+    if (!orgId || !uid || !withClosed) return undefined;
+    const onError = () => setState((s) => ({ ...s, key, error: true }));
+    return listenToClosedItems(orgId, uid, (closed) => setState((s) => ({ ...(s.key === key ? s : { open: null }), key, closed, error: false })), onError);
+  }, [orgId, uid, key, withClosed]);
+
+  const current = state.key === key;
+  const items = useMemo(() => (current && state.open ? [...state.open, ...(state.closed ?? [])] : null), [current, state.open, state.closed]);
+  return { items, error: current && state.error };
+}
 
 export function CalendarScreen() {
+  const colors = useColors();
+  const styles = useStyles();
+  const org = useSession((s) => s.org);
+  const uid = useSession((s) => s.user?.uid ?? null);
+  const pendingId = usePendingDelete((s) => s.pending?.item.id ?? null);
+  const focused = useIsFocused();
+  const now = useNow();
+  const { members, byUid } = useMembers(org?.id ?? null);
+  const timeZone = org?.timeZone ?? 'Asia/Kuala_Lumpur';
+  const todayKey = dateKey(now, timeZone);
+  const [view, setView] = useState<CalendarView>('week');
+  const [anchor, setAnchor] = useState(todayKey);
+  const [person, setPerson] = useState<PersonFilter>('all');
+  const { items, error } = useCalendarItems(org?.id ?? null, uid, focused);
+
+  const byDay = useMemo(() => {
+    if (!items || !uid) return new Map<string, Item[]>();
+    return itemsByDay(
+      items.filter((i) => i.id !== pendingId && matchesPerson(i, person, uid)),
+      timeZone,
+    );
+  }, [items, uid, pendingId, person, timeZone]);
+
+  const counts = useMemo(() => new Map([...byDay].map(([k, list]) => [k, list.length])), [byDay]);
+
+  const personOptions = useMemo(() => {
+    const others = (members ?? []).filter((m) => m.uid !== uid).sort((a, b) => a.fullName.localeCompare(b.fullName));
+    return [
+      { value: 'all' as PersonFilter, label: 'Everyone' },
+      { value: 'mine' as PersonFilter, label: 'Only mine' },
+      ...others.map((m) => ({ value: `member:${m.uid}` as PersonFilter, label: m.fullName })),
+    ];
+  }, [members, uid]);
+
+  if (!org || !uid) return null;
+
+  const workStart = minutesOf(org.workingHours.start);
+  const workEnd = Math.max(workStart, minutesOf(org.workingHours.end));
+  const dayStart = toInstant(todayKey, '00:00', timeZone) ?? now;
+  const nowMinutes = Math.max(0, Math.min(24 * 60, (now - dayStart) / 60_000));
+  const nameOf = (u: string) => byUid.get(u)?.fullName;
+  const days = view === 'week' ? weekKeys(anchor) : [anchor];
+  const showingToday = view === 'week' ? days.includes(todayKey) : anchor === todayKey;
+
+  const addAt = (date: string, time?: string) =>
+    router.push({ pathname: '/item/new', params: time ? { date, time } : { date } });
+  const openItem = (item: Item) => router.push({ pathname: '/item/[id]', params: { id: item.id } });
+  const move = (direction: 1 | -1) => setAnchor((a) => shiftAnchor(view, a, direction));
+  const pickDay = (day: string) => {
+    setAnchor(day);
+    setView('day');
+  };
+
+  const header = (
+    <GradientHeader
+      title="Calendar"
+      subtitle={org.name}
+      right={<HeaderIconButton icon="add" label="Add an item" onPress={() => addAt(anchor)} />}
+    />
+  );
+
+  const pinned = (
+    <>
+      <View style={styles.toolbar}>
+        <View style={styles.flex}>
+          <Segmented
+            small
+            label="Calendar view"
+            value={view}
+            options={CALENDAR_VIEWS.map((v) => ({ value: v, label: calendarViewLabels[v] }))}
+            onChange={setView}
+          />
+        </View>
+        <DropdownPill label="Show" icon="person-outline" value={person} options={personOptions} active={person !== 'all'} onChange={setPerson} />
+      </View>
+      <View style={styles.toolbar}>
+        <Pressable
+          onPress={() => move(-1)}
+          accessibilityRole="button"
+          accessibilityLabel={`Previous ${view}`}
+          style={({ pressed }) => [styles.arrow, pressed && styles.pressed]}
+        >
+          <MaterialIcons name="chevron-left" size={26} color={colors.textPrimary} aria-hidden />
+        </Pressable>
+        <AppText variant="label" accessibilityRole="header" numberOfLines={1} style={styles.title}>
+          {rangeTitle(view, anchor)}
+        </AppText>
+        <Pressable
+          onPress={() => move(1)}
+          accessibilityRole="button"
+          accessibilityLabel={`Next ${view}`}
+          style={({ pressed }) => [styles.arrow, pressed && styles.pressed]}
+        >
+          <MaterialIcons name="chevron-right" size={26} color={colors.textPrimary} aria-hidden />
+        </Pressable>
+        <TextButton label="Today" onPress={() => setAnchor(todayKey)} disabled={showingToday} />
+      </View>
+      {view === 'week' ? <WeekHeader days={days} todayKey={todayKey} counts={counts} onPick={pickDay} /> : null}
+    </>
+  );
+
+  const selectedItems = byDay.get(anchor) ?? [];
+  const scrollToY = view === 'month' ? 0 : spacing.lg + Math.max(0, (workStart / 60 - 0.5) * HOUR_HEIGHT);
+
   return (
-    <Screen bottomInset={false} header={<GradientHeader title="Calendar" subtitle="Day, week and month views." />}>
-      <Card>
-        <EmptyState
-          icon="calendar-month"
-          title="The calendar is coming"
-          message="You will see the team's appointments, meetings and tasks here after the next build steps."
+    <Screen bottomInset={false} header={header} pinned={pinned} scrollToY={scrollToY} scrollKey={view}>
+      <FormMessage message={error ? 'Could not load the calendar. Check your connection.' : null} />
+      {view === 'month' ? (
+        <>
+          <MonthGrid anchor={anchor} selected={anchor} todayKey={todayKey} byDay={byDay} onSelect={setAnchor} />
+          <Card style={styles.agenda}>
+            <View style={styles.agendaHead}>
+              <AppText variant="h3" accessibilityRole="header" style={styles.flex}>
+                {anchor === todayKey ? `Today, ${longDayLabel(anchor)}` : longDayLabel(anchor)}
+              </AppText>
+              <TextButton label="Add" icon="add" onPress={() => addAt(anchor)} />
+            </View>
+            {selectedItems.length === 0 ? (
+              <AppText variant="bodySmall" color={colors.textSecondary}>
+                {items ? 'Nothing on this day.' : 'Loading…'}
+              </AppText>
+            ) : (
+              selectedItems.map((item) => (
+                <ItemRow
+                  key={item.id}
+                  item={item}
+                  timeZone={timeZone}
+                  now={now}
+                  byUid={byUid}
+                  showDate={false}
+                  showPeople
+                  canToggle={false}
+                  onPress={() => openItem(item)}
+                  onToggleDone={() => undefined}
+                />
+              ))
+            )}
+          </Card>
+        </>
+      ) : (
+        <TimeGrid
+          days={days}
+          byDay={byDay}
+          timeZone={timeZone}
+          todayKey={todayKey}
+          nowMinutes={nowMinutes}
+          workStart={workStart}
+          workEnd={workEnd}
+          compact={view === 'week'}
+          nameOf={nameOf}
+          onSlot={addAt}
+          onOpen={openItem}
         />
-      </Card>
+      )}
     </Screen>
   );
 }
+
+const useStyles = makeStyles((colors) => ({
+  flex: {
+    flex: 1,
+  },
+  toolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  arrow: {
+    width: layout.minTouchTarget,
+    height: layout.minTouchTarget,
+    borderRadius: layout.minTouchTarget / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressed: {
+    backgroundColor: colors.primaryLight,
+  },
+  title: {
+    flex: 1,
+    textAlign: 'center',
+  },
+  agenda: {
+    gap: spacing.sm,
+  },
+  agendaHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+}));

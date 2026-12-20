@@ -1,6 +1,6 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, useWindowDimensions, View, type HostInstance } from 'react-native';
+import { type HostInstance, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
@@ -28,6 +28,7 @@ export function DropdownPill<T extends string>({ label, value, options, onChange
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
   const selected = options.find((o) => o.value === value)?.label ?? value;
+  const maxMenuHeight = Math.round(height * 0.5);
 
   const close = () => {
     setOpen(false);
@@ -39,7 +40,7 @@ export function DropdownPill<T extends string>({ label, value, options, onChange
     ref.current?.measureInWindow((x, y, _w, h) => {
       const left = Math.max(spacing.sm, Math.min(x, width - MENU_WIDTH - spacing.sm));
       const room = height - (y + h) - spacing.lg;
-      const menuHeight = options.length * layout.minTouchTarget + spacing.sm;
+      const menuHeight = Math.min(options.length * layout.minTouchTarget + spacing.sm, maxMenuHeight);
       const top = room >= menuHeight ? y + h + spacing.xs : Math.max(spacing.lg, y - menuHeight - spacing.xs);
       setAnchor({ x: left, y: top });
     });
@@ -70,25 +71,27 @@ export function DropdownPill<T extends string>({ label, value, options, onChange
       <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close list" />
         {open ? (
-          <View style={[styles.menu, anchor ? { left: anchor.x, top: anchor.y } : styles.measuring]} accessibilityLabel={label}>
-            {options.map((o) => {
-              const isSelected = o.value === value;
-              return (
-                <Pressable
-                  key={o.value}
-                  onPress={() => choose(o.value)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected }}
-                  accessibilityLabel={o.label}
-                  style={({ pressed }) => [styles.option, (pressed || isSelected) && styles.optionSelected]}
-                >
-                  <AppText variant="label" color={isSelected ? colors.primary : colors.textPrimary} style={styles.text}>
-                    {o.label}
-                  </AppText>
-                  {isSelected ? <MaterialIcons name="check" size={18} color={colors.primary} aria-hidden /> : null}
-                </Pressable>
-              );
-            })}
+          <View style={[styles.menu, anchor ? { left: anchor.x, top: anchor.y } : styles.measuring, { maxHeight: maxMenuHeight }]} accessibilityLabel={label}>
+            <ScrollView bounces={false}>
+              {options.map((o) => {
+                const isSelected = o.value === value;
+                return (
+                  <Pressable
+                    key={o.value}
+                    onPress={() => choose(o.value)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
+                    accessibilityLabel={o.label}
+                    style={({ pressed }) => [styles.option, (pressed || isSelected) && styles.optionSelected]}
+                  >
+                    <AppText variant="label" color={isSelected ? colors.primary : colors.textPrimary} style={styles.text}>
+                      {o.label}
+                    </AppText>
+                    {isSelected ? <MaterialIcons name="check" size={18} color={colors.primary} aria-hidden /> : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           </View>
         ) : null}
       </Modal>
@@ -137,6 +140,8 @@ const useStyles = makeStyles((colors) => ({
     minHeight: layout.minTouchTarget,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
     paddingHorizontal: spacing.md,
     borderRadius: radius.control,
   },

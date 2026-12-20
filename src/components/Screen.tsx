@@ -12,13 +12,15 @@ type Props = {
   pinned?: ReactNode;
   pinnedFlush?: boolean;
   scrollY?: SharedValue<number>;
+  scrollToY?: number;
+  scrollKey?: string;
   children: ReactNode;
   scroll?: boolean;
   wide?: boolean;
   bottomInset?: boolean;
 };
 
-export function Screen({ header, pinned, pinnedFlush = false, scrollY, children, scroll = true, wide = false, bottomInset = true }: Props) {
+export function Screen({ header, pinned, pinnedFlush = false, scrollY, scrollToY, scrollKey = '', children, scroll = true, wide = false, bottomInset = true }: Props) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const ownScrollY = useSharedValue(0);
@@ -26,6 +28,12 @@ export function Screen({ header, pinned, pinnedFlush = false, scrollY, children,
   const [pinnedHeight, setPinnedHeight] = useState(0);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const scrollRef = useRef<ScrollViewInstance>(null);
+  const pendingScroll = useRef<number | null>(null);
+
+  useEffect(() => {
+    pendingScroll.current = scrollToY ?? null;
+    if (scrollToY != null) scrollRef.current?.scrollTo({ y: scrollToY, animated: false });
+  }, [scrollToY, scrollKey]);
 
   useEffect(() => {
     if (!scroll) return undefined;
@@ -82,6 +90,13 @@ export function Screen({ header, pinned, pinnedFlush = false, scrollY, children,
             keyboardShouldPersistTaps="handled"
             scrollEventThrottle={16}
             onScroll={onScroll}
+            onContentSizeChange={(_w, h) => {
+              const y = pendingScroll.current;
+              if (y != null && h > y) {
+                pendingScroll.current = null;
+                scrollRef.current?.scrollTo({ y, animated: false });
+              }
+            }}
           >
             {body}
           </Animated.ScrollView>
