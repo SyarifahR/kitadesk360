@@ -75,6 +75,7 @@ export async function createOrganisation(name: string, profile: UserProfile): Pr
       tx.set(codeRef, { orgId: orgRef.id, orgName, createdAt: serverTimestamp(), schemaVersion: ORG_SCHEMA_VERSION });
       tx.set(doc(orgRef, MEMBERS, profile.uid), {
         ...person(profile),
+        ...(profile.photo ? { photo: profile.photo } : {}),
         permission: 'owner',
         joinedAt: serverTimestamp(),
         schemaVersion: ORG_SCHEMA_VERSION,

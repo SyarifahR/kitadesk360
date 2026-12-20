@@ -1,55 +1,111 @@
-const fs = require('fs');
 const path = require('path');
-const { Resvg } = require('@resvg/resvg-js');
+const sharp = require('sharp');
 
 const root = path.resolve(__dirname, '..');
 const brandDir = path.join(root, 'assets', 'brand');
 const imagesDir = path.join(root, 'assets', 'images');
 
-const NAVY = '#0B1F4D';
-const WHITE = '#FFFFFF';
+const NAVY = { r: 11, g: 31, b: 77 };
+const SOFT_EDGE_START = 22;
+const SOFT_EDGE_END = 80;
 
-const source = fs.readFileSync(path.join(brandDir, 'handshake-mark.svg'), 'utf8');
-const inner = source.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
-
-function markInColour(colour, idSuffix) {
-  return inner
-    .replace('fill="#FFFFFF">', `fill="${colour}">`)
-    .replace(/kd-cuts/g, `kd-cuts-${idSuffix}`);
+async function readRaw(file) {
+  const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height };
 }
 
-function compose({ size, background, colour, markWidth, cornerRadius = 0, id }) {
-  const offset = (size - markWidth) / 2;
-  const bg = background
-    ? `<rect width="${size}" height="${size}" rx="${cornerRadius}" fill="${background}"/>`
-    : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">${bg}<svg x="${offset}" y="${offset}" width="${markWidth}" height="${markWidth}" viewBox="0 0 512 512">${markInColour(colour, id)}</svg></svg>`;
+function borderColour({ data, width, height }) {
+  const samples = [];
+  for (let x = 0; x < width; x += 7) {
+    samples.push((0 * width + x) * 3, ((height - 1) * width + x) * 3);
+  }
+  for (let y = 0; y < height; y += 7) {
+    samples.push((y * width) * 3, (y * width + width - 1) * 3);
+  }
+  const channel = (offset) => {
+    const values = samples.map((i) => data[i + offset]).sort((a, b) => a - b);
+    return values[Math.floor(values.length / 2)];
+  };
+  return { r: channel(0), g: channel(1), b: channel(2) };
 }
 
-function writeSvg(name, svg) {
-  fs.writeFileSync(path.join(brandDir, name), svg + '\n');
+async function removeBackground(file) {
+  const image = await readRaw(file);
+  const bg = borderColour(image);
+  const out = Buffer.alloc(image.width * image.height * 4);
+  for (let i = 0, j = 0; i < image.data.length; i += 3, j += 4) {
+    const r = image.data[i];
+    const g = image.data[i + 1];
+    const b = image.data[i + 2];
+    const distance = Math.hypot(r - bg.r, g - bg.g, b - bg.b);
+    const alpha = Math.min(1, Math.max(0, (distance - SOFT_EDGE_START) / (SOFT_EDGE_END - SOFT_EDGE_START)));
+    const unmix = (value, base) =>
+      alpha === 0 ? 0 : Math.round(Math.min(255, Math.max(0, (value - base * (1 - alpha)) / alpha)));
+    out[j] = unmix(r, bg.r);
+    out[j + 1] = unmix(g, bg.g);
+    out[j + 2] = unmix(b, bg.b);
+    out[j + 3] = Math.round(alpha * 255);
+  }
+  return sharp(out, { raw: { width: image.width, height: image.height, channels: 4 } }).png().toBuffer();
 }
 
-function writePng(name, svg) {
-  const png = new Resvg(svg, { background: 'rgba(0,0,0,0)' }).render().asPng();
-  fs.writeFileSync(path.join(imagesDir, name), png);
+async function trimmed(buffer) {
+  return sharp(buffer).trim({ threshold: 1 }).png().toBuffer();
 }
 
-writeSvg('handshake-mark-navy.svg', source.replace(/fill="#FFFFFF">\s*<g transform/, `fill="${NAVY}">\n    <g transform`));
+async function fit(buffer, size) {
+  return sharp(buffer)
+    .resize(size, size, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .png()
+    .toBuffer();
+}
 
-const appIcon = compose({ size: 1024, background: NAVY, colour: WHITE, markWidth: 820, id: 'icon' });
-writeSvg('app-icon.svg', appIcon);
-writePng('icon.png', appIcon);
+async function onCanvas(mark, { size, markSize, background, radius = 0 }) {
+  const markPng = await fit(mark, markSize);
+  const offset = Math.round((size - markSize) / 2);
+  const bgSvg = background
+    ? Buffer.from(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="${size}" height="${size}" rx="${radius}" fill="rgb(${background.r},${background.g},${background.b})"/></svg>`,
+      )
+    : null;
+  const base = bgSvg
+    ? sharp(bgSvg)
+    : sharp({ create: { width: size, height: size, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } });
+  return base.composite([{ input: markPng, left: offset, top: offset }]).png().toBuffer();
+}
 
-const adaptive = compose({ size: 1024, colour: WHITE, markWidth: 560, id: 'adaptive' });
-writePng('android-icon-foreground.png', adaptive);
-writePng('android-icon-monochrome.png', adaptive);
+async function silhouette(buffer) {
+  const { data, info } = await sharp(buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = 255;
+    data[i + 1] = 255;
+    data[i + 2] = 255;
+  }
+  return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
+}
 
-writePng('splash-icon.png', compose({ size: 512, colour: WHITE, markWidth: 512, id: 'splash' }));
+async function main() {
+  const mark = await trimmed(await removeBackground(path.join(brandDir, 'kitadesk-mark-source.png')));
+  const lockup = await trimmed(await removeBackground(path.join(brandDir, 'kitadesk-lockup-source.png')));
 
-writePng(
-  'favicon.png',
-  compose({ size: 196, background: NAVY, colour: WHITE, markWidth: 176, cornerRadius: 40, id: 'favicon' }),
-);
+  await sharp(await fit(mark, 512)).toFile(path.join(brandDir, 'kitadesk-mark.png'));
+  await sharp(lockup).resize({ width: 1200 }).png().toFile(path.join(brandDir, 'kitadesk-lockup.png'));
 
-process.stdout.write('Icons generated in assets/images\n');
+  await sharp(await onCanvas(mark, { size: 1024, markSize: 800, background: NAVY })).toFile(
+    path.join(imagesDir, 'icon.png'),
+  );
+  const foreground = await onCanvas(mark, { size: 1024, markSize: 620 });
+  await sharp(foreground).toFile(path.join(imagesDir, 'android-icon-foreground.png'));
+  await sharp(await silhouette(foreground)).toFile(path.join(imagesDir, 'android-icon-monochrome.png'));
+  await sharp(await fit(mark, 512)).toFile(path.join(imagesDir, 'splash-icon.png'));
+  await sharp(await onCanvas(mark, { size: 196, markSize: 172, background: NAVY, radius: 40 })).toFile(
+    path.join(imagesDir, 'favicon.png'),
+  );
+
+  process.stdout.write('Brand images and icons generated\n');
+}
+
+main().catch((error) => {
+  process.stderr.write(`${error.message}\n`);
+  process.exit(1);
+});

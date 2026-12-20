@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { StyleSheet } from 'react-native';
 
-import { Card, GradientHeader, ListRow, Screen } from '@/components';
+import { Avatar, Card, GradientHeader, ListRow, Screen } from '@/components';
 import { SignOutButton } from '@/features/auth/components/SignOutButton';
 import { displayJobTitle } from '@/features/auth/logic';
 import { canApproveRequests, canEditOrganisation, permissionLabel } from '@/features/organisation/logic';
@@ -18,7 +18,13 @@ export function MoreScreen() {
   return (
     <Screen
       bottomInset={false}
-      header={<GradientHeader title={profile.fullName} subtitle={`@${profile.username} · ${displayJobTitle(profile)}`} />}
+      header={
+        <GradientHeader
+          title={profile.fullName}
+          subtitle={`@${profile.username} · ${displayJobTitle(profile)}`}
+          left={<Avatar name={profile.fullName} photo={profile.photo} size={56} tone="onDark" />}
+        />
+      }
     >
       <Card style={styles.list}>
         <ListRow

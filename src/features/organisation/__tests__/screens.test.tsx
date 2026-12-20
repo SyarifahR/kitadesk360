@@ -65,6 +65,7 @@ const profile: UserProfile = {
   jobTitleOther: null,
   orgId: null,
   pendingOrgId: null,
+  photo: null,
   schemaVersion: 1,
 };
 
@@ -89,7 +90,7 @@ const request: JoinRequest = {
 };
 
 function member(permission: Member['permission'], uid = 'u1'): Member {
-  return { uid, fullName: 'Hana Ismail', username: 'hana', jobTitle: 'Head of Sales', jobTitleOther: null, permission };
+  return { uid, fullName: 'Hana Ismail', username: 'hana', jobTitle: 'Head of Sales', jobTitleOther: null, permission, photo: null };
 }
 
 beforeEach(() => {

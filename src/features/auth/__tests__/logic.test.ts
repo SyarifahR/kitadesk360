@@ -5,8 +5,14 @@ import {
   friendlyError,
   hasErrors,
   normalizeUsername,
+  initials,
+  isValidPhoto,
   passwordChangeError,
+  PHOTO_MAX_CHARS,
+  PHOTO_PREFIX,
   resolveGate,
+  squareCrop,
+  toPhotoDataUrl,
   UsernameTakenError,
   validateEmail,
   validateFullName,
@@ -163,7 +169,7 @@ describe('parseUserProfile', () => {
   };
 
   it('reads a valid document', () => {
-    expect(parseUserProfile('u1', data)).toEqual({ uid: 'u1', ...data, pendingOrgId: null });
+    expect(parseUserProfile('u1', data)).toEqual({ uid: 'u1', ...data, pendingOrgId: null, photo: null });
   });
 
   it('reads a pending join request from documents saved before it existed and after', () => {
@@ -196,5 +202,29 @@ describe('password change', () => {
   it('explains a wrong current password', () => {
     expect(passwordChangeError({ code: 'auth/invalid-credential' })).toBe('Your current password is not correct.');
     expect(passwordChangeError({ code: 'auth/too-many-requests' })).toMatch(/Too many attempts/);
+  });
+});
+
+describe('profile photo', () => {
+  it('crops the middle square of a photo', () => {
+    expect(squareCrop(400, 300)).toEqual({ originX: 50, originY: 0, width: 300, height: 300 });
+    expect(squareCrop(300, 401)).toEqual({ originX: 0, originY: 50, width: 300, height: 300 });
+    expect(squareCrop(200, 200)).toBeNull();
+  });
+
+  it('builds and checks JPEG data URLs', () => {
+    expect(toPhotoDataUrl('QUJD')).toBe('data:image/jpeg;base64,QUJD');
+    expect(toPhotoDataUrl('data:image/jpeg;base64,QUJD')).toBe('data:image/jpeg;base64,QUJD');
+    expect(isValidPhoto('data:image/jpeg;base64,QUJD')).toBe(true);
+    expect(isValidPhoto('data:image/png;base64,QUJD')).toBe(false);
+    expect(isValidPhoto('data:image/jpeg;base64,<script>')).toBe(false);
+    expect(isValidPhoto(PHOTO_PREFIX + 'A'.repeat(PHOTO_MAX_CHARS))).toBe(false);
+    expect(isValidPhoto(null)).toBe(false);
+  });
+
+  it('makes initials for the avatar', () => {
+    expect(initials('Aina binti Rahman')).toBe('AR');
+    expect(initials('Testing')).toBe('T');
+    expect(initials('  ')).toBe('?');
   });
 });

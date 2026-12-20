@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import {
   AppText,
+  Avatar,
   Card,
   FormMessage,
   GradientHeader,
@@ -10,13 +11,14 @@ import {
   PrimaryButton,
   Screen,
   SecondaryButton,
+  TextButton,
   TextField,
 } from '@/components';
 import { goBack } from '@/lib/navigation';
 import { useSession } from '@/store/session';
 import { colors, spacing } from '@/theme';
 
-import { changePassword, updateProfile } from '../api';
+import { changePassword, setProfilePhoto, updateProfile } from '../api';
 import { ProfileFields } from '../components/ProfileFields';
 import { SignOutButton } from '../components/SignOutButton';
 import { VerifyEmailBanner } from '../components/VerifyEmailBanner';
@@ -33,6 +35,7 @@ import {
   type ProfileDraft,
   type ProfileErrors,
 } from '../logic';
+import { pickProfilePhoto } from '../photo';
 import type { UserProfile } from '../profile';
 
 type Message = { text: string; tone: 'success' | 'error' } | null;
@@ -86,6 +89,7 @@ function ProfileForm({ profile }: { profile: UserProfile }) {
       }
     >
       <VerifyEmailBanner />
+      <PhotoCard profile={profile} />
       <Card style={styles.card}>
         <AppText variant="h3" accessibilityRole="header">
           Your details
@@ -103,6 +107,77 @@ function ProfileForm({ profile }: { profile: UserProfile }) {
       <PasswordCard />
       <SignOutButton />
     </Screen>
+  );
+}
+
+function PhotoCard({ profile }: { profile: UserProfile }) {
+  const [busy, setBusy] = useState<'pick' | 'remove' | null>(null);
+  const [message, setMessage] = useState<Message>(null);
+
+  const choose = async () => {
+    setBusy('pick');
+    setMessage(null);
+    try {
+      const photo = await pickProfilePhoto();
+      if (photo) {
+        await setProfilePhoto(profile, photo);
+        setMessage({ text: 'Photo saved.', tone: 'success' });
+      }
+    } catch (error) {
+      setMessage({ text: friendlyError(error), tone: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const remove = async () => {
+    setBusy('remove');
+    setMessage(null);
+    try {
+      await setProfilePhoto(profile, null);
+      setMessage({ text: 'Photo removed.', tone: 'success' });
+    } catch (error) {
+      setMessage({ text: friendlyError(error), tone: 'error' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Card style={styles.card}>
+      <View style={styles.photoRow}>
+        <Avatar name={profile.fullName} photo={profile.photo} size={80} />
+        <View style={styles.photoText}>
+          <AppText variant="h3" accessibilityRole="header">
+            Profile photo
+          </AppText>
+          <AppText variant="bodySmall" color={colors.textSecondary}>
+            Optional. Your team sees it next to your name. Without one, your initials show instead.
+          </AppText>
+        </View>
+      </View>
+      <FormMessage message={message?.text ?? null} tone={message?.tone} />
+      <View style={styles.photoActions}>
+        <SecondaryButton
+          label={profile.photo ? 'Change photo' : 'Add photo'}
+          icon="add-a-photo"
+          onPress={choose}
+          loading={busy === 'pick'}
+          disabled={busy !== null}
+          style={styles.photoAction}
+        />
+        {profile.photo ? (
+          <TextButton
+            label="Remove photo"
+            icon="delete-outline"
+            onPress={remove}
+            loading={busy === 'remove'}
+            disabled={busy !== null}
+            style={styles.photoAction}
+          />
+        ) : null}
+      </View>
+    </Card>
   );
 }
 
@@ -183,5 +258,22 @@ const styles = StyleSheet.create({
   },
   email: {
     gap: spacing.xs,
+  },
+  photoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
+  },
+  photoText: {
+    flex: 1,
+    gap: spacing.xs,
+  },
+  photoActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  photoAction: {
+    flexGrow: 1,
   },
 });

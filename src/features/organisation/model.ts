@@ -1,4 +1,4 @@
-import { JOB_TITLES, type JobTitle } from '@/features/auth/logic';
+import { isValidPhoto, JOB_TITLES, type JobTitle } from '@/features/auth/logic';
 
 import { PERMISSIONS, type Permission } from './logic';
 
@@ -23,6 +23,7 @@ export type Member = {
   jobTitle: JobTitle;
   jobTitleOther: string | null;
   permission: Permission;
+  photo: string | null;
 };
 
 export type JoinRequestStatus = 'pending' | 'approved' | 'rejected';
@@ -87,7 +88,7 @@ function parsePerson(data: Data) {
 export function parseMember(uid: string, data: Data): Member | null {
   const person = parsePerson(data);
   if (!person || !isPermission(data?.permission)) return null;
-  return { uid, ...person, permission: data.permission };
+  return { uid, ...person, permission: data.permission, photo: isValidPhoto(data.photo) ? data.photo : null };
 }
 
 export function parseJoinRequest(uid: string, data: Data): JoinRequest | null {

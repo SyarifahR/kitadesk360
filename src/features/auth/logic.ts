@@ -224,3 +224,49 @@ export function passwordChangeError(error: unknown): string {
   if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') return 'Your current password is not correct.';
   return friendlyError(error);
 }
+
+export const PHOTO_SIZE = 192;
+export const PHOTO_MAX_CHARS = 60000;
+export const PHOTO_PREFIX = 'data:image/jpeg;base64,';
+
+export function squareCrop(
+  width: number,
+  height: number,
+): { originX: number; originY: number; width: number; height: number } | null {
+  if (width <= 0 || height <= 0 || width === height) return null;
+  const size = Math.min(width, height);
+  return {
+    originX: Math.floor((width - size) / 2),
+    originY: Math.floor((height - size) / 2),
+    width: size,
+    height: size,
+  };
+}
+
+export function toPhotoDataUrl(base64: string): string {
+  return PHOTO_PREFIX + base64.replace(/^data:[^,]*,/, '');
+}
+
+export function isValidPhoto(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= PHOTO_MAX_CHARS &&
+    value.startsWith(PHOTO_PREFIX) &&
+    /^[A-Za-z0-9+/=]+$/.test(value.slice(PHOTO_PREFIX.length))
+  );
+}
+
+export class PhotoTooLargeError extends Error {
+  constructor() {
+    super('That photo is too large. Try a different one.');
+    this.name = 'PhotoTooLargeError';
+  }
+}
+
+export function initials(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  const first = parts[0][0] ?? '';
+  const last = parts.length > 1 ? parts[parts.length - 1][0] ?? '' : '';
+  return (first + last).toUpperCase();
+}

@@ -6,7 +6,7 @@ import { colors, spacing } from '@/theme';
 export function LoadingScreen() {
   return (
     <View style={styles.root} accessible accessibilityLabel="Loading KitaDesk360" accessibilityRole="progressbar">
-      <LogoMark size={88} />
+      <LogoMark size={120} />
       <ActivityIndicator color={colors.white} size="large" />
     </View>
   );

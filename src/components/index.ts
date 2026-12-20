@@ -1,5 +1,6 @@
 export { AppText } from './AppText';
 export type { AppTextProps } from './AppText';
+export { Avatar } from './Avatar';
 export { BrandLockup } from './brand/BrandLockup';
 export { LogoMark } from './brand/LogoMark';
 export { PrimaryButton, SecondaryButton, TextButton } from './Button';

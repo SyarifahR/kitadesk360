@@ -9,7 +9,7 @@ import {
   signOut as firebaseSignOut,
   updatePassword,
 } from 'firebase/auth';
-import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { doc, runTransaction, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
 
 import { MEMBERS, ORGS, USERNAMES, USERS } from '@/lib/collections';
 import { getFirebase } from '@/lib/firebase';
@@ -109,4 +109,16 @@ export async function changePassword(currentPassword: string, nextPassword: stri
   if (!user.email) throw new Error('This account has no email address.');
   await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, currentPassword));
   await updatePassword(user, nextPassword);
+}
+
+export async function setProfilePhoto(profile: UserProfile, photo: string | null): Promise<void> {
+  const { db } = getFirebase();
+  const batch = writeBatch(db);
+  batch.update(doc(db, USERS, profile.uid), { photo, updatedAt: serverTimestamp() });
+  if (profile.orgId) batch.update(doc(db, ORGS, profile.orgId, MEMBERS, profile.uid), { photo });
+  await batch.commit();
+}
+
+export async function syncMemberPhoto(orgId: string, uid: string, photo: string | null): Promise<void> {
+  await updateDoc(doc(getFirebase().db, ORGS, orgId, MEMBERS, uid), { photo });
 }

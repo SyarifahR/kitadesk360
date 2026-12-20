@@ -25,3 +25,12 @@ jest.mock('expo-clipboard', () => ({
 jest.mock('expo-crypto', () => ({
   getRandomBytes: jest.fn((count) => Uint8Array.from({ length: count }, (_, i) => i)),
 }));
+
+jest.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: jest.fn(() => Promise.resolve({ canceled: true, assets: null })),
+}));
+
+jest.mock('expo-image-manipulator', () => ({
+  SaveFormat: { JPEG: 'jpeg' },
+  ImageManipulator: { manipulate: jest.fn() },
+}));

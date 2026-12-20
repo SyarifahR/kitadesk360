@@ -18,6 +18,7 @@ import { ProfileErrorScreen } from '@/features/auth/components/ProfileErrorScree
 import { useGate, useSessionListener } from '@/features/auth/useSessionListener';
 import { RemovedScreen } from '@/features/organisation/screens/RemovedScreen';
 import { useOrgListener } from '@/features/organisation/useOrgListener';
+import { usePhotoSync } from '@/features/organisation/usePhotoSync';
 import { NotConfiguredScreen } from '@/features/setup/NotConfiguredScreen';
 import { firebaseConfigStatus } from '@/lib/firebaseConfig';
 import { colors } from '@/theme';
@@ -56,6 +57,7 @@ export default function RootLayout() {
 function AppNavigator() {
   useSessionListener();
   useOrgListener();
+  usePhotoSync();
   const gate = useGate();
 
   if (gate === 'loading') return <LoadingScreen />;

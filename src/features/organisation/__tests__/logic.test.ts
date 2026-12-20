@@ -145,7 +145,15 @@ describe('parsers', () => {
   });
 
   it('parses members and rejects unknown permissions', () => {
-    expect(parseMember('u2', { ...person, permission: 'manager' })).toEqual({ uid: 'u2', ...person, permission: 'manager' });
+    expect(parseMember('u2', { ...person, permission: 'manager' })).toEqual({
+      uid: 'u2',
+      ...person,
+      permission: 'manager',
+      photo: null,
+    });
+    expect(parseMember('u2', { ...person, permission: 'member', photo: 'data:image/jpeg;base64,QUJD' })?.photo).toBe(
+      'data:image/jpeg;base64,QUJD',
+    );
     expect(parseMember('u2', { ...person, permission: 'admin' })).toBeNull();
     expect(parseMember('u2', { ...person, jobTitle: 'Boss', permission: 'member' })).toBeNull();
   });

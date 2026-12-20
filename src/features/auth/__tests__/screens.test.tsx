@@ -8,10 +8,12 @@ import {
   createProfile,
   requestPasswordReset,
   sendVerification,
+  setProfilePhoto,
   signIn,
   updateProfile,
 } from '../api';
 import { UsernameTakenError } from '../logic';
+import { pickProfilePhoto } from '../photo';
 import { ForgotPasswordScreen } from '../screens/ForgotPasswordScreen';
 import { SignInScreen } from '../screens/SignInScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
@@ -19,6 +21,10 @@ import { SignUpScreen } from '../screens/SignUpScreen';
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: jest.fn(() => true) },
+}));
+
+jest.mock('../photo', () => ({
+  pickProfilePhoto: jest.fn(() => Promise.resolve('data:image/jpeg;base64,QUJD')),
 }));
 
 jest.mock('@/config/demo', () => ({
@@ -33,6 +39,7 @@ jest.mock('../api', () => ({
   requestPasswordReset: jest.fn(() => Promise.resolve()),
   updateProfile: jest.fn(() => Promise.resolve()),
   changePassword: jest.fn(() => Promise.resolve()),
+  setProfilePhoto: jest.fn(() => Promise.resolve()),
   signOut: jest.fn(() => Promise.resolve()),
   refreshEmailVerified: jest.fn(() => Promise.resolve(true)),
 }));
@@ -153,6 +160,7 @@ describe('ProfileScreen', () => {
     jobTitleOther: null,
     orgId: 'org1',
     pendingOrgId: null,
+    photo: null,
     schemaVersion: 1,
   };
 
@@ -200,5 +208,48 @@ describe('ProfileScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Change password' }));
     expect(changePassword).toHaveBeenLastCalledWith('sales2026', 'deals2027');
     expect(await screen.findByText('Password changed.')).toBeTruthy();
+  });
+});
+
+describe('ProfileScreen photo', () => {
+  const base = {
+    uid: 'u1',
+    fullName: 'Aina Rahman',
+    username: 'aina',
+    email: 'aina@example.com',
+    jobTitle: 'Sales Executive' as const,
+    jobTitleOther: null,
+    orgId: 'org1',
+    pendingOrgId: null,
+    photo: null as string | null,
+    schemaVersion: 1,
+  };
+
+  it('lets the person add a photo, or skip it', async () => {
+    useSession.setState({ user: { uid: 'u1', email: 'aina@example.com', emailVerified: true }, profile: base });
+    await render(<ProfileScreen />);
+    expect(screen.getByText(/Optional/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Remove photo' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Add photo' }));
+    expect(pickProfilePhoto).toHaveBeenCalled();
+    expect(setProfilePhoto).toHaveBeenCalledWith(base, 'data:image/jpeg;base64,QUJD');
+    expect(await screen.findByText('Photo saved.')).toBeTruthy();
+  });
+
+  it('saves nothing when the picker is cancelled', async () => {
+    jest.mocked(pickProfilePhoto).mockResolvedValueOnce(null);
+    useSession.setState({ user: { uid: 'u1', email: 'aina@example.com', emailVerified: true }, profile: base });
+    await render(<ProfileScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Add photo' }));
+    expect(setProfilePhoto).not.toHaveBeenCalled();
+  });
+
+  it('removes an existing photo', async () => {
+    const withPhoto = { ...base, photo: 'data:image/jpeg;base64,QUJD' };
+    useSession.setState({ user: { uid: 'u1', email: 'aina@example.com', emailVerified: true }, profile: withPhoto });
+    await render(<ProfileScreen />);
+    expect(screen.getByRole('button', { name: 'Change photo' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Remove photo' }));
+    expect(setProfilePhoto).toHaveBeenCalledWith(withPhoto, null);
   });
 });

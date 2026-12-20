@@ -92,7 +92,7 @@ describe('layout components', () => {
         <Card>
           <EmptyState icon="event" title="Nothing today" message="Enjoy the quiet." actionLabel="Add item" onAction={() => {}} />
         </Card>
-        <BrandLockup tone="onLight" />
+        <BrandLockup />
       </>,
     );
     expect(screen.getByRole('header', { name: 'My Day' })).toBeTruthy();
