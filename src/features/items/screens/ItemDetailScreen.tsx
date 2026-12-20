@@ -92,6 +92,7 @@ export function ItemDetailScreen() {
   const [feedback, setFeedback] = useState('');
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [sendingFeedback, setSendingFeedback] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
     if (!org || !id) return undefined;
@@ -300,15 +301,17 @@ export function ItemDetailScreen() {
           </View>
         </Card>
       ) : null}
-      <Card style={styles.pinCard}>
+      <Card style={[styles.pinCard, collapsed && styles.pinCollapsed]}>
         <View style={styles.titleRow}>
-          <View style={[styles.typeIcon, { backgroundColor: tone.tint }]}>
-            <MaterialIcons name={typeIcons[item.type]} size={18} color={tone.solid} aria-hidden />
+          <View style={[styles.typeIcon, collapsed && styles.typeIconSmall, { backgroundColor: tone.tint }]}>
+            <MaterialIcons name={typeIcons[item.type]} size={collapsed ? 14 : 18} color={tone.solid} aria-hidden />
           </View>
-          <AppText variant="h3" accessibilityRole="header" numberOfLines={2} style={styles.flex}>
+          <AppText variant={collapsed ? 'label' : 'h3'} accessibilityRole="header" numberOfLines={collapsed ? 1 : 2} style={styles.flex}>
             {item.title}
           </AppText>
         </View>
+        {collapsed ? null : (
+          <>
         <View style={styles.chips}>
           <Chip label={statusLabels[item.status]} tone={item.status === 'done' ? 'success' : item.status === 'cancelled' ? 'neutral' : 'primary'} />
           <Chip
@@ -322,16 +325,22 @@ export function ItemDetailScreen() {
         <DetailLine icon="schedule" text={formatWhen(item, org.timeZone, now)} color={overdue ? colors.errorText : undefined} />
         {item.location ? <DetailLine icon="place" text={item.location} /> : null}
         <DetailLine icon={item.visibility === 'team' ? 'groups' : 'lock-outline'} text={visibilityText} />
+          </>
+        )}
       </Card>
     </>
   );
+  const onScrollY = (y: number) => {
+    if (!collapsed && y > 48) setCollapsed(true);
+    else if (collapsed && y < 4) setCollapsed(false);
+  };
 
   const reminderSummary = (values: readonly string[]) =>
     values.length === 0 ? 'Off' : values.length === 1 ? shortReminder[Number(values[0]) as ReminderOffset] : `${values.length} reminders`;
   const showReminders = item.assigneeUids.includes(uid) && !item.legacy;
 
   return (
-    <Screen header={header} pinned={pinned}>
+    <Screen header={header} pinned={pinned} onScrollY={onScrollY}>
       {feedbackOpen ? (
         <Card style={styles.card}>
           <TextField
@@ -487,6 +496,7 @@ export function ItemDetailScreen() {
         />
       </View>
       {canManageItem(item, uid) ? <TextButton label="Delete item" icon="delete-outline" onPress={remove} /> : null}
+      {collapsed ? <View style={styles.collapseRoom} /> : null}
     </Screen>
   );
 }
@@ -535,6 +545,17 @@ const styles = StyleSheet.create({
   pinCard: {
     gap: spacing.sm,
     padding: spacing.md,
+  },
+  pinCollapsed: {
+    paddingVertical: spacing.sm,
+  },
+  typeIconSmall: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+  },
+  collapseRoom: {
+    height: 160,
   },
   row: {
     flexDirection: 'row',

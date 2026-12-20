@@ -9,13 +9,14 @@ import { Backdrop } from './Backdrop';
 type Props = {
   header?: ReactNode;
   pinned?: ReactNode;
+  onScrollY?: (y: number) => void;
   children: ReactNode;
   scroll?: boolean;
   wide?: boolean;
   bottomInset?: boolean;
 };
 
-export function Screen({ header, pinned, children, scroll = true, wide = false, bottomInset = true }: Props) {
+export function Screen({ header, pinned, onScrollY, children, scroll = true, wide = false, bottomInset = true }: Props) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const maxWidth = wide ? layout.maxDashboardWidth : layout.maxContentWidth;
@@ -29,7 +30,14 @@ export function Screen({ header, pinned, children, scroll = true, wide = false, 
       {header}
       {pinned ? <View style={[styles.pinned, { maxWidth }]}>{pinned}</View> : null}
       {scroll ? (
-        <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+          testID="screen-scroll"
+          scrollEventThrottle={32}
+          onScroll={onScrollY ? (e) => onScrollY(e.nativeEvent.contentOffset.y) : undefined}
+        >
           {body}
         </ScrollView>
       ) : (

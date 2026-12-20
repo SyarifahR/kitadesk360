@@ -33,7 +33,7 @@ All notable changes to KitaDesk360 are listed here.
 - People involved tick their own part done, which updates their own list. The PIC and the creator see who has ticked.
 - Reminders are personal: everyone involved sets their own, and only they see them.
 - Comments are a compact chat inside each item, visible only to the people involved. Type @ to mention someone; only mentioned people are notified. You can edit or delete your own messages, and the change stays visible.
-- Headers stay fixed at the top of every screen. On an item's page, "Waiting for you" and the item summary stay fixed below the header, Status and My reminders are side-by-side dropdowns, the client tile is smaller, and comments take at most 60% of the screen.
+- Headers stay fixed at the top of every screen. On an item's page, "Waiting for you" and the item summary stay fixed below the header (the summary shrinks to its title while you scroll), Status and My reminders are side-by-side dropdowns, the client tile is smaller, and comments take at most 60% of the screen.
 - Separate pages for "My tasks" and "Team tasks".
 - Assignments now wait for the person to accept them. They appear under "Waiting for you", where you can read the details, send feedback without accepting, accept, or decline. Items you assign to yourself need no acceptance.
 - Priority order is personal: only people who accepted an item can place it in their own priority list.

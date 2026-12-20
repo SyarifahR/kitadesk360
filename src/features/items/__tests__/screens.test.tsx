@@ -412,6 +412,19 @@ describe('ItemDetailScreen', () => {
     expect(screen.queryByRole('button', { name: 'Mark Done' })).toBeNull();
   });
 
+  it('shrinks the item tile to its title while scrolling', async () => {
+    signInAs('u1', 'member');
+    showItem(item);
+    await render(<ItemDetailScreen />);
+    expect(screen.getByText('Everyone in the team can see this')).toBeTruthy();
+    const scroll = screen.getByTestId('screen-scroll');
+    await fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { y: 120 } } });
+    expect(screen.queryByText('Everyone in the team can see this')).toBeNull();
+    expect(screen.getByRole('header', { name: 'Demo with ABC' })).toBeTruthy();
+    await fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { y: 0 } } });
+    expect(screen.getByText('Everyone in the team can see this')).toBeTruthy();
+  });
+
   it('does not offer delete or decline to people involved', async () => {
     signInAs('u2', 'member');
     showItem(assigned);
