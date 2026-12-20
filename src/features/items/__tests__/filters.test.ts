@@ -42,7 +42,7 @@ const options = { now: NOW, timeZone: KL, closed: false, myUid: 'u2', nameOf: (u
 describe('filters', () => {
   it('counts active filters', () => {
     expect(activeFilterCount(EMPTY_FILTERS)).toBe(0);
-    expect(activeFilterCount({ ...EMPTY_FILTERS, people: ['u1', 'u2'], when: 'today' })).toBe(3);
+    expect(activeFilterCount({ type: 'meeting', when: 'today' })).toBe(2);
   });
 
   it('matches time windows in the organisation time zone', () => {
@@ -54,16 +54,14 @@ describe('filters', () => {
     expect(matchesWhen(item('a', { startAt: NOW - HOUR }), 'overdue', NOW, KL)).toBe(true);
   });
 
-  it('filters by person, type and priority together', () => {
+  it('filters by type and time together', () => {
     const list = [
       item('a', { assigneeUids: ['u1', 'u2'], type: 'meeting', endAt: NOW + 2 * HOUR }),
       item('b', { assigneeUids: ['u2'] }),
       item('c', { assigneeUids: ['u3'], type: 'meeting', endAt: NOW + 2 * HOUR, priority: 'urgent' }),
     ];
-    expect(applyFilters(list, { ...EMPTY_FILTERS, people: ['u2'] }, NOW, KL).map((i) => i.id)).toEqual(['a', 'b']);
-    expect(applyFilters(list, { ...EMPTY_FILTERS, types: ['meeting'], priorities: ['urgent'] }, NOW, KL).map((i) => i.id)).toEqual([
-      'c',
-    ]);
+    expect(applyFilters(list, { ...EMPTY_FILTERS, type: 'meeting' }, NOW, KL).map((i) => i.id)).toEqual(['a', 'c']);
+    expect(applyFilters([...list, item('d', { type: 'meeting', startAt: NOW - 3 * HOUR, endAt: NOW - 2 * HOUR })], { type: 'meeting', when: 'overdue' }, NOW, KL).map((i) => i.id)).toEqual(['d']);
   });
 });
 

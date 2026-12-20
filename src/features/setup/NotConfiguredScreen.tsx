@@ -18,6 +18,7 @@ export function NotConfiguredScreen({ missing }: Props) {
         <GradientHeader
           title="Firebase is not configured"
           subtitle="KitaDesk360 needs its Firebase settings before anyone can sign in."
+          logo={false}
           left={<LogoMark size={48} />}
         />
       }

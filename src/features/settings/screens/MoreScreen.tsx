@@ -20,6 +20,7 @@ export function MoreScreen() {
       bottomInset={false}
       header={
         <GradientHeader
+          logo={false}
           title={profile.fullName}
           subtitle={`@${profile.username} · ${displayJobTitle(profile)}`}
           left={<Avatar name={profile.fullName} photo={profile.photo} size={56} tone="onDark" />}

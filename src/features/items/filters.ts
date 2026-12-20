@@ -9,9 +9,7 @@ import {
   ITEM_TYPES,
   typeLabels,
   type Item,
-  type ItemStatus,
   type ItemType,
-  type Priority,
 } from './logic';
 
 export const WHEN_FILTERS = ['any', 'overdue', 'today', 'week', 'next7', 'later'] as const;
@@ -29,30 +27,17 @@ export const whenLabels: Record<WhenFilter, string> = {
 export const GROUP_BY = ['person', 'date', 'type'] as const;
 export type GroupBy = (typeof GROUP_BY)[number];
 
-export const groupByLabels: Record<GroupBy, string> = {
-  person: 'Person',
-  date: 'Date',
-  type: 'Type',
-};
+export type TypeFilter = ItemType | 'all';
 
 export type ItemFilters = {
-  people: string[];
-  types: ItemType[];
-  priorities: Priority[];
-  statuses: ItemStatus[];
+  type: TypeFilter;
   when: WhenFilter;
 };
 
-export const EMPTY_FILTERS: ItemFilters = { people: [], types: [], priorities: [], statuses: [], when: 'any' };
+export const EMPTY_FILTERS: ItemFilters = { type: 'all', when: 'any' };
 
 export function activeFilterCount(filters: ItemFilters): number {
-  return (
-    filters.people.length +
-    filters.types.length +
-    filters.priorities.length +
-    filters.statuses.length +
-    (filters.when === 'any' ? 0 : 1)
-  );
+  return (filters.type === 'all' ? 0 : 1) + (filters.when === 'any' ? 0 : 1);
 }
 
 function dayStart(ms: number, timeZone: string): number {
@@ -78,12 +63,7 @@ export function matchesWhen(item: Item, when: WhenFilter, now: number, timeZone:
 
 export function applyFilters(items: Item[], filters: ItemFilters, now: number, timeZone: string): Item[] {
   return items.filter(
-    (item) =>
-      (filters.people.length === 0 || item.assigneeUids.some((u) => filters.people.includes(u))) &&
-      (filters.types.length === 0 || filters.types.includes(item.type)) &&
-      (filters.priorities.length === 0 || filters.priorities.includes(item.priority)) &&
-      (filters.statuses.length === 0 || filters.statuses.includes(item.status)) &&
-      matchesWhen(item, filters.when, now, timeZone),
+    (item) => (filters.type === 'all' || item.type === filters.type) && matchesWhen(item, filters.when, now, timeZone),
   );
 }
 

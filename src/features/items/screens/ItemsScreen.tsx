@@ -1,7 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -14,11 +14,10 @@ import { useSession } from '@/store/session';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { listenToClosedItems, listenToOpenItems, upgradeItems, upgradeLegacyItems } from '../api';
-import { Board } from '../components/Board';
-import { FilterBar, FilterSheet, type ListView, type Scope, type ViewMode } from '../components/ItemFilters';
+import { FilterBar, type ListView, type Scope } from '../components/ItemFilters';
 import { ItemMenu, type MenuAction, type RankContext } from '../components/ItemMenu';
 import { ItemRow } from '../components/ItemRow';
-import { applyFilters, EMPTY_FILTERS, groupItems, type GroupBy, type ItemFilters, type ItemGroup } from '../filters';
+import { activeFilterCount, applyFilters, EMPTY_FILTERS, groupItems, type ItemFilters, type ItemGroup } from '../filters';
 import {
   awaitingUids,
   canRankItem,
@@ -31,21 +30,13 @@ import {
   isOpen,
   isOverdue,
   type Item,
-  type ItemStatus,
 } from '../logic';
 import { sortByRank } from '../ranking';
 import { useItemActions } from '../useItemActions';
 
-const MODES: Record<Scope, readonly ViewMode[]> = {
-  mine: ['list', 'ranked', 'board'],
-  team: ['list', 'board'],
-};
-
 const TITLES: Record<Scope, string> = { mine: 'My tasks', team: 'Team tasks' };
 
 const SINGLE_DAY_GROUPS = ['today', 'tomorrow'];
-const BOARD_GAP = spacing.md;
-const MIN_COLUMN = 240;
 
 type Query = { key: string; items: Item[] | null; error: boolean };
 
@@ -64,38 +55,29 @@ function useItemsQuery(orgId: string | null, uid: string | null, kind: 'open' | 
   return { items: current ? result.items : null, error: current && result.error };
 }
 
-export function boardColumnWidth(windowWidth: number): { width: number; fits: boolean } {
-  const available = Math.min(windowWidth, layout.maxDashboardWidth) - layout.screenPadding * 2;
-  const third = Math.floor((available - BOARD_GAP * 2) / 3);
-  if (third >= MIN_COLUMN) return { width: third, fits: true };
-  return { width: Math.min(300, Math.round(available * 0.82)), fits: false };
-}
-
 export function ItemsScreen({ scope }: { scope: Scope }) {
   const colors = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
   const org = useSession((s) => s.org);
   const uid = useSession((s) => s.user?.uid ?? null);
   const pendingId = usePendingDelete((s) => s.pending?.item.id ?? null);
   const now = useNow();
-  const { members, byUid } = useMembers(org?.id ?? null);
+  const { byUid } = useMembers(org?.id ?? null);
   const actions = useItemActions(byUid);
-  const [mode, setMode] = useState<ViewMode>('list');
   const [view, setView] = useState<ListView>('open');
   const [filters, setFilters] = useState<ItemFilters>(EMPTY_FILTERS);
-  const [groupBy, setGroupBy] = useState<GroupBy>(scope === 'mine' ? 'date' : 'person');
-  const [sheetOpen, setSheetOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ item: Item; rank: RankContext | null } | null>(null);
   const orgId = org?.id ?? null;
-  const showClosed = mode === 'list' && view === 'closed';
+  const showClosed = view === 'closed';
   const mine = scope === 'mine';
+  const mode = mine && !showClosed ? 'ranked' : 'list';
+  const groupBy = mine ? 'date' : 'person';
   const open = useItemsQuery(orgId, uid, 'open', !showClosed || mine);
-  const closed = useItemsQuery(orgId, uid, 'closed', showClosed || mode === 'board');
+  const closed = useItemsQuery(orgId, uid, 'closed', showClosed);
 
   useEffect(() => {
     if (!orgId || !uid) return;
@@ -115,16 +97,14 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
       if (!closed.items || (mine && !open.items)) return null;
       return [...own(closed.items), ...own(open.items ?? []).filter((i) => mine && i.status === 'done')];
     }
-    if (mode !== 'board') return open.items ? own(open.items).filter((i) => isOpen(i.status)) : null;
-    if (!open.items || !closed.items) return null;
-    return [...own(open.items), ...own(closed.items).filter((i) => i.status === 'done')];
-  }, [uid, mine, showClosed, mode, open.items, closed.items]);
+    return open.items ? own(open.items).filter((i) => isOpen(i.status)) : null;
+  }, [uid, mine, showClosed, open.items, closed.items]);
   const loadError = open.error || closed.error;
 
   const visible = useMemo(() => {
     if (!items || !uid || !org) return null;
     const scoped = items.filter((i) => i.id !== pendingId && (scope === 'team' || hasAccepted(i, uid)));
-    return applyFilters(scoped, scope === 'team' ? filters : { ...filters, people: [] }, now, org.timeZone);
+    return applyFilters(scoped, filters, now, org.timeZone);
   }, [items, uid, org, pendingId, scope, filters, now]);
 
   const groups = useMemo<ItemGroup[]>(() => {
@@ -135,9 +115,9 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
       closed: view === 'closed',
       myUid: uid,
       nameOf: (u) => (u === uid ? `${byUid.get(u)?.fullName ?? 'You'} (you)` : byUid.get(u)?.fullName),
-      onlyPeople: scope === 'team' ? filters.people : [uid],
+      onlyPeople: scope === 'team' ? [] : [uid],
     });
-  }, [mode, visible, groupBy, now, org, view, uid, byUid, scope, filters.people]);
+  }, [mode, visible, groupBy, now, org, view, uid, byUid, scope]);
 
   const ranked = useMemo(
     () => (mode === 'ranked' && visible ? sortByRank(visible) : []),
@@ -247,10 +227,7 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
     setCollapsed((list) => (list.includes(key) ? list.filter((k) => k !== key) : [...list, key]));
 
   const add = () => router.push('/item/new');
-  const filtered = visible != null && items != null && visible.length === 0 && items.length > 0;
-  const board = boardColumnWidth(windowWidth);
-  const sheetStatuses: ItemStatus[] =
-    mode === 'board' ? ['todo', 'in_progress', 'done'] : showClosed ? ['done', 'cancelled'] : ['todo', 'in_progress'];
+  const filtered = visible != null && visible.length === 0 && activeFilterCount(filters) > 0;
 
   return (
     <View style={styles.root}>
@@ -260,18 +237,7 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
         subtitle={subtitle}
         right={<HeaderIconButton icon="add" label="New item" onPress={add} />}
       />
-      <FilterBar
-        modes={MODES[scope]}
-        mode={mode}
-        view={view}
-        filters={filters}
-        groupBy={groupBy}
-        byUid={byUid}
-        onMode={setMode}
-        onView={setView}
-        onFilters={setFilters}
-        onOpenSheet={() => setSheetOpen(true)}
-      />
+      <FilterBar view={view} filters={filters} onView={setView} onFilters={setFilters} />
       <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + (pendingId ? 96 : spacing.xl) }]}>
         <View style={styles.content}>
           {loadError ? <FormMessage message="Could not load items. Check your connection." /> : null}
@@ -415,22 +381,6 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
             />
           ) : null}
         </View>
-        {mode === 'board' && visible != null && visible.length > 0 ? (
-          <View style={styles.boardWrap}>
-            <Board
-              items={visible}
-              uid={uid}
-              byUid={byUid}
-              timeZone={org.timeZone}
-              now={now}
-              showPeople={scope === 'team'}
-              columnWidth={board.width}
-              onOpen={openItem}
-              onMenu={(item) => setMenu({ item, rank: null })}
-              onMove={(item, status) => run(item.id, () => actions.setStatus(item, status))}
-            />
-          </View>
-        ) : null}
         {waiting.forOthers.length > 0 ? (
           <View style={[styles.content, styles.after]}>
             <WaitingCard
@@ -462,20 +412,6 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
         rank={menu?.rank ?? null}
         onAction={onMenuAction}
         onClose={() => setMenu(null)}
-      />
-      <FilterSheet
-        visible={sheetOpen}
-        scope={scope}
-        statuses={sheetStatuses}
-        showGroupBy={mode === 'list'}
-        filters={filters}
-        groupBy={groupBy}
-        members={members ?? []}
-        myUid={uid}
-        resultCount={visible?.length ?? 0}
-        onFilters={setFilters}
-        onGroupBy={setGroupBy}
-        onClose={() => setSheetOpen(false)}
       />
     </View>
   );
@@ -575,12 +511,6 @@ const useStyles = makeStyles((colors) => ({
     borderWidth: 1,
     borderColor: colors.border,
     paddingLeft: spacing.xs,
-  },
-  boardWrap: {
-    width: '100%',
-    maxWidth: layout.maxDashboardWidth,
-    alignSelf: 'center',
-    paddingTop: spacing.md,
   },
   divider: {
     height: StyleSheet.hairlineWidth,

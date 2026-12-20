@@ -17,7 +17,6 @@ import {
   setMyDone,
   setMyReminders,
   deleteItem,
-  listenToClosedItems,
   listenToItem,
   listenToOpenItems,
   setMyRank,
@@ -509,7 +508,6 @@ describe('ItemsScreen', () => {
       return jest.fn();
     });
     await render(<ItemsScreen scope="mine" />);
-    await fireEvent.press(screen.getByRole('radio', { name: 'Priority list' }));
     const rows = screen.getAllByRole('button', { name: /^Appointment: / });
     expect(rows.map((r) => r.props.accessibilityLabel.split('.')[0])).toEqual([
       'Appointment: Demo with ABC',
@@ -529,28 +527,23 @@ describe('ItemsScreen', () => {
     expect(updateItem).not.toHaveBeenCalled();
   });
 
-  it('shows a board and changes status from the card menu', async () => {
+  it('filters by type and time from two small dropdowns, with no layout switch', async () => {
     signInAs('u1', 'member');
+    const meeting = { ...item, id: 'i7', title: 'Team huddle', type: 'meeting' as const };
     jest.mocked(listenToOpenItems).mockImplementation((_o, _u, onChange) => {
-      onChange([item]);
-      return jest.fn();
-    });
-    jest.mocked(listenToClosedItems).mockImplementation((_o, _u, onChange) => {
-      onChange([{ ...item, id: 'i9', title: 'Finished visit', status: 'done' }]);
+      onChange([item, meeting]);
       return jest.fn();
     });
     await render(<ItemsScreen scope="mine" />);
-    await fireEvent.press(screen.getByRole('radio', { name: 'Board view' }));
-    expect(screen.getByLabelText('To do, 1 items')).toBeTruthy();
-    expect(screen.getByLabelText('In progress, 0 items')).toBeTruthy();
-    expect(screen.getByLabelText('Done, 1 items')).toBeTruthy();
-    expect(screen.getByLabelText('Drag Demo with ABC to another column')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'More actions for Demo with ABC' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Mark In progress' }));
-    expect(updateItem).toHaveBeenCalledWith('org1', item, expect.objectContaining({ status: 'in_progress' }), 'u1', {
-      action: 'status',
-      summary: 'Status To do → In progress',
-    });
+    expect(screen.queryByRole('radio', { name: 'Board view' })).toBeNull();
+    expect(screen.getByLabelText('Reorder Team huddle')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Type: All types' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Meetings' }));
+    expect(screen.getByRole('button', { name: /^Meeting: Team huddle/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Appointment: / })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'When: Any time' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Overdue' }));
+    expect(screen.getByText('No items match these filters')).toBeTruthy();
   });
 
   it('only offers actions the person is allowed to take', async () => {
@@ -579,7 +572,6 @@ describe('ItemsScreen', () => {
       'Appointment: Visit Syarikat XYZ',
       'Appointment: My own call',
     ]);
-    await fireEvent.press(screen.getByRole('radio', { name: 'Priority list' }));
     expect(screen.queryByLabelText('Reorder Visit Syarikat XYZ')).toBeNull();
     expect(screen.getByLabelText('Reorder My own call')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'More actions for Visit Syarikat XYZ' }));

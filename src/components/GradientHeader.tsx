@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { headerSubtitleOpacity, layout, radius, spacing, useColors } from '@/theme';
 
 import { AppText } from './AppText';
+import { LogoMark } from './brand/LogoMark';
 
 type Props = {
   title: string;
@@ -14,9 +15,10 @@ type Props = {
   left?: ReactNode;
   right?: ReactNode;
   children?: ReactNode;
+  logo?: boolean;
 };
 
-export function GradientHeader({ title, subtitle, above, left, right, children }: Props) {
+export function GradientHeader({ title, subtitle, above, left, right, children, logo = true }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   return (
@@ -30,6 +32,7 @@ export function GradientHeader({ title, subtitle, above, left, right, children }
         {above}
         <View style={styles.row}>
           {left}
+          {logo ? <LogoMark size={44} /> : null}
           <View style={styles.titles}>
             <AppText variant="h1" color={colors.white} accessibilityRole="header">
               {title}

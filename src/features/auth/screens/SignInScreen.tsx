@@ -56,6 +56,7 @@ export function SignInScreen() {
     <Screen
       header={
         <GradientHeader
+          logo={false}
           above={<BrandLockup size="large" />}
           title="Welcome back"
           subtitle="Sign in to your sales team's workspace."
