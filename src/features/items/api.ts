@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -9,19 +10,46 @@ import {
   Timestamp,
   where,
   writeBatch,
+  type QueryConstraint,
   type Unsubscribe,
   type WriteBatch,
 } from 'firebase/firestore';
 
-import { ACTIVITY, ITEMS, ORGS } from '@/lib/collections';
+import { ACTIVITY, COMMENTS, ITEMS, NOTICES, ORGS } from '@/lib/collections';
 import { getFirebase } from '@/lib/firebase';
 
-import { OPEN_STATUSES, typeLabels, type ActivityAction, type Item, type ItemFields } from './logic';
-import { ACTIVITY_SCHEMA_VERSION, ITEM_SCHEMA_VERSION, parseItem } from './model';
+import {
+  declineFields,
+  itemFieldsOf,
+  OPEN_STATUSES,
+  STATUSES,
+  typeLabels,
+  type ActivityAction,
+  type Item,
+  type ItemFields,
+} from './logic';
+import {
+  ACTIVITY_SCHEMA_VERSION,
+  COMMENT_SCHEMA_VERSION,
+  ITEM_SCHEMA_VERSION,
+  NOTICE_SCHEMA_VERSION,
+  parseComment,
+  parseItem,
+  parseNotice,
+  type ItemComment,
+  type Notice,
+  type NoticeKind,
+} from './model';
 
-const OPEN_LIMIT = 300;
-const CLOSED_LIMIT = 100;
-const CLOSED_WINDOW_DAYS = 30;
+const LIST_LIMIT = 300;
+const COMMENT_LIMIT = 100;
+const NOTICE_LIMIT = 30;
+const NOTICE_FANOUT = 20;
+const CLOSED_STATUSES = STATUSES.filter((s) => !OPEN_STATUSES.includes(s));
+
+function db() {
+  return getFirebase().db;
+}
 
 function toFirestore(fields: ItemFields) {
   return {
@@ -34,55 +62,102 @@ function toFirestore(fields: ItemFields) {
 function addActivity(
   batch: WriteBatch,
   orgId: string,
-  entry: { actorUid: string; action: ActivityAction; itemId: string; fields: Pick<ItemFields, 'type' | 'title' | 'assigneeUid'>; summary: string },
+  entry: {
+    actorUid: string;
+    action: ActivityAction;
+    itemId: string;
+    fields: Pick<ItemFields, 'type' | 'title' | 'assigneeUids' | 'visibility' | 'viewerUids'>;
+    summary: string;
+  },
 ) {
-  const { db } = getFirebase();
-  batch.set(doc(collection(db, ORGS, orgId, ACTIVITY)), {
+  batch.set(doc(collection(db(), ORGS, orgId, ACTIVITY)), {
     actorUid: entry.actorUid,
     action: entry.action,
     itemId: entry.itemId,
     itemType: entry.fields.type,
     itemTitle: entry.fields.title,
-    assigneeUid: entry.fields.assigneeUid,
+    assigneeUids: entry.fields.assigneeUids,
+    visibility: entry.fields.visibility,
+    viewerUids: entry.fields.viewerUids,
     summary: entry.summary.slice(0, 300),
     createdAt: serverTimestamp(),
     schemaVersion: ACTIVITY_SCHEMA_VERSION,
   });
 }
 
+function addNotices(
+  batch: WriteBatch,
+  orgId: string,
+  notice: { kind: NoticeKind; fromUid: string; toUids: string[]; itemId: string; itemTitle: string; text: string },
+) {
+  const recipients = [...new Set(notice.toUids)].filter((u) => u !== notice.fromUid).slice(0, NOTICE_FANOUT);
+  for (const toUid of recipients) {
+    batch.set(doc(collection(db(), ORGS, orgId, NOTICES)), {
+      kind: notice.kind,
+      toUid,
+      fromUid: notice.fromUid,
+      itemId: notice.itemId,
+      itemTitle: notice.itemTitle,
+      text: notice.text.slice(0, 300),
+      read: false,
+      createdAt: serverTimestamp(),
+      schemaVersion: NOTICE_SCHEMA_VERSION,
+    });
+  }
+}
+
 function parseList(docs: { id: string; data: () => Record<string, unknown> }[]): Item[] {
   return docs.map((d) => parseItem(d.id, d.data())).filter((item): item is Item => item !== null);
 }
 
-export function listenToOpenItems(
+function listenMerged(
   orgId: string,
-  assigneeUid: string | null,
+  uid: string,
+  statuses: readonly string[],
   onChange: (items: Item[]) => void,
   onError: (error: unknown) => void,
 ): Unsubscribe {
-  const base = collection(getFirebase().db, ORGS, orgId, ITEMS);
-  const filters = [where('status', 'in', [...OPEN_STATUSES])];
-  if (assigneeUid) filters.push(where('assigneeUid', '==', assigneeUid));
-  return onSnapshot(query(base, ...filters, limit(OPEN_LIMIT)), (snap) => onChange(parseList(snap.docs)), onError);
+  const base = collection(db(), ORGS, orgId, ITEMS);
+  const parts: QueryConstraint[][] = [
+    [where('visibility', '==', 'team'), where('status', 'in', [...statuses])],
+    [where('viewerUids', 'array-contains', uid), where('status', 'in', [...statuses])],
+  ];
+  const results: (Item[] | null)[] = parts.map(() => null);
+  const emit = () => {
+    if (results.some((r) => r === null)) return;
+    const byId = new Map<string, Item>();
+    for (const list of results) for (const item of list ?? []) byId.set(item.id, item);
+    onChange([...byId.values()]);
+  };
+  const stops = parts.map((constraints, index) =>
+    onSnapshot(
+      query(base, ...constraints, limit(LIST_LIMIT)),
+      (snap) => {
+        results[index] = parseList(snap.docs);
+        emit();
+      },
+      onError,
+    ),
+  );
+  return () => stops.forEach((stop) => stop());
 }
 
-export function listenToRecentlyClosed(
+export function listenToOpenItems(
   orgId: string,
-  now: number,
+  uid: string,
   onChange: (items: Item[]) => void,
   onError: (error: unknown) => void,
 ): Unsubscribe {
-  const since = Timestamp.fromMillis(now - CLOSED_WINDOW_DAYS * 24 * 60 * 60 * 1000);
-  return onSnapshot(
-    query(
-      collection(getFirebase().db, ORGS, orgId, ITEMS),
-      where('updatedAt', '>=', since),
-      orderBy('updatedAt', 'desc'),
-      limit(CLOSED_LIMIT),
-    ),
-    (snap) => onChange(parseList(snap.docs).filter((item) => !OPEN_STATUSES.includes(item.status))),
-    onError,
-  );
+  return listenMerged(orgId, uid, OPEN_STATUSES, onChange, onError);
+}
+
+export function listenToClosedItems(
+  orgId: string,
+  uid: string,
+  onChange: (items: Item[]) => void,
+  onError: (error: unknown) => void,
+): Unsubscribe {
+  return listenMerged(orgId, uid, CLOSED_STATUSES, onChange, onError);
 }
 
 export function listenToItem(
@@ -92,16 +167,48 @@ export function listenToItem(
   onError: (error: unknown) => void,
 ): Unsubscribe {
   return onSnapshot(
-    doc(getFirebase().db, ORGS, orgId, ITEMS, itemId),
+    doc(db(), ORGS, orgId, ITEMS, itemId),
     (snap) => onChange(snap.exists() ? parseItem(snap.id, snap.data()) : null, snap.metadata.fromCache),
     onError,
   );
 }
 
+const upgradedOrgs = new Set<string>();
+
+export async function upgradeLegacyItems(orgId: string, uid: string): Promise<number> {
+  const key = `${orgId}:${uid}`;
+  if (upgradedOrgs.has(key)) return 0;
+  upgradedOrgs.add(key);
+  const snap = await getDocs(query(collection(db(), ORGS, orgId, ITEMS), where('schemaVersion', '==', 1), limit(LIST_LIMIT)));
+  const mine = snap.docs.filter((d) => {
+    const data = d.data();
+    return data.createdBy === uid || data.assigneeUid === uid;
+  });
+  if (mine.length === 0) return 0;
+  const batch = writeBatch(db());
+  let count = 0;
+  for (const d of mine) {
+    const item = parseItem(d.id, d.data());
+    if (!item) continue;
+    const data = d.data();
+    batch.set(d.ref, {
+      ...toFirestore(itemFieldsOf(item)),
+      createdBy: item.createdBy,
+      createdAt: data.createdAt,
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+      schemaVersion: ITEM_SCHEMA_VERSION,
+      ...(data.demo === true ? { demo: true } : {}),
+    });
+    count += 1;
+  }
+  await batch.commit();
+  return count;
+}
+
 export async function createItem(orgId: string, fields: ItemFields, actorUid: string): Promise<string> {
-  const { db } = getFirebase();
-  const ref = doc(collection(db, ORGS, orgId, ITEMS));
-  const batch = writeBatch(db);
+  const ref = doc(collection(db(), ORGS, orgId, ITEMS));
+  const batch = writeBatch(db());
   batch.set(ref, {
     ...toFirestore(fields),
     createdBy: actorUid,
@@ -117,32 +224,136 @@ export async function createItem(orgId: string, fields: ItemFields, actorUid: st
     fields,
     summary: `Created ${typeLabels[fields.type].toLowerCase()}`,
   });
+  addNotices(batch, orgId, {
+    kind: 'assigned',
+    fromUid: actorUid,
+    toUids: fields.assigneeUids,
+    itemId: ref.id,
+    itemTitle: fields.title,
+    text: `Assigned you a ${typeLabels[fields.type].toLowerCase()}`,
+  });
   await batch.commit();
   return ref.id;
 }
 
 export async function updateItem(
   orgId: string,
-  itemId: string,
+  before: Item,
   fields: ItemFields,
   actorUid: string,
   change: { action: ActivityAction; summary: string },
 ): Promise<void> {
-  const { db } = getFirebase();
-  const batch = writeBatch(db);
-  batch.update(doc(db, ORGS, orgId, ITEMS, itemId), {
+  const batch = writeBatch(db());
+  batch.update(doc(db(), ORGS, orgId, ITEMS, before.id), {
     ...toFirestore(fields),
     updatedBy: actorUid,
     updatedAt: serverTimestamp(),
   });
-  addActivity(batch, orgId, { actorUid, action: change.action, itemId, fields, summary: change.summary });
+  addActivity(batch, orgId, { actorUid, action: change.action, itemId: before.id, fields, summary: change.summary });
+  addNotices(batch, orgId, {
+    kind: 'assigned',
+    fromUid: actorUid,
+    toUids: fields.assigneeUids.filter((u) => !before.assigneeUids.includes(u)),
+    itemId: before.id,
+    itemTitle: fields.title,
+    text: `Assigned you a ${typeLabels[fields.type].toLowerCase()}`,
+  });
+  await batch.commit();
+}
+
+export async function declineItem(orgId: string, item: Item, actorUid: string, reason: string): Promise<void> {
+  const after = declineFields(itemFieldsOf(item), item.createdBy, actorUid);
+  const text = reason.trim();
+  const batch = writeBatch(db());
+  const itemRef = doc(db(), ORGS, orgId, ITEMS, item.id);
+  batch.update(itemRef, {
+    assigneeUids: after.assigneeUids,
+    declinedUids: after.declinedUids,
+    updatedBy: actorUid,
+    updatedAt: serverTimestamp(),
+  });
+  addActivity(batch, orgId, { actorUid, action: 'decline', itemId: item.id, fields: after, summary: `Declined: ${text}` });
+  batch.set(doc(collection(itemRef, COMMENTS)), {
+    authorUid: actorUid,
+    text,
+    kind: 'decline',
+    createdAt: serverTimestamp(),
+    schemaVersion: COMMENT_SCHEMA_VERSION,
+  });
+  addNotices(batch, orgId, {
+    kind: 'declined',
+    fromUid: actorUid,
+    toUids: [item.createdBy],
+    itemId: item.id,
+    itemTitle: item.title,
+    text,
+  });
+  await batch.commit();
+}
+
+export async function addComment(orgId: string, item: Item, actorUid: string, text: string): Promise<void> {
+  const body = text.trim();
+  const batch = writeBatch(db());
+  batch.set(doc(collection(db(), ORGS, orgId, ITEMS, item.id, COMMENTS)), {
+    authorUid: actorUid,
+    text: body,
+    kind: 'comment',
+    createdAt: serverTimestamp(),
+    schemaVersion: COMMENT_SCHEMA_VERSION,
+  });
+  addNotices(batch, orgId, {
+    kind: 'comment',
+    fromUid: actorUid,
+    toUids: [item.createdBy, ...item.assigneeUids],
+    itemId: item.id,
+    itemTitle: item.title,
+    text: body,
+  });
+  await batch.commit();
+}
+
+export function listenToComments(
+  orgId: string,
+  itemId: string,
+  onChange: (comments: ItemComment[]) => void,
+  onError: (error: unknown) => void,
+): Unsubscribe {
+  return onSnapshot(
+    query(collection(db(), ORGS, orgId, ITEMS, itemId, COMMENTS), orderBy('createdAt', 'asc'), limit(COMMENT_LIMIT)),
+    (snap) => onChange(snap.docs.map((d) => parseComment(d.id, d.data())).filter((c): c is ItemComment => c !== null)),
+    onError,
+  );
+}
+
+export function listenToMyNotices(
+  orgId: string,
+  uid: string,
+  onChange: (notices: Notice[]) => void,
+  onError: (error: unknown) => void,
+): Unsubscribe {
+  return onSnapshot(
+    query(collection(db(), ORGS, orgId, NOTICES), where('toUid', '==', uid), where('read', '==', false), limit(NOTICE_LIMIT)),
+    (snap) =>
+      onChange(
+        snap.docs
+          .map((d) => parseNotice(d.id, d.data()))
+          .filter((n): n is Notice => n !== null)
+          .sort((a, b) => (b.createdAt ?? Infinity) - (a.createdAt ?? Infinity)),
+      ),
+    onError,
+  );
+}
+
+export async function markNoticesRead(orgId: string, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const batch = writeBatch(db());
+  for (const id of ids) batch.update(doc(db(), ORGS, orgId, NOTICES, id), { read: true });
   await batch.commit();
 }
 
 export async function deleteItem(orgId: string, item: Item, actorUid: string): Promise<void> {
-  const { db } = getFirebase();
-  const batch = writeBatch(db);
-  batch.delete(doc(db, ORGS, orgId, ITEMS, item.id));
+  const batch = writeBatch(db());
+  batch.delete(doc(db(), ORGS, orgId, ITEMS, item.id));
   addActivity(batch, orgId, {
     actorUid,
     action: 'delete',

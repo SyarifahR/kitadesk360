@@ -6,3 +6,5 @@ export const MEMBERS = 'members';
 export const JOIN_REQUESTS = 'joinRequests';
 export const ITEMS = 'items';
 export const ACTIVITY = 'activity';
+export const COMMENTS = 'comments';
+export const NOTICES = 'notices';

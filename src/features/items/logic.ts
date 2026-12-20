@@ -17,7 +17,20 @@ export const OPEN_STATUSES: readonly ItemStatus[] = ['todo', 'in_progress'];
 export const REMINDER_OFFSETS = [0, 10, 30, 60, 1440] as const;
 export type ReminderOffset = (typeof REMINDER_OFFSETS)[number];
 
+export const VISIBILITIES = ['team', 'people', 'private'] as const;
+export type Visibility = (typeof VISIBILITIES)[number];
+
+export const visibilityLabels: Record<Visibility, string> = {
+  team: 'Everyone in the team',
+  people: 'Chosen people',
+  private: 'Only me',
+};
+
 export const ITEM_LIMITS = {
+  assignees: 20,
+  viewers: 60,
+  comment: 1000,
+  declineReason: 300,
   title: 100,
   notes: 2000,
   clientName: 100,
@@ -69,7 +82,10 @@ export type Item = {
   status: ItemStatus;
   startAt: number;
   endAt: number | null;
-  assigneeUid: string;
+  assigneeUids: string[];
+  visibility: Visibility;
+  viewerUids: string[];
+  declinedUids: string[];
   createdBy: string;
   attendeeUids: string[];
   clientName: string | null;
@@ -78,9 +94,10 @@ export type Item = {
   reminderOffsets: ReminderOffset[];
   sortOrder: number;
   demo: boolean;
+  legacy: boolean;
 };
 
-export type ItemFields = Omit<Item, 'id' | 'createdBy' | 'demo'>;
+export type ItemFields = Omit<Item, 'id' | 'createdBy' | 'demo' | 'legacy'>;
 
 export type ItemDraft = {
   type: ItemType;
@@ -91,7 +108,9 @@ export type ItemDraft = {
   date: string;
   startTime: string;
   endTime: string;
-  assigneeUid: string;
+  assigneeUids: string[];
+  visibility: Visibility;
+  sharedWithUids: string[];
   attendeeUids: string[];
   clientName: string;
   clientPhone: string;
@@ -99,7 +118,7 @@ export type ItemDraft = {
   reminderOffsets: ReminderOffset[];
 };
 
-export type ItemErrors = Partial<Record<'title' | 'notes' | 'date' | 'endTime' | 'clientName' | 'clientPhone' | 'location' | 'assigneeUid', string>>;
+export type ItemErrors = Partial<Record<'title' | 'notes' | 'date' | 'endTime' | 'clientName' | 'clientPhone' | 'location' | 'assigneeUids', string>>;
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -189,7 +208,9 @@ export function newDraft(options: {
     date,
     startTime,
     endTime: addMinutesToTime(startTime, 60),
-    assigneeUid: options.assigneeUid,
+    assigneeUids: [options.assigneeUid],
+    visibility: 'team',
+    sharedWithUids: [],
     attendeeUids: [],
     clientName: '',
     clientPhone: '',
@@ -217,7 +238,12 @@ export function itemToDraft(item: Item, timeZone: string): ItemDraft {
     date: dateKey(item.startAt, timeZone),
     startTime: timeKey(item.startAt, timeZone),
     endTime: item.endAt != null ? timeKey(item.endAt, timeZone) : addMinutesToTime(timeKey(item.startAt, timeZone), 60),
-    assigneeUid: item.assigneeUid,
+    assigneeUids: item.assigneeUids,
+    visibility: item.visibility,
+    sharedWithUids:
+      item.visibility === 'people'
+        ? item.viewerUids.filter((u) => u !== item.createdBy && !item.assigneeUids.includes(u))
+        : [],
     attendeeUids: item.attendeeUids,
     clientName: item.clientName ?? '',
     clientPhone: item.clientPhone ?? '',
@@ -249,7 +275,10 @@ export function validateItemDraft(draft: ItemDraft): ItemErrors {
   if (hasEnd(draft.type) && TIME_PATTERN.test(draft.startTime) && TIME_PATTERN.test(draft.endTime)) {
     if (draft.endTime <= draft.startTime) errors.endTime = 'End time must be after the start time.';
   }
-  if (!draft.assigneeUid) errors.assigneeUid = 'Choose who it is for.';
+  if (draft.visibility !== 'private' && draft.assigneeUids.length === 0) errors.assigneeUids = 'Choose who it is for.';
+  else if (draft.assigneeUids.length > ITEM_LIMITS.assignees) {
+    errors.assigneeUids = `Choose up to ${ITEM_LIMITS.assignees} people.`;
+  }
   if (hasClient(draft.type)) {
     if (tooLong(draft.clientName, ITEM_LIMITS.clientName)) errors.clientName = 'That name is too long.';
     if (tooLong(draft.clientPhone, ITEM_LIMITS.clientPhone)) errors.clientPhone = 'That number is too long.';
@@ -266,7 +295,24 @@ function optional(value: string): string | null {
   return trimmed ? trimmed : null;
 }
 
-export function draftToFields(draft: ItemDraft, timeZone: string, sortOrder: number): ItemFields {
+function unique(list: string[]): string[] {
+  return [...new Set(list.filter(Boolean))];
+}
+
+export function peopleFor(draft: Pick<ItemDraft, 'visibility' | 'assigneeUids' | 'sharedWithUids'>, creatorUid: string) {
+  if (draft.visibility === 'private') return { assigneeUids: [creatorUid], viewerUids: [creatorUid] };
+  const assigneeUids = unique(draft.assigneeUids).slice(0, ITEM_LIMITS.assignees);
+  const extra = draft.visibility === 'people' ? draft.sharedWithUids : [];
+  return { assigneeUids, viewerUids: unique([creatorUid, ...assigneeUids, ...extra]).slice(0, ITEM_LIMITS.viewers) };
+}
+
+export function draftToFields(
+  draft: ItemDraft,
+  timeZone: string,
+  sortOrder: number,
+  creatorUid: string,
+  declinedUids: string[] = [],
+): ItemFields {
   const startAt = toInstant(draft.date, draft.startTime, timeZone);
   if (startAt == null) throw new Error('Pick a valid date and time.');
   const endAt = hasEnd(draft.type) ? toInstant(draft.date, draft.endTime, timeZone) : null;
@@ -279,7 +325,9 @@ export function draftToFields(draft: ItemDraft, timeZone: string, sortOrder: num
     status: draft.status,
     startAt,
     endAt,
-    assigneeUid: draft.assigneeUid,
+    ...peopleFor(draft, creatorUid),
+    visibility: draft.visibility,
+    declinedUids,
     attendeeUids: hasAttendees(draft.type) ? [...new Set(draft.attendeeUids)].slice(0, ITEM_LIMITS.attendees) : [],
     clientName: hasClient(draft.type) ? optional(draft.clientName) : null,
     clientPhone: hasClient(draft.type) ? optional(draft.clientPhone) : null,
@@ -303,12 +351,40 @@ export function compareByTime(a: Item, b: Item): number {
   return a.startAt - b.startAt || priorityRank[a.priority] - priorityRank[b.priority] || a.title.localeCompare(b.title);
 }
 
-export function canEditItem(
-  item: Pick<Item, 'assigneeUid' | 'createdBy'>,
-  uid: string,
-  permission: Permission | undefined,
-): boolean {
-  return permission === 'owner' || permission === 'manager' || item.assigneeUid === uid || item.createdBy === uid;
+export function isInvolved(item: Pick<Item, 'assigneeUids' | 'createdBy'>, uid: string): boolean {
+  return item.createdBy === uid || item.assigneeUids.includes(uid);
+}
+
+export function canEditItem(item: Pick<Item, 'assigneeUids' | 'createdBy'>, uid: string): boolean {
+  return isInvolved(item, uid);
+}
+
+export function canManageItem(item: Pick<Item, 'createdBy'>, uid: string): boolean {
+  return item.createdBy === uid;
+}
+
+export function canDeclineItem(item: Pick<Item, 'assigneeUids' | 'createdBy'>, uid: string): boolean {
+  return item.createdBy !== uid && item.assigneeUids.includes(uid);
+}
+
+export function canSeeItem(item: Pick<Item, 'visibility' | 'viewerUids'>, uid: string): boolean {
+  return item.visibility === 'team' || item.viewerUids.includes(uid);
+}
+
+export function declineFields(fields: ItemFields, createdBy: string, uid: string): ItemFields {
+  const rest = fields.assigneeUids.filter((u) => u !== uid);
+  return {
+    ...fields,
+    assigneeUids: rest.length ? rest : [createdBy],
+    declinedUids: unique([...fields.declinedUids, uid]),
+  };
+}
+
+export function validateText(text: string, max: number, emptyMessage: string): string | null {
+  const trimmed = text.trim();
+  if (!trimmed) return emptyMessage;
+  if (trimmed.length > max) return `Keep it under ${max} characters.`;
+  return null;
 }
 
 export function canAssignOthers(permission: Permission | undefined): boolean {
@@ -359,7 +435,7 @@ export function telUrl(phone: string): string | null {
   return cleaned.replace(/\D/g, '').length >= 6 ? `tel:${cleaned}` : null;
 }
 
-export type ActivityAction = 'create' | 'edit' | 'status' | 'reassign' | 'delete' | 'reorder';
+export type ActivityAction = 'create' | 'edit' | 'status' | 'reassign' | 'delete' | 'reorder' | 'decline';
 
 export function describeChanges(
   before: ItemFields,
@@ -369,9 +445,15 @@ export function describeChanges(
 ): { action: ActivityAction; summary: string } {
   const parts: string[] = [];
   let action: ActivityAction = 'edit';
-  if (before.assigneeUid !== after.assigneeUid) {
-    parts.push(`reassigned from ${nameOf(before.assigneeUid)} to ${nameOf(after.assigneeUid)}`);
+  const added = after.assigneeUids.filter((u) => !before.assigneeUids.includes(u));
+  const removed = before.assigneeUids.filter((u) => !after.assigneeUids.includes(u));
+  if (added.length || removed.length) {
+    if (added.length) parts.push(`assigned to ${added.map(nameOf).join(', ')}`);
+    if (removed.length) parts.push(`removed ${removed.map(nameOf).join(', ')}`);
     action = 'reassign';
+  }
+  if (before.visibility !== after.visibility) {
+    parts.push(`visibility ${visibilityLabels[before.visibility]} → ${visibilityLabels[after.visibility]}`);
   }
   if (before.status !== after.status) {
     parts.push(`status ${statusLabels[before.status]} → ${statusLabels[after.status]}`);
@@ -402,7 +484,7 @@ function capitalise(text: string): string {
 
 export function hasChanges(before: ItemFields, after: ItemFields): boolean {
   return (Object.keys(after) as (keyof ItemFields)[]).some((key) => {
-    if (key === 'sortOrder') return false;
+    if (key === 'sortOrder' || key === 'declinedUids') return false;
     const a = before[key];
     const b = after[key];
     return Array.isArray(a) && Array.isArray(b) ? a.join() !== b.join() : a !== b;
@@ -418,7 +500,10 @@ export function itemFieldsOf(item: Item): ItemFields {
     status: item.status,
     startAt: item.startAt,
     endAt: item.endAt,
-    assigneeUid: item.assigneeUid,
+    assigneeUids: item.assigneeUids,
+    visibility: item.visibility,
+    viewerUids: item.viewerUids,
+    declinedUids: item.declinedUids,
     attendeeUids: item.attendeeUids,
     clientName: item.clientName,
     clientPhone: item.clientPhone,

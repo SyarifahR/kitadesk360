@@ -1,0 +1,104 @@
+import { activeFilterCount, applyFilters, EMPTY_FILTERS, groupItems, matchesWhen } from '../filters';
+import type { Item } from '../logic';
+
+const KL = 'Asia/Kuala_Lumpur';
+const at = (iso: string) => new Date(iso).getTime();
+const NOW = at('2026-12-21T02:00:00Z');
+const HOUR = 3600000;
+
+function item(id: string, patch: Partial<Item> = {}): Item {
+  return {
+    id,
+    type: 'task',
+    title: id,
+    notes: '',
+    priority: 'medium',
+    status: 'todo',
+    startAt: NOW + HOUR,
+    endAt: null,
+    assigneeUids: ['u1'],
+    visibility: 'team',
+    viewerUids: ['u1'],
+    declinedUids: [],
+    createdBy: 'u1',
+    attendeeUids: [],
+    clientName: null,
+    clientPhone: null,
+    location: null,
+    reminderOffsets: [],
+    sortOrder: 0,
+    demo: false,
+    legacy: false,
+    ...patch,
+  };
+}
+
+const names: Record<string, string> = { u1: 'Aina', u2: 'Ben', u3: 'Chong' };
+const options = { now: NOW, timeZone: KL, closed: false, myUid: 'u2', nameOf: (u: string) => names[u] };
+
+describe('filters', () => {
+  it('counts active filters', () => {
+    expect(activeFilterCount(EMPTY_FILTERS)).toBe(0);
+    expect(activeFilterCount({ ...EMPTY_FILTERS, people: ['u1', 'u2'], when: 'today' })).toBe(3);
+  });
+
+  it('matches time windows in the organisation time zone', () => {
+    expect(matchesWhen(item('a'), 'today', NOW, KL)).toBe(true);
+    expect(matchesWhen(item('a', { startAt: NOW + 24 * HOUR }), 'today', NOW, KL)).toBe(false);
+    expect(matchesWhen(item('a', { startAt: NOW + 5 * 24 * HOUR }), 'week', NOW, KL)).toBe(true);
+    expect(matchesWhen(item('a', { startAt: NOW + 8 * 24 * HOUR }), 'week', NOW, KL)).toBe(false);
+    expect(matchesWhen(item('a', { startAt: NOW + 8 * 24 * HOUR }), 'later', NOW, KL)).toBe(true);
+    expect(matchesWhen(item('a', { startAt: NOW - HOUR }), 'overdue', NOW, KL)).toBe(true);
+  });
+
+  it('filters by person, type and priority together', () => {
+    const list = [
+      item('a', { assigneeUids: ['u1', 'u2'], type: 'meeting', endAt: NOW + 2 * HOUR }),
+      item('b', { assigneeUids: ['u2'] }),
+      item('c', { assigneeUids: ['u3'], type: 'meeting', endAt: NOW + 2 * HOUR, priority: 'urgent' }),
+    ];
+    expect(applyFilters(list, { ...EMPTY_FILTERS, people: ['u2'] }, NOW, KL).map((i) => i.id)).toEqual(['a', 'b']);
+    expect(applyFilters(list, { ...EMPTY_FILTERS, types: ['meeting'], priorities: ['urgent'] }, NOW, KL).map((i) => i.id)).toEqual([
+      'c',
+    ]);
+  });
+});
+
+describe('groupItems', () => {
+  it('groups by person with me first, listing shared items under each person', () => {
+    const groups = groupItems(
+      [item('a', { assigneeUids: ['u1', 'u2'] }), item('b', { assigneeUids: ['u3'], startAt: NOW - HOUR })],
+      'person',
+      options,
+    );
+    expect(groups.map((g) => [g.title, g.items.map((i) => i.id), g.overdue])).toEqual([
+      ['Ben', ['a'], 0],
+      ['Aina', ['a'], 0],
+      ['Chong', ['b'], 1],
+    ]);
+  });
+
+  it('only shows the chosen people when filtering by person', () => {
+    const groups = groupItems([item('a', { assigneeUids: ['u1', 'u2'] })], 'person', { ...options, onlyPeople: ['u1'] });
+    expect(groups.map((g) => g.title)).toEqual(['Aina']);
+  });
+
+  it('groups by date with overdue first', () => {
+    const groups = groupItems(
+      [
+        item('later', { startAt: NOW + 10 * 24 * HOUR }),
+        item('today', { startAt: NOW + HOUR }),
+        item('late', { startAt: NOW - HOUR }),
+        item('tomorrow', { startAt: NOW + 24 * HOUR }),
+      ],
+      'date',
+      options,
+    );
+    expect(groups.map((g) => g.title)).toEqual(['Overdue', 'Today', 'Tomorrow', 'Later']);
+  });
+
+  it('groups by type in a fixed order', () => {
+    const groups = groupItems([item('t'), item('m', { type: 'meeting', endAt: NOW + 2 * HOUR })], 'type', options);
+    expect(groups.map((g) => g.title)).toEqual(['Meetings', 'Tasks']);
+  });
+});

@@ -4,15 +4,19 @@ import {
   PRIORITIES,
   REMINDER_OFFSETS,
   STATUSES,
+  VISIBILITIES,
   type Item,
   type ItemStatus,
   type ItemType,
   type Priority,
   type ReminderOffset,
+  type Visibility,
 } from './logic';
 
-export const ITEM_SCHEMA_VERSION = 1;
-export const ACTIVITY_SCHEMA_VERSION = 1;
+export const ITEM_SCHEMA_VERSION = 2;
+export const ACTIVITY_SCHEMA_VERSION = 2;
+export const COMMENT_SCHEMA_VERSION = 1;
+export const NOTICE_SCHEMA_VERSION = 1;
 
 type Data = Record<string, unknown> | undefined;
 
@@ -38,10 +42,15 @@ export function parseItem(id: string, data: Data): Item | null {
   const startAt = millis(data.startAt);
   if (!oneOf<ItemType>(ITEM_TYPES, data.type) || startAt == null) return null;
   const title = text(data.title);
-  const assigneeUid = text(data.assigneeUid);
   const createdBy = text(data.createdBy);
-  if (!title || !assigneeUid || !createdBy) return null;
-  const attendees = Array.isArray(data.attendeeUids) ? data.attendeeUids.filter((v): v is string => typeof v === 'string') : [];
+  if (!title || !createdBy) return null;
+  const legacy = data.schemaVersion === 1;
+  const legacyAssignee = text(data.assigneeUid);
+  const assigneeUids = legacy ? (legacyAssignee ? [legacyAssignee] : []) : strings(data.assigneeUids);
+  if (assigneeUids.length === 0) return null;
+  const visibility: Visibility = !legacy && oneOf<Visibility>(VISIBILITIES, data.visibility) ? data.visibility : 'team';
+  const viewerUids = legacy ? [...new Set([createdBy, ...assigneeUids])] : strings(data.viewerUids);
+  const attendees = strings(data.attendeeUids);
   const offsets = Array.isArray(data.reminderOffsets)
     ? REMINDER_OFFSETS.filter((o): o is ReminderOffset => (data.reminderOffsets as unknown[]).includes(o))
     : [];
@@ -54,7 +63,10 @@ export function parseItem(id: string, data: Data): Item | null {
     status: oneOf<ItemStatus>(STATUSES, data.status) ? data.status : 'todo',
     startAt,
     endAt: millis(data.endAt),
-    assigneeUid,
+    assigneeUids: assigneeUids.slice(0, ITEM_LIMITS.assignees),
+    visibility,
+    viewerUids: viewerUids.slice(0, ITEM_LIMITS.viewers),
+    declinedUids: legacy ? [] : strings(data.declinedUids),
     createdBy,
     attendeeUids: attendees.slice(0, ITEM_LIMITS.attendees),
     clientName: text(data.clientName),
@@ -63,5 +75,65 @@ export function parseItem(id: string, data: Data): Item | null {
     reminderOffsets: offsets,
     sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : 0,
     demo: data.demo === true,
+    legacy,
+  };
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v.length > 0) : [];
+}
+
+export type CommentKind = 'comment' | 'decline';
+
+export type ItemComment = {
+  id: string;
+  authorUid: string;
+  text: string;
+  kind: CommentKind;
+  createdAt: number | null;
+};
+
+export function parseComment(id: string, data: Data): ItemComment | null {
+  if (!data) return null;
+  const authorUid = text(data.authorUid);
+  const body = text(data.text);
+  if (!authorUid || !body) return null;
+  return {
+    id,
+    authorUid,
+    text: body,
+    kind: data.kind === 'decline' ? 'decline' : 'comment',
+    createdAt: millis(data.createdAt),
+  };
+}
+
+export const NOTICE_KINDS = ['assigned', 'declined', 'comment'] as const;
+export type NoticeKind = (typeof NOTICE_KINDS)[number];
+
+export type Notice = {
+  id: string;
+  kind: NoticeKind;
+  fromUid: string;
+  itemId: string;
+  itemTitle: string;
+  text: string;
+  read: boolean;
+  createdAt: number | null;
+};
+
+export function parseNotice(id: string, data: Data): Notice | null {
+  if (!data) return null;
+  const fromUid = text(data.fromUid);
+  const itemId = text(data.itemId);
+  if (!fromUid || !itemId || !oneOf<NoticeKind>(NOTICE_KINDS, data.kind)) return null;
+  return {
+    id,
+    kind: data.kind,
+    fromUid,
+    itemId,
+    itemTitle: typeof data.itemTitle === 'string' ? data.itemTitle : '',
+    text: typeof data.text === 'string' ? data.text : '',
+    read: data.read === true,
+    createdAt: millis(data.createdAt),
   };
 }

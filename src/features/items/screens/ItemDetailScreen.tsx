@@ -12,9 +12,11 @@ import {
   FormMessage,
   GradientHeader,
   HeaderIconButton,
+  PrimaryButton,
   Screen,
   SecondaryButton,
   TextButton,
+  TextField,
 } from '@/components';
 import type { IconName } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
@@ -25,13 +27,17 @@ import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 import { colors, itemTypeColors, spacing } from '@/theme';
 
-import { listenToItem, updateItem } from '../api';
+import { declineItem, listenToItem, updateItem } from '../api';
+import { CommentsCard } from '../components/CommentsCard';
 import {
+  canDeclineItem,
   canEditItem,
+  canManageItem,
   describeChanges,
   formatWhen,
   isOverdue,
   itemFieldsOf,
+  ITEM_LIMITS,
   priorityLabels,
   reminderLabels,
   STATUSES,
@@ -39,16 +45,18 @@ import {
   telUrl,
   typeIcons,
   typeLabels,
+  validateText,
   whatsappUrl,
   type Item,
   type ItemStatus,
 } from '../logic';
 
+type Message = { text: string; tone: 'error' | 'success' } | null;
+
 export function ItemDetailScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const org = useSession((s) => s.org);
-  const member = useSession((s) => s.member);
   const uid = useSession((s) => s.user?.uid ?? null);
   const schedule = usePendingDelete((s) => s.schedule);
   const pendingId = usePendingDelete((s) => s.pending?.item.id ?? null);
@@ -56,8 +64,12 @@ export function ItemDetailScreen() {
   const now = useNow();
   const [item, setItem] = useState<Item | null | undefined>(undefined);
   const [loadError, setLoadError] = useState(false);
-  const [message, setMessage] = useState<{ text: string; tone: 'error' | 'success' } | null>(null);
+  const [message, setMessage] = useState<Message>(null);
   const [busyStatus, setBusyStatus] = useState<ItemStatus | null>(null);
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState<string | null>(null);
+  const [sendingDecline, setSendingDecline] = useState(false);
 
   useEffect(() => {
     if (!org || !id) return undefined;
@@ -72,10 +84,10 @@ export function ItemDetailScreen() {
     );
   }, [org, id]);
 
-  if (!org || !member || !uid) return null;
+  if (!org || !uid) return null;
 
   const back = () => goBack('/items');
-  const editable = item ? canEditItem(item, uid, member.permission) : false;
+  const editable = item ? canEditItem(item, uid) : false;
   const header = (
     <GradientHeader
       title={item ? typeLabels[item.type] : 'Item'}
@@ -96,7 +108,15 @@ export function ItemDetailScreen() {
   if (loadError) {
     return (
       <Screen header={header}>
-        <FormMessage message="Could not load this item. Check your connection." />
+        <Card>
+          <EmptyState
+            icon="lock-outline"
+            title="You can't open this item"
+            message="It may be private, or your connection dropped."
+            actionLabel="Back to items"
+            onAction={() => router.replace('/items')}
+          />
+        </Card>
       </Screen>
     );
   }
@@ -127,10 +147,18 @@ export function ItemDetailScreen() {
   const tone = itemTypeColors[item.type];
   const overdue = isOverdue(item, now);
   const nameOf = (u: string) => (u === uid ? 'you' : (byUid.get(u)?.fullName ?? 'someone'));
-  const assignee = byUid.get(item.assigneeUid);
+  const displayName = (u: string) =>
+    u === uid ? `${byUid.get(u)?.fullName ?? 'You'} (you)` : (byUid.get(u)?.fullName ?? 'Former team member');
   const creator = byUid.get(item.createdBy);
   const call = item.clientPhone ? telUrl(item.clientPhone) : null;
   const whatsapp = item.clientPhone ? whatsappUrl(item.clientPhone) : null;
+  const declinedOnly = item.declinedUids.filter((u) => !item.assigneeUids.includes(u));
+  const visibilityText =
+    item.visibility === 'team'
+      ? 'Everyone in the team can see this'
+      : item.visibility === 'private'
+        ? 'Only visible to its creator'
+        : `Visible to ${item.viewerUids.length} ${item.viewerUids.length === 1 ? 'person' : 'people'}`;
 
   const changeStatus = async (status: ItemStatus) => {
     if (status === item.status) return;
@@ -139,12 +167,31 @@ export function ItemDetailScreen() {
     try {
       const before = itemFieldsOf(item);
       const after = { ...before, status };
-      await updateItem(org.id, item.id, after, uid, describeChanges(before, after, nameOf, org.timeZone));
+      await updateItem(org.id, item, after, uid, describeChanges(before, after, nameOf, org.timeZone));
       setMessage({ text: `Marked ${statusLabels[status].toLowerCase()}.`, tone: 'success' });
     } catch (error) {
       setMessage({ text: friendlyError(error), tone: 'error' });
     } finally {
       setBusyStatus(null);
+    }
+  };
+
+  const sendDecline = async () => {
+    const problem = validateText(reason, ITEM_LIMITS.declineReason, 'Tell the creator why, so they can reassign it.');
+    if (problem) {
+      setReasonError(problem);
+      return;
+    }
+    setSendingDecline(true);
+    try {
+      await declineItem(org.id, item, uid, reason);
+      setDeclining(false);
+      setReason('');
+      setMessage({ text: `Declined. ${creator?.fullName ?? 'The creator'} has been told.`, tone: 'success' });
+    } catch (error) {
+      setReasonError(friendlyError(error));
+    } finally {
+      setSendingDecline(false);
     }
   };
 
@@ -169,7 +216,7 @@ export function ItemDetailScreen() {
           </AppText>
         </View>
         <View style={styles.chips}>
-          <Chip label={typeLabels[item.type]} tone={item.type} />
+          <Chip label={statusLabels[item.status]} tone={item.status === 'done' ? 'success' : item.status === 'cancelled' ? 'neutral' : 'primary'} />
           <Chip
             label={`${priorityLabels[item.priority]} priority`}
             tone={item.priority === 'urgent' ? 'error' : item.priority === 'high' ? 'warning' : 'neutral'}
@@ -179,29 +226,59 @@ export function ItemDetailScreen() {
         </View>
         <DetailLine icon="schedule" text={formatWhen(item, org.timeZone, now)} color={overdue ? colors.errorText : undefined} />
         {item.location ? <DetailLine icon="place" text={item.location} /> : null}
-        <View style={styles.person}>
-          <Avatar name={assignee?.fullName ?? '?'} photo={assignee?.photo} size={36} />
-          <View style={styles.flex}>
-            <AppText variant="caption" color={colors.textSecondary}>
-              For
-            </AppText>
-            <AppText variant="label">
-              {item.assigneeUid === uid ? `${assignee?.fullName ?? 'You'} (you)` : (assignee?.fullName ?? 'Former team member')}
-            </AppText>
-          </View>
-        </View>
-        <AppText variant="caption" color={colors.textSecondary}>
-          Created by {item.createdBy === uid ? 'you' : (creator?.fullName ?? 'a former team member')}
-        </AppText>
+        <DetailLine icon={item.visibility === 'team' ? 'groups' : 'lock-outline'} text={visibilityText} />
       </Card>
 
       <Card style={styles.card}>
         <AppText variant="h3" accessibilityRole="header">
-          Status
+          Assigned to
         </AppText>
-        <View style={styles.chips}>
-          {STATUSES.map((s) =>
-            editable ? (
+        {item.assigneeUids.map((a) => (
+          <View key={a} style={styles.person}>
+            <Avatar name={byUid.get(a)?.fullName ?? '?'} photo={byUid.get(a)?.photo} size={36} />
+            <AppText variant="label" style={styles.flex}>
+              {displayName(a)}
+            </AppText>
+          </View>
+        ))}
+        {declinedOnly.length > 0 ? (
+          <AppText variant="caption" color={colors.warningText}>
+            Declined by {declinedOnly.map((u) => (u === uid ? 'you' : (byUid.get(u)?.fullName ?? 'a former member'))).join(', ')}
+          </AppText>
+        ) : null}
+        <AppText variant="caption" color={colors.textSecondary}>
+          Created by {item.createdBy === uid ? 'you' : (creator?.fullName ?? 'a former team member')}
+        </AppText>
+        {canDeclineItem(item, uid) && !declining ? (
+          <TextButton label="This isn't mine — decline" icon="undo" onPress={() => setDeclining(true)} />
+        ) : null}
+        {declining ? (
+          <View style={styles.decline}>
+            <TextField
+              label="Why are you declining?"
+              value={reason}
+              onChangeText={(v) => {
+                setReason(v);
+                setReasonError(null);
+              }}
+              error={reasonError ?? undefined}
+              helper={`${creator?.fullName ?? 'The creator'} gets a notice with your reason.`}
+              maxLength={ITEM_LIMITS.declineReason}
+              multiline
+            />
+            <PrimaryButton label="Decline and notify" icon="send" onPress={sendDecline} loading={sendingDecline} />
+            <TextButton label="Keep it" onPress={() => setDeclining(false)} disabled={sendingDecline} />
+          </View>
+        ) : null}
+      </Card>
+
+      {editable ? (
+        <Card style={styles.card}>
+          <AppText variant="h3" accessibilityRole="header">
+            Status
+          </AppText>
+          <View style={styles.chips}>
+            {STATUSES.map((s) => (
               <Chip
                 key={s}
                 label={busyStatus === s ? 'Saving…' : statusLabels[s]}
@@ -209,13 +286,11 @@ export function ItemDetailScreen() {
                 onPress={busyStatus ? undefined : () => void changeStatus(s)}
                 accessibilityLabel={`Mark ${statusLabels[s]}`}
               />
-            ) : item.status === s ? (
-              <Chip key={s} label={statusLabels[s]} selected />
-            ) : null,
-          )}
-        </View>
-        <FormMessage message={message?.text ?? null} tone={message?.tone} />
-      </Card>
+            ))}
+          </View>
+        </Card>
+      ) : null}
+      <FormMessage message={message?.text ?? null} tone={message?.tone} />
 
       {item.type === 'appointment' && (item.clientName || item.clientPhone) ? (
         <Card style={styles.card}>
@@ -226,9 +301,7 @@ export function ItemDetailScreen() {
           {item.clientPhone ? <DetailLine icon="phone" text={item.clientPhone} /> : null}
           {call || whatsapp ? (
             <View style={styles.buttons}>
-              {call ? (
-                <SecondaryButton label="Call" icon="call" onPress={() => open(call)} style={styles.flexButton} />
-              ) : null}
+              {call ? <SecondaryButton label="Call" icon="call" onPress={() => open(call)} style={styles.flexButton} /> : null}
               {whatsapp ? (
                 <SecondaryButton label="WhatsApp" icon="chat" onPress={() => open(whatsapp)} style={styles.flexButton} />
               ) : null}
@@ -237,46 +310,37 @@ export function ItemDetailScreen() {
         </Card>
       ) : null}
 
-      {item.type === 'meeting' ? (
+      {item.type === 'meeting' && item.attendeeUids.length > 0 ? (
         <Card style={styles.card}>
           <AppText variant="h3" accessibilityRole="header">
             Attendees
           </AppText>
-          {item.attendeeUids.length === 0 ? (
-            <AppText variant="bodySmall" color={colors.textSecondary}>
-              No attendees added.
-            </AppText>
-          ) : (
-            item.attendeeUids.map((a) => {
-              const m = byUid.get(a);
-              return (
-                <View key={a} style={styles.person}>
-                  <Avatar name={m?.fullName ?? '?'} photo={m?.photo} size={32} />
-                  <AppText variant="body">{m ? (a === uid ? `${m.fullName} (you)` : m.fullName) : 'Former team member'}</AppText>
-                </View>
-              );
-            })
-          )}
+          {item.attendeeUids.map((a) => (
+            <View key={a} style={styles.person}>
+              <Avatar name={byUid.get(a)?.fullName ?? '?'} photo={byUid.get(a)?.photo} size={32} />
+              <AppText variant="body">{displayName(a)}</AppText>
+            </View>
+          ))}
         </Card>
       ) : null}
 
-      {item.notes ? (
+      {item.notes || item.reminderOffsets.length ? (
         <Card style={styles.card}>
-          <AppText variant="h3" accessibilityRole="header">
-            Notes
-          </AppText>
-          <AppText variant="body">{item.notes}</AppText>
+          {item.notes ? (
+            <>
+              <AppText variant="h3" accessibilityRole="header">
+                Notes
+              </AppText>
+              <AppText variant="body">{item.notes}</AppText>
+            </>
+          ) : null}
+          {item.reminderOffsets.length ? (
+            <DetailLine icon="notifications-none" text={item.reminderOffsets.map((o) => reminderLabels[o]).join(', ')} />
+          ) : null}
         </Card>
       ) : null}
 
-      <Card style={styles.card}>
-        <AppText variant="h3" accessibilityRole="header">
-          Reminders
-        </AppText>
-        <AppText variant="bodySmall" color={colors.textSecondary}>
-          {item.reminderOffsets.length ? item.reminderOffsets.map((o) => reminderLabels[o]).join(', ') : 'No reminders'}
-        </AppText>
-      </Card>
+      {item.legacy ? null : <CommentsCard orgId={org.id} item={item} uid={uid} byUid={byUid} timeZone={org.timeZone} now={now} />}
 
       <View style={styles.buttons}>
         <SecondaryButton
@@ -286,7 +350,7 @@ export function ItemDetailScreen() {
           style={styles.flexButton}
         />
       </View>
-      {editable ? <TextButton label="Delete item" icon="delete-outline" onPress={remove} /> : null}
+      {canManageItem(item, uid) ? <TextButton label="Delete item" icon="delete-outline" onPress={remove} /> : null}
     </Screen>
   );
 }
@@ -335,6 +399,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
+  },
+  decline: {
+    gap: spacing.sm,
   },
   buttons: {
     flexDirection: 'row',

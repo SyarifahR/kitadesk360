@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { Card, EmptyState, GradientHeader, Screen } from '@/components';
 import { VerifyEmailBanner } from '@/features/auth/components/VerifyEmailBanner';
 import { firstName } from '@/features/auth/logic';
+import { NoticesCard } from '@/features/items/components/NoticesCard';
 import { JoinRequestsCard } from '@/features/organisation/components/JoinRequestsCard';
 import { canApproveRequests, permissionLabel } from '@/features/organisation/logic';
 import { useSession } from '@/store/session';
@@ -25,6 +26,7 @@ export function HomeScreen() {
       }
     >
       <VerifyEmailBanner />
+      <NoticesCard orgId={org.id} uid={profile.uid} />
       {canApproveRequests(member.permission) ? (
         <JoinRequestsCard orgId={org.id} approverUid={profile.uid} hideWhenEmpty />
       ) : null}

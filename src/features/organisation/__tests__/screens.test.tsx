@@ -39,6 +39,11 @@ jest.mock('@/features/auth/api', () => ({
   refreshEmailVerified: jest.fn(() => Promise.resolve(true)),
 }));
 
+jest.mock('@/features/items/api', () => ({
+  listenToMyNotices: jest.fn(() => jest.fn()),
+  markNoticesRead: jest.fn(() => Promise.resolve()),
+}));
+
 jest.mock('../api', () => ({
   createOrganisation: jest.fn(() => Promise.resolve('org1')),
   findOrgByCode: jest.fn(),

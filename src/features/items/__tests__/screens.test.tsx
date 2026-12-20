@@ -6,11 +6,11 @@ import type { Member, Organisation } from '@/features/organisation/model';
 import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 
-import { createItem, deleteItem, listenToItem, listenToOpenItems, updateItem } from '../api';
+import { createItem, declineItem, deleteItem, listenToItem, listenToOpenItems, updateItem } from '../api';
 import type { Item } from '../logic';
 import { ItemDetailScreen } from '../screens/ItemDetailScreen';
 import { ItemFormScreen } from '../screens/ItemFormScreen';
-import { groupOpenItems, ItemsScreen } from '../screens/ItemsScreen';
+import { ItemsScreen } from '../screens/ItemsScreen';
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: jest.fn(() => true) },
@@ -27,7 +27,11 @@ jest.mock('../api', () => ({
   deleteItem: jest.fn(() => Promise.resolve()),
   listenToItem: jest.fn(() => jest.fn()),
   listenToOpenItems: jest.fn(() => jest.fn()),
-  listenToRecentlyClosed: jest.fn(() => jest.fn()),
+  listenToClosedItems: jest.fn(() => jest.fn()),
+  upgradeLegacyItems: jest.fn(() => Promise.resolve(0)),
+  declineItem: jest.fn(() => Promise.resolve()),
+  addComment: jest.fn(() => Promise.resolve()),
+  listenToComments: jest.fn(() => jest.fn()),
 }));
 
 const KL = 'Asia/Kuala_Lumpur';
@@ -58,7 +62,10 @@ const item: Item = {
   status: 'todo',
   startAt: NOW + 86400000,
   endAt: NOW + 86400000 + 3600000,
-  assigneeUid: 'u1',
+  assigneeUids: ['u1'],
+  visibility: 'team',
+  viewerUids: ['u1'],
+  declinedUids: [],
   createdBy: 'u1',
   attendeeUids: [],
   clientName: 'Encik Ali',
@@ -67,7 +74,10 @@ const item: Item = {
   reminderOffsets: [30],
   sortOrder: 1,
   demo: false,
+  legacy: false,
 };
+
+const assigned: Item = { ...item, id: 'i2', title: 'Visit Syarikat XYZ', createdBy: 'u0', assigneeUids: ['u1', 'u2'], viewerUids: ['u0', 'u1', 'u2'] };
 
 function signInAs(uid: string, permission: Member['permission']) {
   useSession.setState({
@@ -87,18 +97,13 @@ beforeEach(() => {
   usePendingDelete.setState({ pending: null, error: null });
 });
 
-describe('groupOpenItems', () => {
-  it('puts overdue items first, then one section per day', () => {
-    const overdue = { ...item, id: 'o', startAt: NOW - 7200000, endAt: NOW - 3600000 };
-    const later = { ...item, id: 'l', startAt: NOW + 3 * 86400000, endAt: null, type: 'task' as const };
-    const sections = groupOpenItems([later, item, overdue], KL, NOW);
-    expect(sections.map((s) => [s.title, s.items.map((i) => i.id)])).toEqual([
-      ['Overdue', ['o']],
-      ['Tomorrow', ['i1']],
-      ['Wed 23 Dec', ['l']],
-    ]);
+function showItem(value: Item) {
+  jest.mocked(useLocalSearchParams).mockReturnValue({ id: value.id });
+  jest.mocked(listenToItem).mockImplementation((_o, _i, onChange) => {
+    onChange(value, false);
+    return jest.fn();
   });
-});
+}
 
 describe('ItemFormScreen', () => {
   it('needs a title before saving', async () => {
@@ -109,7 +114,7 @@ describe('ItemFormScreen', () => {
     expect(createItem).not.toHaveBeenCalled();
   });
 
-  it('creates a task for yourself and opens it', async () => {
+  it('creates a team task for yourself and opens it', async () => {
     signInAs('u1', 'member');
     await render(<ItemFormScreen mode="new" />);
     expect(screen.getByText('Managers can assign items to other people.')).toBeTruthy();
@@ -118,10 +123,49 @@ describe('ItemFormScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
     expect(createItem).toHaveBeenCalledWith(
       'org1',
-      expect.objectContaining({ type: 'task', title: 'Send quotation', priority: 'urgent', assigneeUid: 'u1', endAt: null }),
+      expect.objectContaining({
+        type: 'task',
+        title: 'Send quotation',
+        priority: 'urgent',
+        assigneeUids: ['u1'],
+        visibility: 'team',
+        viewerUids: ['u1'],
+        endAt: null,
+      }),
       'u1',
     );
     expect(router.replace).toHaveBeenCalledWith({ pathname: '/item/[id]', params: { id: 'new1' } });
+  });
+
+  it('lets a manager assign several people', async () => {
+    signInAs('u0', 'owner');
+    await render(<ItemFormScreen mode="new" />);
+    await fireEvent.changeText(screen.getByLabelText('Title'), 'Prepare tender');
+    await fireEvent.press(screen.getByRole('button', { name: /^Assigned to: / }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Aina Rahman' }));
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Ben Lim' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
+    await fireEvent.press(screen.getByRole('radio', { name: 'Visible to: Chosen people' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    expect(createItem).toHaveBeenCalledWith(
+      'org1',
+      expect.objectContaining({ assigneeUids: ['u0', 'u1', 'u2'], visibility: 'people', viewerUids: ['u0', 'u1', 'u2'] }),
+      'u0',
+    );
+  });
+
+  it('keeps a private item to yourself', async () => {
+    signInAs('u0', 'owner');
+    await render(<ItemFormScreen mode="new" />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Visible to: Only me' }));
+    expect(screen.queryByRole('button', { name: /^Assigned to: / })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Title'), 'Personal note');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    expect(createItem).toHaveBeenCalledWith(
+      'org1',
+      expect.objectContaining({ assigneeUids: ['u0'], visibility: 'private', viewerUids: ['u0'] }),
+      'u0',
+    );
   });
 
   it('shows client fields for appointments and attendees for meetings', async () => {
@@ -133,64 +177,66 @@ describe('ItemFormScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Type: Meeting' }));
     expect(screen.queryByLabelText('Client phone')).toBeNull();
     expect(screen.getByRole('button', { name: 'Attendee: Ben Lim' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^For: / })).toBeTruthy();
   });
 
   it('saves an edit with a history summary', async () => {
     signInAs('u1', 'member');
-    jest.mocked(useLocalSearchParams).mockReturnValue({ id: 'i1' });
-    jest.mocked(listenToItem).mockImplementation((_o, _i, onChange) => {
-      onChange(item, false);
-      return jest.fn();
-    });
+    showItem(item);
     await render(<ItemFormScreen mode="edit" />);
     await fireEvent.press(screen.getByRole('button', { name: 'Status: In progress' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
     expect(updateItem).toHaveBeenCalledWith(
       'org1',
-      'i1',
+      item,
       expect.objectContaining({ status: 'in_progress', title: 'Demo with ABC' }),
       'u1',
       { action: 'status', summary: 'Status To do → In progress' },
     );
   });
 
-  it('refuses to edit someone else’s item as a member', async () => {
+  it('lets an assignee edit details but not who is involved', async () => {
     signInAs('u2', 'member');
-    jest.mocked(useLocalSearchParams).mockReturnValue({ id: 'i1' });
-    jest.mocked(listenToItem).mockImplementation((_o, _i, onChange) => {
-      onChange(item, false);
-      return jest.fn();
-    });
+    showItem(assigned);
+    await render(<ItemFormScreen mode="edit" />);
+    expect(screen.queryByRole('radio', { name: 'Visible to: Only me' })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Title'), 'Visit XYZ HQ');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(updateItem).toHaveBeenCalledWith(
+      'org1',
+      assigned,
+      expect.objectContaining({ title: 'Visit XYZ HQ', assigneeUids: ['u1', 'u2'], viewerUids: ['u0', 'u1', 'u2'] }),
+      'u2',
+      expect.anything(),
+    );
+  });
+
+  it('refuses edits from anyone not involved, even the owner', async () => {
+    signInAs('u0', 'owner');
+    showItem(item);
     await render(<ItemFormScreen mode="edit" />);
     expect(screen.getByText("You can't edit this item")).toBeTruthy();
   });
 });
 
 describe('ItemDetailScreen', () => {
-  beforeEach(() => {
-    jest.mocked(useLocalSearchParams).mockReturnValue({ id: 'i1' });
-    jest.mocked(listenToItem).mockImplementation((_o, _i, onChange) => {
-      onChange(item, false);
-      return jest.fn();
-    });
-  });
-
   it('shows the item with call and WhatsApp buttons', async () => {
     signInAs('u1', 'member');
+    showItem(item);
     await render(<ItemDetailScreen />);
     expect(screen.getByRole('header', { name: 'Demo with ABC' })).toBeTruthy();
     expect(screen.getByText('Encik Ali')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Call' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'WhatsApp' })).toBeTruthy();
     expect(screen.getByText('Aina Rahman (you)')).toBeTruthy();
+    expect(screen.getByText('Everyone in the team can see this')).toBeTruthy();
   });
 
   it('marks the item done', async () => {
     signInAs('u1', 'member');
+    showItem(item);
     await render(<ItemDetailScreen />);
     await fireEvent.press(screen.getByRole('button', { name: 'Mark Done' }));
-    expect(updateItem).toHaveBeenCalledWith('org1', 'i1', expect.objectContaining({ status: 'done' }), 'u1', {
+    expect(updateItem).toHaveBeenCalledWith('org1', item, expect.objectContaining({ status: 'done' }), 'u1', {
       action: 'status',
       summary: 'Status To do → Done',
     });
@@ -201,6 +247,7 @@ describe('ItemDetailScreen', () => {
     jest.useFakeTimers();
     try {
       signInAs('u1', 'member');
+      showItem(item);
       await render(<ItemDetailScreen />);
       await fireEvent.press(screen.getByRole('button', { name: 'Delete item' }));
       expect(router.replace).toHaveBeenCalledWith('/items');
@@ -215,34 +262,74 @@ describe('ItemDetailScreen', () => {
     }
   });
 
-  it('hides editing from members who do not own the item', async () => {
-    signInAs('u2', 'member');
+  it('hides editing from people not involved, including the owner', async () => {
+    signInAs('u0', 'owner');
+    showItem(item);
     await render(<ItemDetailScreen />);
     expect(screen.queryByRole('button', { name: 'Edit item' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete item' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mark Done' })).toBeNull();
+  });
+
+  it('lets an assignee decline with a reason, but not delete', async () => {
+    signInAs('u2', 'member');
+    showItem(assigned);
+    await render(<ItemDetailScreen />);
+    expect(screen.queryByRole('button', { name: 'Delete item' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: /decline/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Decline and notify' }));
+    expect(screen.getByText('Tell the creator why, so they can reassign it.')).toBeTruthy();
+    expect(declineItem).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByLabelText('Why are you declining?'), 'This client is in my colleague’s area');
+    await fireEvent.press(screen.getByRole('button', { name: 'Decline and notify' }));
+    expect(declineItem).toHaveBeenCalledWith('org1', assigned, 'u2', 'This client is in my colleague’s area');
+    expect(await screen.findByText('Declined. Hana Ismail has been told.')).toBeTruthy();
   });
 });
 
 describe('ItemsScreen', () => {
   it('lists my open items and hides one waiting to be deleted', async () => {
     signInAs('u1', 'member');
-    jest.mocked(listenToOpenItems).mockImplementation((_o, _a, onChange) => {
-      onChange([item, { ...item, id: 'i2', title: 'Second' }]);
+    jest.mocked(listenToOpenItems).mockImplementation((_o, _u, onChange) => {
+      onChange([item, { ...item, id: 'i3', title: 'Second' }, { ...assigned, assigneeUids: ['u2'] }]);
       return jest.fn();
     });
-    usePendingDelete.setState({ pending: { item: { ...item, id: 'i2' }, orgId: 'org1', actorUid: 'u1' } });
+    usePendingDelete.setState({ pending: { item: { ...item, id: 'i3' }, orgId: 'org1', actorUid: 'u1' } });
     await render(<ItemsScreen />);
     expect(listenToOpenItems).toHaveBeenCalledWith('org1', 'u1', expect.any(Function), expect.any(Function));
     expect(screen.getByRole('button', { name: /Appointment: Demo with ABC/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Second/ })).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: 'Team' }));
-    expect(listenToOpenItems).toHaveBeenLastCalledWith('org1', null, expect.any(Function), expect.any(Function));
+    expect(screen.queryByRole('button', { name: /Visit Syarikat XYZ/ })).toBeNull();
+  });
+
+  it('groups the team view by person', async () => {
+    signInAs('u1', 'member');
+    jest.mocked(listenToOpenItems).mockImplementation((_o, _u, onChange) => {
+      onChange([item, assigned]);
+      return jest.fn();
+    });
+    await render(<ItemsScreen />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Team' }));
+    expect(screen.getByRole('button', { name: 'Aina Rahman (you), 2 items' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ben Lim, 1 item' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Ben Lim, 1 item' }));
+    expect(screen.getAllByRole('button', { name: /Visit Syarikat XYZ/ })).toHaveLength(1);
+  });
+
+  it('ticks an item done from the list', async () => {
+    signInAs('u1', 'member');
+    jest.mocked(listenToOpenItems).mockImplementation((_o, _u, onChange) => {
+      onChange([item]);
+      return jest.fn();
+    });
+    await render(<ItemsScreen />);
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Mark Demo with ABC done' }));
+    expect(updateItem).toHaveBeenCalledWith('org1', item, expect.objectContaining({ status: 'done' }), 'u1', expect.anything());
   });
 
   it('offers to add the first item', async () => {
     signInAs('u1', 'member');
-    jest.mocked(listenToOpenItems).mockImplementation((_o, _a, onChange) => {
+    jest.mocked(listenToOpenItems).mockImplementation((_o, _u, onChange) => {
       onChange([]);
       return jest.fn();
     });

@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { MaterialIcons } from '@expo/vector-icons';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import {
   AppText,
@@ -19,16 +20,18 @@ import {
 } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
 import { timeOptions } from '@/features/organisation/logic';
+import { PeopleField } from '@/features/organisation/components/PeopleField';
 import { useMembers } from '@/features/organisation/useMembers';
 import { goBack } from '@/lib/navigation';
 import { useSession } from '@/store/session';
-import { colors, spacing } from '@/theme';
+import { colors, layout, radius, spacing } from '@/theme';
 
 import { createItem, listenToItem, updateItem } from '../api';
 import {
   addMinutesToTime,
   canAssignOthers,
   canEditItem,
+  canManageItem,
   changeType,
   dateKey,
   describeChanges,
@@ -53,11 +56,22 @@ import {
   toggleValue,
   typeLabels,
   validateItemDraft,
+  VISIBILITIES,
+  visibilityLabels,
   type Item,
   type ItemDraft,
   type ItemErrors,
   type ItemType,
+  type Visibility,
 } from '../logic';
+
+const visibilityIcons = { team: 'groups', people: 'group-add', private: 'lock-outline' } as const satisfies Record<Visibility, string>;
+const visibilityShort: Record<Visibility, string> = { team: 'Team', people: 'Chosen people', private: 'Only me' };
+const visibilityHelp: Record<Visibility, string> = {
+  team: 'Everyone in the team can see it. Only the people involved can change it.',
+  people: 'Only the people involved and the people you choose can see it.',
+  private: 'Only you can see it. It stays assigned to you.',
+};
 
 type Mode = 'new' | 'edit';
 
@@ -125,11 +139,11 @@ export function ItemFormScreen({ mode }: { mode: Mode }) {
     );
   }
 
-  if (mode === 'edit' && source && !canEditItem(source, uid, member.permission)) {
+  if (mode === 'edit' && source && !canEditItem(source, uid)) {
     return (
       <Screen header={header}>
         <Card>
-          <EmptyState icon="lock-outline" title="You can't edit this item" message="Only the person it is for, its creator, or a manager can edit it." />
+          <EmptyState icon="lock-outline" title="You can't edit this item" message="Only the people it is assigned to and the person who created it can edit it." />
         </Card>
       </Screen>
     );
@@ -140,7 +154,10 @@ export function ItemFormScreen({ mode }: { mode: Mode }) {
     mode === 'edit' && source
       ? itemToDraft(source, org.timeZone)
       : source
-        ? duplicateDraft(source, org.timeZone)
+        ? {
+            ...duplicateDraft(source, org.timeZone),
+            ...(canAssignOthers(member.permission) ? {} : { assigneeUids: [uid] }),
+          }
         : newDraft({
             type: ITEM_TYPES.includes(requestedType as ItemType) ? (requestedType as ItemType) : 'task',
             now: openedAt,
@@ -160,6 +177,7 @@ export function ItemFormScreen({ mode }: { mode: Mode }) {
         timeZone={org.timeZone}
         uid={uid}
         canAssign={canAssignOthers(member.permission)}
+        canManage={mode === 'new' || (source ? canManageItem(source, uid) : true)}
       />
     </Screen>
   );
@@ -173,9 +191,10 @@ type FormProps = {
   timeZone: string;
   uid: string;
   canAssign: boolean;
+  canManage: boolean;
 };
 
-function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign }: FormProps) {
+function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canManage }: FormProps) {
   const { members, byUid } = useMembers(orgId);
   const [draft, setDraft] = useState<ItemDraft>(initial);
   const [errors, setErrors] = useState<ItemErrors>({});
@@ -188,16 +207,13 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign }: Fo
     setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
-  const assigneeOptions = useMemo(() => {
-    const list = (members ?? []).map((m) => ({ value: m.uid, label: m.uid === uid ? `${m.fullName} (you)` : m.fullName }));
-    if (!list.some((o) => o.value === draft.assigneeUid)) {
-      list.unshift({ value: draft.assigneeUid, label: draft.assigneeUid === uid ? 'You' : 'Someone not in the team' });
-    }
-    return list;
-  }, [members, uid, draft.assigneeUid]);
-
+  const creatorUid = source?.createdBy ?? uid;
   const nameOf = (id: string) => (id === uid ? 'you' : (byUid.get(id)?.fullName ?? 'someone'));
-  const assigneeName = draft.assigneeUid === uid ? 'You' : (byUid.get(draft.assigneeUid)?.fullName ?? '…');
+  const fullName = (id: string) => byUid.get(id)?.fullName ?? 'Former team member';
+  const involved = useMemo(
+    () => [...new Set([creatorUid, ...draft.assigneeUids])],
+    [creatorUid, draft.assigneeUids],
+  );
   const startOptions = timeOptions(15, draft.startTime);
   const endOptions = timeOptions(15, draft.endTime);
 
@@ -211,11 +227,15 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign }: Fo
     setMessage(null);
     setSaving(true);
     try {
-      const fields = draftToFields(draft, timeZone, source?.sortOrder ?? Date.now());
+      const computed = draftToFields(draft, timeZone, source?.sortOrder ?? Date.now(), creatorUid, source?.declinedUids ?? []);
+      const fields =
+        source && !canManage
+          ? { ...computed, assigneeUids: source.assigneeUids, viewerUids: source.viewerUids, visibility: source.visibility }
+          : computed;
       if (mode === 'edit' && source) {
         const before = itemFieldsOf(source);
         if (hasChanges(before, fields)) {
-          await updateItem(orgId, source.id, fields, uid, describeChanges(before, fields, nameOf, timeZone));
+          await updateItem(orgId, source, fields, uid, describeChanges(before, fields, nameOf, timeZone));
         }
         goBack({ pathname: '/item/[id]', params: { id: source.id } });
       } else {
@@ -288,23 +308,74 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign }: Fo
       </Card>
 
       <Card style={styles.card}>
-        {canAssign ? (
-          <SelectField
-            label="For"
-            value={draft.assigneeUid}
-            options={assigneeOptions}
-            onChange={(v) => set('assigneeUid', v)}
-            error={errors.assigneeUid}
+        {canManage ? (
+          <View style={styles.group}>
+            <AppText variant="label">Who can see it</AppText>
+            <View style={styles.segment} accessibilityRole="radiogroup">
+              {VISIBILITIES.map((v) => (
+                <Pressable
+                  key={v}
+                  onPress={() => set('visibility', v)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: draft.visibility === v }}
+                  accessibilityLabel={`Visible to: ${visibilityLabels[v]}`}
+                  style={[styles.segmentItem, draft.visibility === v && styles.segmentSelected]}
+                >
+                  <MaterialIcons
+                    name={visibilityIcons[v]}
+                    size={18}
+                    color={draft.visibility === v ? colors.textOnPrimary : colors.textSecondary}
+                    aria-hidden
+                  />
+                  <AppText
+                    variant="caption"
+                    numberOfLines={1}
+                    color={draft.visibility === v ? colors.textOnPrimary : colors.textPrimary}
+                  >
+                    {visibilityShort[v]}
+                  </AppText>
+                </Pressable>
+              ))}
+            </View>
+            <AppText variant="caption" color={colors.textSecondary}>
+              {visibilityHelp[draft.visibility]}
+            </AppText>
+          </View>
+        ) : null}
+        {draft.visibility === 'private' ? null : canManage && canAssign ? (
+          <PeopleField
+            label="Assigned to"
+            members={members}
+            value={draft.assigneeUids}
+            onChange={(v) => set('assigneeUids', v)}
+            myUid={uid}
+            error={errors.assigneeUids}
+            helper="Pick one or more people."
           />
         ) : (
           <View style={styles.group}>
-            <AppText variant="label">For</AppText>
-            <AppText variant="body">{assigneeName}</AppText>
-            <AppText variant="caption" color={colors.textSecondary}>
-              Managers can assign items to other people.
+            <AppText variant="label">Assigned to</AppText>
+            <AppText variant="body">
+              {draft.assigneeUids.map((u) => (u === uid ? 'You' : fullName(u))).join(', ')}
             </AppText>
+            {canManage ? (
+              <AppText variant="caption" color={colors.textSecondary}>
+                Managers can assign items to other people.
+              </AppText>
+            ) : null}
           </View>
         )}
+        {canManage && draft.visibility === 'people' ? (
+          <PeopleField
+            label="Also visible to"
+            members={members}
+            value={[...involved, ...draft.sharedWithUids.filter((u) => !involved.includes(u))]}
+            onChange={(v) => set('sharedWithUids', v.filter((u) => !involved.includes(u)))}
+            myUid={uid}
+            lockedUids={involved}
+            helper="The creator and the people assigned can always see it."
+          />
+        ) : null}
         <View style={styles.group}>
           <AppText variant="label">Priority</AppText>
           <View style={styles.chips}>
@@ -445,5 +516,25 @@ const styles = StyleSheet.create({
   },
   timeField: {
     flex: 1,
+  },
+  segment: {
+    flexDirection: 'row',
+    padding: 4,
+    gap: 4,
+    borderRadius: radius.control,
+    backgroundColor: colors.surfaceMuted,
+  },
+  segmentItem: {
+    flex: 1,
+    minHeight: layout.minTouchTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.xs,
+    borderRadius: radius.control - 4,
+  },
+  segmentSelected: {
+    backgroundColor: colors.primary,
   },
 });

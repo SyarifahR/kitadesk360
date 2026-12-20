@@ -1,115 +1,177 @@
 import { MaterialIcons } from '@expo/vector-icons';
+import { format } from 'date-fns';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { AppText, Chip } from '@/components';
-import { colors, itemTypeColors, layout, radius, spacing } from '@/theme';
+import { AppText, AvatarStack } from '@/components';
+import type { Member } from '@/features/organisation/model';
+import { colors, itemTypeColors, layout, spacing } from '@/theme';
 
-import { formatWhen, isOverdue, priorityLabels, statusLabels, typeIcons, typeLabels, type Item } from '../logic';
+import {
+  formatWhen,
+  isOverdue,
+  priorityLabels,
+  statusLabels,
+  typeIcons,
+  typeLabels,
+  zoned,
+  type Item,
+} from '../logic';
 
 type Props = {
   item: Item;
   timeZone: string;
   now: number;
-  assigneeName?: string;
+  byUid: Map<string, Member>;
+  showDate: boolean;
+  showPeople: boolean;
+  canToggle: boolean;
+  busy?: boolean;
   onPress: () => void;
+  onToggleDone: () => void;
 };
 
-export function ItemRow({ item, timeZone, now, assigneeName, onPress }: Props) {
+const statusIcon = {
+  todo: 'radio-button-unchecked',
+  in_progress: 'timelapse',
+  done: 'check-circle',
+  cancelled: 'cancel',
+} as const;
+
+export function timeOnly(item: Pick<Item, 'type' | 'startAt' | 'endAt'>, timeZone: string): string {
+  const start = format(zoned(item.startAt, timeZone), 'h:mm a');
+  if (item.type === 'task') return `Due ${start}`;
+  return item.endAt != null ? `${start} – ${format(zoned(item.endAt, timeZone), 'h:mm a')}` : start;
+}
+
+export function ItemRow({ item, timeZone, now, byUid, showDate, showPeople, canToggle, busy, onPress, onToggleDone }: Props) {
   const tone = itemTypeColors[item.type];
   const overdue = isOverdue(item, now);
-  const when = formatWhen(item, timeZone, now);
   const closed = item.status === 'done' || item.status === 'cancelled';
-  const flags = [
-    overdue ? 'Overdue' : null,
-    item.priority === 'urgent' || item.priority === 'high' ? `${priorityLabels[item.priority]} priority` : null,
-    item.status !== 'todo' ? statusLabels[item.status] : null,
-  ].filter(Boolean);
+  const when = showDate ? formatWhen(item, timeZone, now) : timeOnly(item, timeZone);
+  const place = item.type === 'appointment' ? [item.clientName, item.location].filter(Boolean).join(' · ') : item.location;
+  const flagged = item.priority === 'urgent' || item.priority === 'high';
+  const flagColor = item.priority === 'urgent' ? colors.errorText : colors.warningText;
+  const people = item.assigneeUids.map((u) => ({ uid: u, name: byUid.get(u)?.fullName ?? '?', photo: byUid.get(u)?.photo }));
+  const peopleNames = people.map((p) => p.name).join(', ');
+  const statusColor =
+    item.status === 'done' ? colors.successText : item.status === 'in_progress' ? colors.primary : colors.textSecondary;
 
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${typeLabels[item.type]}: ${item.title}. ${when}${assigneeName ? `. For ${assigneeName}` : ''}${flags.length ? `. ${flags.join(', ')}` : ''}`}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-    >
-      <View style={[styles.bar, { backgroundColor: tone.solid }]} />
-      <View style={[styles.icon, { backgroundColor: tone.tint }]}>
-        <MaterialIcons name={typeIcons[item.type]} size={20} color={tone.solid} aria-hidden />
-      </View>
-      <View style={styles.body}>
-        <AppText
-          variant="label"
-          numberOfLines={2}
-          color={closed ? colors.textSecondary : colors.textPrimary}
-          style={item.status === 'cancelled' ? styles.struck : undefined}
-        >
-          {item.title}
-        </AppText>
-        <AppText variant="caption" color={overdue ? colors.errorText : colors.textSecondary} numberOfLines={1}>
-          {when}
-        </AppText>
-        {assigneeName ? (
-          <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
-            {assigneeName}
-          </AppText>
-        ) : null}
-        {overdue || item.priority === 'urgent' || item.priority === 'high' || item.status !== 'todo' ? (
-          <View style={styles.chips}>
-            {overdue ? <Chip label="Overdue" tone="error" /> : null}
-            {item.priority === 'urgent' ? <Chip label="Urgent" tone="error" /> : null}
-            {item.priority === 'high' ? <Chip label="High" tone="warning" /> : null}
-            {item.status === 'in_progress' ? <Chip label="In progress" tone="primary" /> : null}
-            {item.status === 'done' ? <Chip label="Done" tone="success" /> : null}
-            {item.status === 'cancelled' ? <Chip label="Cancelled" tone="neutral" /> : null}
+    <View style={styles.row}>
+      <Pressable
+        onPress={onToggleDone}
+        disabled={!canToggle || busy}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: item.status === 'done', disabled: !canToggle }}
+        accessibilityLabel={canToggle ? `Mark ${item.title} ${item.status === 'done' ? 'not done' : 'done'}` : statusLabels[item.status]}
+        style={({ pressed }) => [styles.check, pressed && styles.pressed]}
+      >
+        <MaterialIcons name={busy ? 'hourglass-empty' : statusIcon[item.status]} size={24} color={statusColor} aria-hidden />
+      </Pressable>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={[
+          `${typeLabels[item.type]}: ${item.title}`,
+          when,
+          overdue ? 'Overdue' : null,
+          flagged ? `${priorityLabels[item.priority]} priority` : null,
+          item.status === 'in_progress' ? 'In progress' : null,
+          showPeople ? `For ${peopleNames}` : null,
+        ]
+          .filter(Boolean)
+          .join('. ')}
+        style={({ pressed }) => [styles.body, pressed && styles.pressed]}
+      >
+        <View style={styles.text}>
+          <View style={styles.titleRow}>
+            <AppText
+              variant="label"
+              numberOfLines={2}
+              color={closed ? colors.textSecondary : colors.textPrimary}
+              style={[styles.title, item.status === 'cancelled' && styles.struck]}
+            >
+              {item.title}
+            </AppText>
+            {flagged && !closed ? (
+              <View style={styles.flag}>
+                <MaterialIcons name="flag" size={14} color={flagColor} aria-hidden />
+                <AppText variant="caption" color={flagColor}>
+                  {priorityLabels[item.priority]}
+                </AppText>
+              </View>
+            ) : null}
           </View>
-        ) : null}
-      </View>
-      <MaterialIcons name="chevron-right" size={24} color={colors.textSecondary} aria-hidden />
-    </Pressable>
+          <View style={styles.meta}>
+            <MaterialIcons name={typeIcons[item.type]} size={14} color={tone.solid} aria-hidden />
+            <AppText variant="caption" numberOfLines={1} color={overdue ? colors.errorText : colors.textSecondary} style={styles.metaText}>
+              {overdue ? `Overdue · ${when}` : when}
+              {item.status === 'in_progress' ? ' · In progress' : ''}
+            </AppText>
+          </View>
+          {place ? (
+            <AppText variant="caption" numberOfLines={1} color={colors.textSecondary}>
+              {place}
+            </AppText>
+          ) : null}
+        </View>
+        {showPeople ? <AvatarStack people={people} size={24} /> : null}
+        <MaterialIcons name="chevron-right" size={20} color={colors.textSecondary} aria-hidden />
+      </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
+    alignItems: 'stretch',
+  },
+  check: {
+    width: layout.minTouchTarget,
     alignItems: 'center',
-    gap: spacing.md,
-    minHeight: layout.minTouchTarget + spacing.lg,
-    paddingVertical: spacing.md,
-    paddingRight: spacing.md,
-    paddingLeft: spacing.lg,
-    backgroundColor: colors.surface,
-    borderRadius: radius.card,
-    overflow: 'hidden',
+    justifyContent: 'flex-start',
+    paddingTop: spacing.md - 2,
   },
   pressed: {
     backgroundColor: colors.primaryLight,
   },
-  bar: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 4,
-  },
-  icon: {
-    width: 36,
-    height: 36,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   body: {
     flex: 1,
-    gap: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: layout.minTouchTarget + spacing.md,
+    paddingVertical: spacing.md,
+    paddingRight: spacing.sm,
+  },
+  text: {
+    flex: 1,
+    gap: 3,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+  },
+  title: {
+    flex: 1,
   },
   struck: {
     textDecorationLine: 'line-through',
   },
-  chips: {
+  flag: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-    marginTop: spacing.xs,
+    alignItems: 'center',
+    gap: 2,
+    paddingTop: 1,
+  },
+  meta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  metaText: {
+    flex: 1,
   },
 });

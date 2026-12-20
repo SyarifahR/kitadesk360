@@ -1,10 +1,14 @@
 import {
   addMinutesToTime,
   canAssignOthers,
+  canDeclineItem,
   canEditItem,
+  canManageItem,
+  canSeeItem,
   changeType,
   compareByTime,
   copyTitle,
+  declineFields,
   dayLabel,
   describeChanges,
   draftToFields,
@@ -17,6 +21,7 @@ import {
   minutesBetween,
   newDraft,
   nextSlot,
+  peopleFor,
   telUrl,
   toInstant,
   toggleValue,
@@ -41,7 +46,10 @@ const baseItem: Item = {
   status: 'todo',
   startAt: at('2026-12-21T02:00:00Z'),
   endAt: at('2026-12-21T03:00:00Z'),
-  assigneeUid: 'u1',
+  assigneeUids: ['u1'],
+  visibility: 'team',
+  viewerUids: ['u1'],
+  declinedUids: [],
   createdBy: 'u1',
   attendeeUids: [],
   clientName: 'Encik Ali',
@@ -50,6 +58,7 @@ const baseItem: Item = {
   reminderOffsets: [30],
   sortOrder: 1,
   demo: false,
+  legacy: false,
 };
 
 function draft(patch: Partial<ItemDraft> = {}): ItemDraft {
@@ -95,7 +104,7 @@ describe('drafts', () => {
   it('round-trips an item through a draft', () => {
     const d = itemToDraft(baseItem, KL);
     expect(d).toMatchObject({ date: '2026-12-21', startTime: '10:00', endTime: '11:00', clientName: 'Encik Ali' });
-    expect(draftToFields(d, KL, 1)).toEqual(itemFieldsOf(baseItem));
+    expect(draftToFields(d, KL, 1, 'u1')).toEqual(itemFieldsOf(baseItem));
   });
 
   it('duplicates as a fresh to-do with a copy title', () => {
@@ -108,9 +117,10 @@ describe('drafts', () => {
       draft({ type: 'task', clientName: 'A', location: 'B', attendeeUids: ['u2'], reminderOffsets: [1440, 0] }),
       KL,
       5,
+      'u1',
     );
     expect(fields).toMatchObject({ endAt: null, clientName: null, location: null, attendeeUids: [], reminderOffsets: [0, 1440] });
-    const meeting = draftToFields(draft({ type: 'meeting', clientName: 'A', attendeeUids: ['u2', 'u2', 'u3'] }), KL, 5);
+    const meeting = draftToFields(draft({ type: 'meeting', clientName: 'A', attendeeUids: ['u2', 'u2', 'u3'] }), KL, 5, 'u1');
     expect(meeting).toMatchObject({ clientName: null, attendeeUids: ['u2', 'u3'] });
   });
 
@@ -122,7 +132,8 @@ describe('drafts', () => {
     expect(validateItemDraft(draft({ clientPhone: 'call me' })).clientPhone).toBeDefined();
     expect(validateItemDraft(draft({ clientPhone: '+60 12-345 6789' })).clientPhone).toBeUndefined();
     expect(validateItemDraft(draft({ date: '' })).date).toBeDefined();
-    expect(validateItemDraft(draft({ assigneeUid: '' })).assigneeUid).toBeDefined();
+    expect(validateItemDraft(draft({ assigneeUids: [] })).assigneeUids).toBeDefined();
+    expect(validateItemDraft(draft({ assigneeUids: [], visibility: 'private' })).assigneeUids).toBeUndefined();
   });
 });
 
@@ -165,9 +176,16 @@ describe('lists and labels', () => {
 
 describe('permissions', () => {
   it('lets the assignee, creator and managers edit', () => {
-    expect(canEditItem(baseItem, 'u1', 'member')).toBe(true);
-    expect(canEditItem({ ...baseItem, assigneeUid: 'u2', createdBy: 'u3' }, 'u1', 'member')).toBe(false);
-    expect(canEditItem({ ...baseItem, assigneeUid: 'u2', createdBy: 'u3' }, 'u1', 'manager')).toBe(true);
+    const others = { ...baseItem, assigneeUids: ['u2', 'u4'], createdBy: 'u3' };
+    expect(canEditItem(baseItem, 'u1')).toBe(true);
+    expect(canEditItem(others, 'u1')).toBe(false);
+    expect(canEditItem(others, 'u4')).toBe(true);
+    expect(canManageItem(others, 'u4')).toBe(false);
+    expect(canManageItem(others, 'u3')).toBe(true);
+    expect(canDeclineItem(others, 'u2')).toBe(true);
+    expect(canDeclineItem(others, 'u3')).toBe(false);
+    expect(canSeeItem({ ...others, visibility: 'people', viewerUids: ['u3', 'u2'] }, 'u1')).toBe(false);
+    expect(canSeeItem({ ...others, visibility: 'people', viewerUids: ['u3', 'u2'] }, 'u2')).toBe(true);
     expect(canAssignOthers('member')).toBe(false);
     expect(canAssignOthers('owner')).toBe(true);
   });
@@ -185,8 +203,11 @@ describe('change history summaries', () => {
   });
 
   it('names a reassignment', () => {
-    const result = describeChanges(before, { ...before, assigneeUid: 'u2' }, names, KL);
-    expect(result).toEqual({ action: 'reassign', summary: 'Reassigned from Aina to Ben' });
+    const result = describeChanges(before, { ...before, assigneeUids: ['u2'] }, names, KL);
+    expect(result).toEqual({ action: 'reassign', summary: 'Assigned to Ben; removed Aina' });
+    expect(describeChanges(before, { ...before, visibility: 'private' }, names, KL).summary).toBe(
+      'Visibility Everyone in the team → Only me',
+    );
   });
 
   it('lists several edits', () => {
@@ -206,12 +227,49 @@ describe('change history summaries', () => {
   });
 });
 
+describe('assignees and visibility', () => {
+  it('works out who is assigned and who can see it', () => {
+    expect(peopleFor({ visibility: 'team', assigneeUids: ['u2', 'u3', 'u2'], sharedWithUids: ['u9'] }, 'u1')).toEqual({
+      assigneeUids: ['u2', 'u3'],
+      viewerUids: ['u1', 'u2', 'u3'],
+    });
+    expect(peopleFor({ visibility: 'people', assigneeUids: ['u2'], sharedWithUids: ['u9', 'u2'] }, 'u1')).toEqual({
+      assigneeUids: ['u2'],
+      viewerUids: ['u1', 'u2', 'u9'],
+    });
+    expect(peopleFor({ visibility: 'private', assigneeUids: ['u2'], sharedWithUids: ['u9'] }, 'u1')).toEqual({
+      assigneeUids: ['u1'],
+      viewerUids: ['u1'],
+    });
+  });
+
+  it('recovers chosen viewers when editing', () => {
+    const item = { ...baseItem, visibility: 'people' as const, assigneeUids: ['u2'], viewerUids: ['u1', 'u2', 'u9'] };
+    expect(itemToDraft(item, KL).sharedWithUids).toEqual(['u9']);
+  });
+
+  it('hands a declined item back to its creator when nobody is left', () => {
+    const fields = itemFieldsOf({ ...baseItem, createdBy: 'u0', assigneeUids: ['u1', 'u2'] });
+    expect(declineFields(fields, 'u0', 'u1')).toMatchObject({ assigneeUids: ['u2'], declinedUids: ['u1'] });
+    const alone = itemFieldsOf({ ...baseItem, createdBy: 'u0', assigneeUids: ['u1'] });
+    expect(declineFields(alone, 'u0', 'u1')).toMatchObject({ assigneeUids: ['u0'], declinedUids: ['u1'] });
+  });
+});
+
 describe('parseItem', () => {
+  it('reads an item saved before several assignees existed', () => {
+    const ts = (ms: number) => ({ toMillis: () => ms });
+    const { assigneeUids: _a, visibility: _v, viewerUids: _w, declinedUids: _d, legacy: _l, ...rest } = baseItem;
+    const item = parseItem('i1', { ...rest, startAt: ts(baseItem.startAt), endAt: ts(baseItem.endAt as number), assigneeUid: 'u2', schemaVersion: 1 });
+    expect(item).toMatchObject({ assigneeUids: ['u2'], visibility: 'team', viewerUids: ['u1', 'u2'], legacy: true });
+  });
+
   const ts = (ms: number) => ({ toMillis: () => ms });
 
   it('reads a stored item', () => {
     const item = parseItem('i1', {
       ...baseItem,
+      schemaVersion: 2,
       startAt: ts(baseItem.startAt),
       endAt: ts(baseItem.endAt as number),
       reminderOffsets: [30, 7],
