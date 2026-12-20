@@ -52,7 +52,7 @@ jest.mock('react-native-gesture-handler', () => {
 jest.mock('react-native-worklets', () => require('react-native-worklets/lib/module/mock'));
 
 jest.mock('react-native-reanimated', () => {
-  const { View } = require('react-native');
+  const { ScrollView, View } = require('react-native');
   const useSharedValue = (initial) => {
     const box = { value: initial };
     box.get = () => box.value;
@@ -63,10 +63,13 @@ jest.mock('react-native-reanimated', () => {
   };
   return {
     __esModule: true,
-    default: { View, createAnimatedComponent: (component) => component },
+    default: { View, ScrollView, createAnimatedComponent: (component) => component },
     createAnimatedComponent: (component) => component,
     useSharedValue,
     useAnimatedStyle: () => ({}),
+    useAnimatedScrollHandler: (handler) => (event) => handler.onScroll?.(event.nativeEvent),
+    interpolate: (value) => value,
+    Extrapolation: { CLAMP: 'clamp' },
     withTiming: (value) => value,
   };
 });

@@ -2,6 +2,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import {
   AppText,
@@ -92,7 +93,16 @@ export function ItemDetailScreen() {
   const [feedback, setFeedback] = useState('');
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [sendingFeedback, setSendingFeedback] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const scrollY = useSharedValue(0);
+  const [detailsHeight, setDetailsHeight] = useState(0);
+  const detailsStyle = useAnimatedStyle(() => {
+    if (!detailsHeight) return {};
+    const y = scrollY.get();
+    return {
+      height: interpolate(y, [0, detailsHeight], [detailsHeight, 0], Extrapolation.CLAMP),
+      opacity: interpolate(y, [0, detailsHeight * 0.6], [1, 0], Extrapolation.CLAMP),
+    };
+  }, [detailsHeight]);
 
   useEffect(() => {
     if (!org || !id) return undefined;
@@ -301,17 +311,23 @@ export function ItemDetailScreen() {
           </View>
         </Card>
       ) : null}
-      <Card style={[styles.pinCard, collapsed && styles.pinCollapsed]}>
+      <Card style={styles.itemCard}>
         <View style={styles.titleRow}>
-          <View style={[styles.typeIcon, collapsed && styles.typeIconSmall, { backgroundColor: tone.tint }]}>
-            <MaterialIcons name={typeIcons[item.type]} size={collapsed ? 14 : 18} color={tone.solid} aria-hidden />
+          <View style={[styles.typeIcon, { backgroundColor: tone.tint }]}>
+            <MaterialIcons name={typeIcons[item.type]} size={18} color={tone.solid} aria-hidden />
           </View>
-          <AppText variant={collapsed ? 'label' : 'h3'} accessibilityRole="header" numberOfLines={collapsed ? 1 : 2} style={styles.flex}>
+          <AppText variant="h3" accessibilityRole="header" numberOfLines={2} style={styles.flex}>
             {item.title}
           </AppText>
         </View>
-        {collapsed ? null : (
-          <>
+        <Animated.View style={[styles.detailsClip, detailsStyle]}>
+          <View
+            style={styles.details}
+            onLayout={(e) => {
+              const h = Math.round(e.nativeEvent.layout.height);
+              if (h > 0 && h !== detailsHeight) setDetailsHeight(h);
+            }}
+          >
         <View style={styles.chips}>
           <Chip label={statusLabels[item.status]} tone={item.status === 'done' ? 'success' : item.status === 'cancelled' ? 'neutral' : 'primary'} />
           <Chip
@@ -325,22 +341,18 @@ export function ItemDetailScreen() {
         <DetailLine icon="schedule" text={formatWhen(item, org.timeZone, now)} color={overdue ? colors.errorText : undefined} />
         {item.location ? <DetailLine icon="place" text={item.location} /> : null}
         <DetailLine icon={item.visibility === 'team' ? 'groups' : 'lock-outline'} text={visibilityText} />
-          </>
-        )}
+          </View>
+        </Animated.View>
       </Card>
     </>
   );
-  const onScrollY = (y: number) => {
-    if (!collapsed && y > 48) setCollapsed(true);
-    else if (collapsed && y < 4) setCollapsed(false);
-  };
 
   const reminderSummary = (values: readonly string[]) =>
     values.length === 0 ? 'Off' : values.length === 1 ? shortReminder[Number(values[0]) as ReminderOffset] : `${values.length} reminders`;
   const showReminders = item.assigneeUids.includes(uid) && !item.legacy;
 
   return (
-    <Screen header={header} pinned={pinned} onScrollY={onScrollY}>
+    <Screen header={header} pinned={pinned} scrollY={scrollY}>
       {feedbackOpen ? (
         <Card style={styles.card}>
           <TextField
@@ -496,7 +508,6 @@ export function ItemDetailScreen() {
         />
       </View>
       {canManageItem(item, uid) ? <TextButton label="Delete item" icon="delete-outline" onPress={remove} /> : null}
-      {collapsed ? <View style={styles.collapseRoom} /> : null}
     </Screen>
   );
 }
@@ -546,16 +557,15 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     padding: spacing.md,
   },
-  pinCollapsed: {
-    paddingVertical: spacing.sm,
+  itemCard: {
+    padding: spacing.md,
   },
-  typeIconSmall: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+  detailsClip: {
+    overflow: 'hidden',
   },
-  collapseRoom: {
-    height: 160,
+  details: {
+    paddingTop: spacing.sm,
+    gap: spacing.sm,
   },
   row: {
     flexDirection: 'row',
