@@ -1,5 +1,15 @@
 import {
   canApproveRequests,
+  canChangeRole,
+  canEditOrganisation,
+  canRemoveMember,
+  CURRENCIES,
+  formatDays,
+  normalizeTime,
+  TIME_ZONES,
+  toggleDay,
+  validateTime,
+  validateWorkingHours,
   canChangeJoinCode,
   canSeeJoinCode,
   formatTimeZone,
@@ -146,5 +156,62 @@ describe('parsers', () => {
       status: 'pending',
     });
     expect(parseJoinRequest('u3', { ...person, status: 'maybe' })).toBeNull();
+  });
+});
+
+describe('organisation settings', () => {
+  it('normalizes and validates times', () => {
+    expect(normalizeTime('9:00')).toBe('09:00');
+    expect(normalizeTime('0930')).toBe('09:30');
+    expect(normalizeTime('18.30')).toBe('18:30');
+    expect(validateTime('')).toBe('Enter a time.');
+    expect(validateTime('25:00')).toMatch(/24-hour/);
+    expect(validateTime('9:00')).toBeNull();
+  });
+
+  it('checks working hours', () => {
+    expect(validateWorkingHours({ start: '09:00', end: '18:00', days: [1] })).toEqual({});
+    expect(validateWorkingHours({ start: '18:00', end: '09:00', days: [1] }).end).toBe(
+      'End time must be after the start time.',
+    );
+    expect(validateWorkingHours({ start: 'x', end: '09:00', days: [] })).toEqual({
+      start: 'Use 24-hour time, like 09:00 or 18:30.',
+      days: 'Pick at least one working day.',
+    });
+  });
+
+  it('toggles and describes working days', () => {
+    expect(toggleDay([1, 2], 2)).toEqual([1]);
+    expect(toggleDay([3, 1], 2)).toEqual([1, 2, 3]);
+    expect(formatDays([1, 2, 3, 4, 5])).toBe('Mon to Fri');
+    expect(formatDays([6, 1])).toBe('Mon, Sat');
+    expect(formatDays([1, 2, 3, 4, 5, 6, 7])).toBe('Every day');
+    expect(formatDays([])).toBe('No days');
+  });
+
+  it('only lets the Owner change roles, and never their own', () => {
+    expect(canChangeRole('owner', 'member', false)).toBe(true);
+    expect(canChangeRole('owner', 'manager', false)).toBe(true);
+    expect(canChangeRole('owner', 'owner', true)).toBe(false);
+    expect(canChangeRole('manager', 'member', false)).toBe(false);
+  });
+
+  it('lets Owners remove anyone else and Managers remove Members only', () => {
+    expect(canRemoveMember('owner', 'manager', false)).toBe(true);
+    expect(canRemoveMember('owner', 'owner', true)).toBe(false);
+    expect(canRemoveMember('manager', 'member', false)).toBe(true);
+    expect(canRemoveMember('manager', 'manager', false)).toBe(false);
+    expect(canRemoveMember('manager', 'manager', true)).toBe(false);
+    expect(canRemoveMember('member', 'member', false)).toBe(false);
+  });
+
+  it('only lets the Owner edit organisation settings', () => {
+    expect(canEditOrganisation('owner')).toBe(true);
+    expect(canEditOrganisation('manager')).toBe(false);
+  });
+
+  it('offers the default time zone and currency first', () => {
+    expect(TIME_ZONES[0]).toBe('Asia/Kuala_Lumpur');
+    expect(CURRENCIES[0]).toBe('MYR');
   });
 });

@@ -9,13 +9,14 @@ type Props = {
   children: ReactNode;
   scroll?: boolean;
   wide?: boolean;
+  bottomInset?: boolean;
 };
 
-export function Screen({ header, children, scroll = true, wide = false }: Props) {
+export function Screen({ header, children, scroll = true, wide = false, bottomInset = true }: Props) {
   const insets = useSafeAreaInsets();
   const maxWidth = wide ? layout.maxDashboardWidth : layout.maxContentWidth;
   const body = (
-    <View style={[styles.content, { maxWidth, paddingBottom: insets.bottom + spacing.xl }]}>{children}</View>
+    <View style={[styles.content, { maxWidth, paddingBottom: (bottomInset ? insets.bottom : 0) + spacing.xl }]}>{children}</View>
   );
 
   return (

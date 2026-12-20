@@ -5,10 +5,12 @@ import {
   friendlyError,
   hasErrors,
   normalizeUsername,
+  passwordChangeError,
   resolveGate,
   UsernameTakenError,
   validateEmail,
   validateFullName,
+  validatePasswordChange,
   validateJobTitle,
   validatePassword,
   validateProfile,
@@ -177,5 +179,22 @@ describe('parseUserProfile', () => {
 
   it('treats an empty orgId as no organisation', () => {
     expect(parseUserProfile('u1', { ...data, orgId: '' })?.orgId).toBeNull();
+  });
+});
+
+describe('password change', () => {
+  it('checks the three fields', () => {
+    expect(validatePasswordChange('', 'short', 'other')).toEqual({
+      current: 'Enter your current password.',
+      next: 'Use at least 8 characters.',
+      confirm: 'The passwords do not match.',
+    });
+    expect(validatePasswordChange('sales2026', 'sales2026', 'sales2026').next).toMatch(/different/);
+    expect(validatePasswordChange('sales2026', 'deals2027', 'deals2027')).toEqual({});
+  });
+
+  it('explains a wrong current password', () => {
+    expect(passwordChangeError({ code: 'auth/invalid-credential' })).toBe('Your current password is not correct.');
+    expect(passwordChangeError({ code: 'auth/too-many-requests' })).toMatch(/Too many attempts/);
   });
 });

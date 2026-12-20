@@ -2,10 +2,10 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { useEffect } from 'react';
 
+import { USERS } from '@/lib/collections';
 import { getFirebase } from '@/lib/firebase';
 import { useSession } from '@/store/session';
 
-import { USERS } from './api';
 import { resolveGate } from './logic';
 import { parseUserProfile } from './profile';
 

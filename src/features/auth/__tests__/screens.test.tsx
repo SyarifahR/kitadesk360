@@ -2,10 +2,19 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 
 import { useSession } from '@/store/session';
 
-import { createAccount, createProfile, requestPasswordReset, sendVerification, signIn } from '../api';
+import {
+  changePassword,
+  createAccount,
+  createProfile,
+  requestPasswordReset,
+  sendVerification,
+  signIn,
+  updateProfile,
+} from '../api';
 import { UsernameTakenError } from '../logic';
 import { ForgotPasswordScreen } from '../screens/ForgotPasswordScreen';
 import { SignInScreen } from '../screens/SignInScreen';
+import { ProfileScreen } from '../screens/ProfileScreen';
 import { SignUpScreen } from '../screens/SignUpScreen';
 
 jest.mock('expo-router', () => ({
@@ -22,6 +31,10 @@ jest.mock('../api', () => ({
   createProfile: jest.fn(() => Promise.resolve()),
   sendVerification: jest.fn(() => Promise.resolve()),
   requestPasswordReset: jest.fn(() => Promise.resolve()),
+  updateProfile: jest.fn(() => Promise.resolve()),
+  changePassword: jest.fn(() => Promise.resolve()),
+  signOut: jest.fn(() => Promise.resolve()),
+  refreshEmailVerified: jest.fn(() => Promise.resolve(true)),
 }));
 
 beforeEach(() => {
@@ -127,5 +140,65 @@ describe('ForgotPasswordScreen', () => {
     await fireEvent.changeText(screen.getByLabelText('Email'), 'nobody@example.com');
     await fireEvent.press(screen.getByRole('button', { name: 'Send reset link' }));
     expect(await screen.findByText(/If an account exists for that email/)).toBeTruthy();
+  });
+});
+
+describe('ProfileScreen', () => {
+  const profile = {
+    uid: 'u1',
+    fullName: 'Aina Rahman',
+    username: 'aina',
+    email: 'aina@example.com',
+    jobTitle: 'Sales Executive' as const,
+    jobTitleOther: null,
+    orgId: 'org1',
+    pendingOrgId: null,
+    schemaVersion: 1,
+  };
+
+  beforeEach(() => {
+    useSession.setState({ user: { uid: 'u1', email: 'aina@example.com', emailVerified: true }, profile });
+  });
+
+  it('saves edited details', async () => {
+    await render(<ProfileScreen />);
+    expect(screen.getByText('aina@example.com')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Full name'), 'Aina Binti Rahman');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(updateProfile).toHaveBeenCalledWith(profile, {
+      fullName: 'Aina Binti Rahman',
+      username: 'aina',
+      jobTitle: 'Sales Executive',
+      jobTitleOther: null,
+    });
+    expect(await screen.findByText('Profile saved.')).toBeTruthy();
+  });
+
+  it('shows a taken username on the field', async () => {
+    jest.mocked(updateProfile).mockRejectedValueOnce(new UsernameTakenError());
+    await render(<ProfileScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Username'), 'mei');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByText('That username is already taken.')).toBeTruthy();
+  });
+
+  it('checks the password fields before changing it', async () => {
+    await render(<ProfileScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Change password' }));
+    expect(screen.getByText('Enter your current password.')).toBeTruthy();
+    expect(changePassword).not.toHaveBeenCalled();
+  });
+
+  it('changes the password and explains a wrong current password', async () => {
+    await render(<ProfileScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Current password'), 'sales2026');
+    await fireEvent.changeText(screen.getByLabelText('New password'), 'deals2027');
+    await fireEvent.changeText(screen.getByLabelText('Confirm new password'), 'deals2027');
+    jest.mocked(changePassword).mockRejectedValueOnce({ code: 'auth/invalid-credential' });
+    await fireEvent.press(screen.getByRole('button', { name: 'Change password' }));
+    expect(await screen.findByText('Your current password is not correct.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Change password' }));
+    expect(changePassword).toHaveBeenLastCalledWith('sales2026', 'deals2027');
+    expect(await screen.findByText('Password changed.')).toBeTruthy();
   });
 });

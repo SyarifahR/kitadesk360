@@ -16,3 +16,7 @@ All notable changes to KitaDesk360 are listed here.
 - Organisations: an Owner creates the team and gets a join code like KD-7F3K9Q, which they can copy or replace.
 - Join with a code: people confirm the team name and send a join request, then see a "Waiting for approval" screen that updates by itself.
 - Owners and Managers approve or reject join requests; everyone sees the team list with each person's role.
+- App tabs: Home, Calendar, Items and More.
+- Profile: edit full name, username and job title (your team sees the change straight away), and change your password.
+- Organisation settings: the Owner changes the name, time zone, currency and working hours; everyone else sees a summary.
+- Team members: the Owner makes people Managers or Members; the Owner removes anyone, and Managers remove Members. A removed person can join another team.

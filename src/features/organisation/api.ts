@@ -7,13 +7,14 @@ import {
   onSnapshot,
   query,
   runTransaction,
+  updateDoc,
   serverTimestamp,
   where,
   writeBatch,
 } from 'firebase/firestore';
 
-import { USERS } from '@/features/auth/api';
 import type { UserProfile } from '@/features/auth/profile';
+import { JOIN_CODES, JOIN_REQUESTS, MEMBERS, ORGS, USERS } from '@/lib/collections';
 import { getFirebase } from '@/lib/firebase';
 
 import {
@@ -23,12 +24,14 @@ import {
   normalizeOrgName,
   ORG_DEFAULTS,
 } from './logic';
-import { ORG_SCHEMA_VERSION, parseJoinRequest, parseMember, type JoinRequest, type Member } from './model';
-
-export const ORGS = 'kitadesk_orgs';
-export const JOIN_CODES = 'kitadesk_joinCodes';
-export const MEMBERS = 'members';
-export const JOIN_REQUESTS = 'joinRequests';
+import {
+  ORG_SCHEMA_VERSION,
+  parseJoinRequest,
+  parseMember,
+  type JoinRequest,
+  type Member,
+  type Organisation,
+} from './model';
 
 const CODE_ATTEMPTS = 5;
 const MEMBER_LIMIT = 200;
@@ -227,4 +230,39 @@ export function listenToMembers(
       onChange(snap.docs.map((d) => parseMember(d.id, d.data())).filter((m): m is Member => m !== null)),
     onError,
   );
+}
+
+export type OrganisationSettings = Pick<Organisation, 'name' | 'timeZone' | 'currency' | 'workingHours'>;
+
+export async function updateOrganisation(org: Organisation, settings: OrganisationSettings): Promise<void> {
+  const { db } = getFirebase();
+  const name = normalizeOrgName(settings.name);
+  const batch = writeBatch(db);
+  batch.update(doc(db, ORGS, org.id), {
+    name,
+    timeZone: settings.timeZone,
+    currency: settings.currency,
+    workingHours: {
+      start: settings.workingHours.start,
+      end: settings.workingHours.end,
+      days: [...settings.workingHours.days],
+    },
+    updatedAt: serverTimestamp(),
+  });
+  if (name !== org.name) {
+    batch.update(doc(db, JOIN_CODES, org.joinCode), { orgName: name });
+  }
+  await batch.commit();
+}
+
+export async function changeMemberRole(orgId: string, uid: string, permission: 'manager' | 'member'): Promise<void> {
+  await updateDoc(doc(getFirebase().db, ORGS, orgId, MEMBERS, uid), { permission });
+}
+
+export async function removeMember(orgId: string, uid: string): Promise<void> {
+  const { db } = getFirebase();
+  const batch = writeBatch(db);
+  batch.delete(doc(db, ORGS, orgId, MEMBERS, uid));
+  batch.delete(doc(db, ORGS, orgId, JOIN_REQUESTS, uid));
+  await batch.commit();
 }

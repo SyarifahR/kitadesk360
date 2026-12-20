@@ -6,6 +6,7 @@ import { useSession } from '@/store/session';
 import {
   approveJoinRequest,
   cancelJoinRequest,
+  changeMemberRole,
   createOrganisation,
   finishJoining,
   findOrgByCode,
@@ -13,13 +14,18 @@ import {
   listenToMyJoinRequest,
   listenToPendingRequests,
   rejectJoinRequest,
+  removeMember,
   sendJoinRequest,
+  updateOrganisation,
 } from '../api';
 import { JoinCodeNotFoundError } from '../logic';
 import type { JoinRequest, Member, Organisation } from '../model';
 import { CreateOrgScreen } from '../screens/CreateOrgScreen';
 import { JoinOrgScreen } from '../screens/JoinOrgScreen';
-import { TeamHomeScreen } from '../screens/TeamHomeScreen';
+import { HomeScreen } from '@/features/dashboard/screens/HomeScreen';
+
+import { MembersScreen } from '../screens/MembersScreen';
+import { OrganisationScreen } from '../screens/OrganisationScreen';
 import { WaitingScreen } from '../screens/WaitingScreen';
 
 jest.mock('expo-router', () => ({
@@ -45,6 +51,9 @@ jest.mock('../api', () => ({
   listenToMyJoinRequest: jest.fn(() => jest.fn()),
   listenToPendingRequests: jest.fn(() => jest.fn()),
   listenToMembers: jest.fn(() => jest.fn()),
+  updateOrganisation: jest.fn(() => Promise.resolve()),
+  changeMemberRole: jest.fn(() => Promise.resolve()),
+  removeMember: jest.fn(() => Promise.resolve()),
 }));
 
 const profile: UserProfile = {
@@ -178,41 +187,119 @@ describe('WaitingScreen', () => {
   });
 });
 
-describe('TeamHomeScreen', () => {
-  it('lets the Owner see the code and approve or reject requests', async () => {
-    useSession.setState({ org, member: member('owner'), profile: { ...profile, orgId: 'org1' } });
-    await render(<TeamHomeScreen />);
+function inOrg(permission: Member['permission']) {
+  useSession.setState({ org, member: member(permission), profile: { ...profile, orgId: 'org1' } });
+}
+
+async function sendMembers(list: Member[]) {
+  const onMembers = jest.mocked(listenToMembers).mock.calls.at(-1)![1];
+  await act(async () => onMembers(list));
+}
+
+const aina = { ...member('member', 'u2'), fullName: 'Aina Rahman', username: 'aina' };
+const mei = { ...member('manager', 'u3'), fullName: 'Mei Tan', username: 'mei' };
+
+describe('HomeScreen', () => {
+  it('greets the person and shows waiting requests to an Owner', async () => {
+    inOrg('owner');
+    await render(<HomeScreen />);
+    expect(screen.getByText('Hi, Hana')).toBeTruthy();
+    expect(screen.getByText('Acme Sales · Owner')).toBeTruthy();
+    expect(screen.queryByText('Join requests')).toBeNull();
+    const onRequests = jest.mocked(listenToPendingRequests).mock.calls.at(-1)![1];
+    await act(async () => onRequests([request]));
+    expect(screen.getByText('1 waiting')).toBeTruthy();
+  });
+
+  it('does not load requests for a Member', async () => {
+    inOrg('member');
+    await render(<HomeScreen />);
+    expect(listenToPendingRequests).not.toHaveBeenCalled();
+  });
+});
+
+describe('MembersScreen', () => {
+  it('lets the Owner approve, reject, change roles and remove people', async () => {
+    inOrg('owner');
+    await render(<MembersScreen />);
     expect(screen.getByText('KD-7F3K9Q')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'New code' })).toBeTruthy();
 
     const onRequests = jest.mocked(listenToPendingRequests).mock.calls.at(-1)![1];
     await act(async () => onRequests([request]));
-    expect(screen.getByText('1 waiting')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Approve' }));
     expect(approveJoinRequest).toHaveBeenCalledWith('org1', request, 'u1');
     await fireEvent.press(screen.getByRole('button', { name: 'Reject' }));
     expect(rejectJoinRequest).toHaveBeenCalledWith('org1', 'u2', 'u1');
+
+    await sendMembers([member('owner'), aina, mei]);
+    expect(screen.getByText('Team (3)')).toBeTruthy();
+    expect(screen.getByText('Hana Ismail (you)')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Make Manager' }));
+    expect(changeMemberRole).toHaveBeenCalledWith('org1', 'u2', 'manager');
+    await fireEvent.press(screen.getByRole('button', { name: 'Make Member' }));
+    expect(changeMemberRole).toHaveBeenCalledWith('org1', 'u3', 'member');
+
+    await fireEvent.press(screen.getAllByRole('button', { name: 'Remove' })[0]);
+    expect(screen.getByText(/Remove Mei Tan\?/)).toBeTruthy();
+    expect(removeMember).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Yes, remove' }));
+    expect(removeMember).toHaveBeenCalledWith('org1', 'u3');
   });
 
-  it('lets a Manager approve and copy the code but not change it', async () => {
-    useSession.setState({ org, member: member('manager'), profile: { ...profile, orgId: 'org1' } });
-    await render(<TeamHomeScreen />);
+  it('lets a Manager remove Members only, without role changes or a new code', async () => {
+    inOrg('manager');
+    useSession.setState({ member: { ...member('manager'), uid: 'u1' } });
+    await render(<MembersScreen />);
     expect(screen.getByRole('button', { name: 'Copy code' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'New code' })).toBeNull();
-    expect(listenToPendingRequests).toHaveBeenCalled();
+    await sendMembers([{ ...member('owner', 'u9'), fullName: 'Zul Head' }, aina, mei]);
+    expect(screen.queryByRole('button', { name: /Make/ })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(1);
   });
 
-  it('shows a Member the team without the code or requests', async () => {
-    useSession.setState({ org, member: member('member'), profile: { ...profile, orgId: 'org1' } });
-    await render(<TeamHomeScreen />);
+  it('shows a Member the team without the code, requests or actions', async () => {
+    inOrg('member');
+    await render(<MembersScreen />);
     expect(screen.queryByText('KD-7F3K9Q')).toBeNull();
     expect(listenToPendingRequests).not.toHaveBeenCalled();
-    const onMembers = jest.mocked(listenToMembers).mock.calls.at(-1)![1];
-    await act(async () =>
-      onMembers([member('member'), { ...member('owner', 'u9'), fullName: 'Zul Head', username: 'zul' }]),
-    );
-    expect(screen.getByText('Team (2)')).toBeTruthy();
-    expect(screen.getByText('Hana Ismail (you)')).toBeTruthy();
+    await sendMembers([member('member'), { ...member('owner', 'u9'), fullName: 'Zul Head', username: 'zul' }]);
     expect(screen.getByText('Owner')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+  });
+});
+
+describe('OrganisationScreen', () => {
+  it('lets the Owner save settings with tidied times', async () => {
+    inOrg('owner');
+    await render(<OrganisationScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Organisation name'), 'Acme Sales East');
+    await fireEvent.changeText(screen.getByLabelText('Start'), '8:30');
+    await fireEvent.press(screen.getByRole('button', { name: 'Saturday' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save settings' }));
+    expect(updateOrganisation).toHaveBeenCalledWith(org, {
+      name: 'Acme Sales East',
+      timeZone: 'Asia/Kuala_Lumpur',
+      currency: 'MYR',
+      workingHours: { start: '08:30', end: '18:00', days: [1, 2, 3, 4, 5, 6] },
+    });
+    expect(await screen.findByText('Settings saved.')).toBeTruthy();
+  });
+
+  it('stops the Owner saving impossible hours', async () => {
+    inOrg('owner');
+    await render(<OrganisationScreen />);
+    await fireEvent.changeText(screen.getByLabelText('End'), '07:00');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save settings' }));
+    expect(screen.getByText('End time must be after the start time.')).toBeTruthy();
+    expect(updateOrganisation).not.toHaveBeenCalled();
+  });
+
+  it('shows Managers and Members a read-only summary', async () => {
+    inOrg('manager');
+    await render(<OrganisationScreen />);
+    expect(screen.getByText('Asia/Kuala Lumpur')).toBeTruthy();
+    expect(screen.getByText('09:00 to 18:00, Mon to Fri')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save settings' })).toBeNull();
   });
 });

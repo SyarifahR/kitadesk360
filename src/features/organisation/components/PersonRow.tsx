@@ -10,6 +10,7 @@ type Props = {
   person: { fullName: string; username: string; jobTitle: JobTitle; jobTitleOther: string | null };
   right?: ReactNode;
   children?: ReactNode;
+  isYou?: boolean;
 };
 
 function initials(name: string) {
@@ -17,7 +18,7 @@ function initials(name: string) {
   return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
 }
 
-export function PersonRow({ person, right, children }: Props) {
+export function PersonRow({ person, right, children, isYou = false }: Props) {
   return (
     <View style={styles.wrapper}>
       <View style={styles.row}>
@@ -27,7 +28,7 @@ export function PersonRow({ person, right, children }: Props) {
           </AppText>
         </View>
         <View style={styles.text}>
-          <AppText variant="label">{person.fullName}</AppText>
+          <AppText variant="label">{isYou ? `${person.fullName} (you)` : person.fullName}</AppText>
           <AppText variant="caption" color={colors.textSecondary}>
             @{person.username} · {displayJobTitle(person)}
           </AppText>

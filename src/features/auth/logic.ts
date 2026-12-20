@@ -205,3 +205,22 @@ export function resolveGate(input: {
   if (input.orgStatus === 'error') return 'error';
   return 'loading';
 }
+
+export type PasswordChangeErrors = Partial<Record<'current' | 'next' | 'confirm', string>>;
+
+export function validatePasswordChange(current: string, next: string, confirm: string): PasswordChangeErrors {
+  const errors: PasswordChangeErrors = {};
+  if (current.length === 0) errors.current = 'Enter your current password.';
+  const nextProblem = validatePassword(next);
+  if (nextProblem) errors.next = nextProblem;
+  else if (next === current) errors.next = 'Choose a password different from your current one.';
+  if (confirm !== next) errors.confirm = 'The passwords do not match.';
+  return errors;
+}
+
+export function passwordChangeError(error: unknown): string {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string' ? error.code : '';
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') return 'Your current password is not correct.';
+  return friendlyError(error);
+}

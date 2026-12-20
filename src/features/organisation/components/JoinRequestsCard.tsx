@@ -12,9 +12,10 @@ import { PersonRow } from './PersonRow';
 type Props = {
   orgId: string;
   approverUid: string;
+  hideWhenEmpty?: boolean;
 };
 
-export function JoinRequestsCard({ orgId, approverUid }: Props) {
+export function JoinRequestsCard({ orgId, approverUid, hideWhenEmpty = false }: Props) {
   const [requests, setRequests] = useState<JoinRequest[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -45,6 +46,8 @@ export function JoinRequestsCard({ orgId, approverUid }: Props) {
       setBusy(null);
     }
   };
+
+  if (hideWhenEmpty && !loadError && (requests === null || requests.length === 0)) return null;
 
   return (
     <Card style={styles.card}>

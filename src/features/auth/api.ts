@@ -1,20 +1,23 @@
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
   reload,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
+  updatePassword,
 } from 'firebase/auth';
 import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 
+import { MEMBERS, ORGS, USERNAMES, USERS } from '@/lib/collections';
 import { getFirebase } from '@/lib/firebase';
 
 import { normalizeEmail, UsernameTakenError, type CleanProfile } from './logic';
-import { USER_SCHEMA_VERSION } from './profile';
+import { USER_SCHEMA_VERSION, type UserProfile } from './profile';
 
-export const USERS = 'kitadesk_users';
-export const USERNAMES = 'kitadesk_usernames';
+export { USERNAMES, USERS };
 
 function currentUserOrThrow() {
   const user = getFirebase().auth.currentUser;
@@ -75,4 +78,35 @@ export async function requestPasswordReset(email: string): Promise<void> {
 
 export async function signOut(): Promise<void> {
   await firebaseSignOut(getFirebase().auth);
+}
+
+export async function updateProfile(current: UserProfile, next: CleanProfile): Promise<void> {
+  const { db } = getFirebase();
+  const uid = current.uid;
+  const usernameChanged = next.username !== current.username;
+  const newNameRef = doc(db, USERNAMES, next.username);
+  const person = {
+    fullName: next.fullName,
+    username: next.username,
+    jobTitle: next.jobTitle,
+    jobTitleOther: next.jobTitleOther,
+  };
+
+  await runTransaction(db, async (tx) => {
+    if (usernameChanged) {
+      const existing = await tx.get(newNameRef);
+      if (existing.exists() && existing.data().uid !== uid) throw new UsernameTakenError();
+      if (!existing.exists()) tx.set(newNameRef, { uid, createdAt: serverTimestamp() });
+    }
+    tx.update(doc(db, USERS, uid), { ...person, updatedAt: serverTimestamp() });
+    if (usernameChanged) tx.delete(doc(db, USERNAMES, current.username));
+    if (current.orgId) tx.update(doc(db, ORGS, current.orgId, MEMBERS, uid), person);
+  });
+}
+
+export async function changePassword(currentPassword: string, nextPassword: string): Promise<void> {
+  const user = currentUserOrThrow();
+  if (!user.email) throw new Error('This account has no email address.');
+  await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, currentPassword));
+  await updatePassword(user, nextPassword);
 }

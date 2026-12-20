@@ -1,10 +1,10 @@
 import { doc, onSnapshot } from 'firebase/firestore';
 import { useEffect } from 'react';
 
+import { MEMBERS, ORGS } from '@/lib/collections';
 import { getFirebase } from '@/lib/firebase';
 import { useSession } from '@/store/session';
 
-import { MEMBERS, ORGS } from './api';
 import { parseMember, parseOrganisation } from './model';
 
 export function useOrgListener() {

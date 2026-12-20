@@ -22,9 +22,10 @@ type Props = {
   tone?: ChipTone;
   selected?: boolean;
   onPress?: () => void;
+  accessibilityLabel?: string;
 };
 
-export function Chip({ label, tone = 'primary', selected, onPress }: Props) {
+export function Chip({ label, tone = 'primary', selected, onPress, accessibilityLabel }: Props) {
   const t = selected ? { text: colors.textOnPrimary, bg: colors.primary } : tones[tone];
   const body = (
     <View style={[styles.chip, { backgroundColor: t.bg }]}>
@@ -40,7 +41,7 @@ export function Chip({ label, tone = 'primary', selected, onPress }: Props) {
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ selected: !!selected }}
       style={styles.touch}
     >

@@ -77,7 +77,7 @@ function AppNavigator() {
         <Stack.Screen name="waiting" />
       </Stack.Protected>
       <Stack.Protected guard={gate === 'ready'}>
-        <Stack.Screen name="index" />
+        <Stack.Screen name="(app)" />
       </Stack.Protected>
     </Stack>
   );
