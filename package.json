@@ -68,6 +68,8 @@
     "test:rules": "node scripts/test-rules.js"
   },
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Syarifah Radzi",
   "jest": {
     "preset": "jest-expo",
     "setupFilesAfterEnv": [
