@@ -397,6 +397,7 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
         item={menu?.item ?? null}
         uid={uid}
         rank={menu?.rank ?? null}
+        team={{ ownerUid: org.ownerUid, byUid }}
         onAction={onMenuAction}
         onClose={() => setMenu(null)}
       />

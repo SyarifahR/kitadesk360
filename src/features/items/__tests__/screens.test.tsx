@@ -430,6 +430,32 @@ describe('ItemDetailScreen', () => {
   });
 });
 
+describe('items left behind by a former member', () => {
+  const left: Item = { ...assigned, createdBy: 'gone', viewerUids: ['gone', 'u1', 'u2'] };
+
+  it('lets the Owner delete them and explains why', async () => {
+    signInAs('u0', 'owner');
+    showItem(left);
+    await render(<ItemDetailScreen />);
+    expect(screen.getByText(/no longer in the team/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete item' }));
+    expect(usePendingDelete.getState().pending).toMatchObject({ orgId: 'org1', actorUid: 'u0' });
+    await act(async () => usePendingDelete.getState().undo());
+  });
+
+  it('offers nothing to anyone else, or while the creator is still in the team', async () => {
+    signInAs('u1', 'manager');
+    showItem(left);
+    const view = await render(<ItemDetailScreen />);
+    expect(screen.queryByRole('button', { name: 'Delete item' })).toBeNull();
+    await view.unmount();
+    signInAs('u0', 'owner');
+    showItem({ ...left, createdBy: 'u2' });
+    await render(<ItemDetailScreen />);
+    expect(screen.queryByRole('button', { name: 'Delete item' })).toBeNull();
+  });
+});
+
 describe('ItemsScreen', () => {
   it('lists my open items and hides one waiting to be deleted', async () => {
     signInAs('u1', 'member');

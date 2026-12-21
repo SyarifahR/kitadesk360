@@ -58,7 +58,7 @@ const COMMENT_LIMIT = 100;
 const NOTICE_LIMIT = 30;
 const REMINDER_LIMIT = 200;
 const NOTICE_HISTORY_LIMIT = 60;
-const NOTICE_FANOUT = 20;
+const NOTICE_FANOUT = 50;
 const CLOSED_STATUSES = STATUSES.filter((s) => !OPEN_STATUSES.includes(s));
 
 function db() {

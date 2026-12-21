@@ -48,10 +48,11 @@ import {
   canSeeTicks,
   canSetStatus,
   canTickMine,
+  isLeftBehind,
   isOpen,
   REMINDER_OFFSETS,
   canEditItem,
-  canManageItem,
+  canDeleteItem,
   describeChanges,
   formatWhen,
   isAwaiting,
@@ -512,7 +513,14 @@ export function ItemDetailScreen() {
 
       {!canComment(item, uid) ? null : <CommentsCard orgId={org.id} item={item} uid={uid} byUid={byUid} timeZone={org.timeZone} now={now} />}
 
-      {canManageItem(item, uid) ? <TextButton label="Delete item" icon="delete-outline" onPress={remove} /> : null}
+      {org.ownerUid === uid && !item.legacy && isLeftBehind(item, byUid) ? (
+        <AppText variant="caption" color={colors.textSecondary}>
+          The person who created this is no longer in the team. As the Owner, you can delete it.
+        </AppText>
+      ) : null}
+      {canDeleteItem(item, uid, { ownerUid: org.ownerUid, byUid }) ? (
+        <TextButton label="Delete item" icon="delete-outline" onPress={remove} />
+      ) : null}
     </Screen>
   );
 }

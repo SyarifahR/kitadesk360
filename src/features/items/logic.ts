@@ -494,6 +494,16 @@ export function canManageItem(item: Pick<Item, 'createdBy'>, uid: string): boole
   return item.createdBy === uid;
 }
 
+export type TeamView = { ownerUid: string; byUid: ReadonlyMap<string, unknown> };
+
+export function isLeftBehind(item: Pick<Item, 'createdBy'>, byUid: ReadonlyMap<string, unknown>): boolean {
+  return byUid.size > 0 && !byUid.has(item.createdBy);
+}
+
+export function canDeleteItem(item: Pick<Item, 'createdBy' | 'legacy'>, uid: string, team: TeamView): boolean {
+  return canManageItem(item, uid) || (!item.legacy && team.ownerUid === uid && isLeftBehind(item, team.byUid));
+}
+
 export function canDeclineItem(item: Pick<Item, 'assigneeUids' | 'createdBy'>, uid: string): boolean {
   return item.createdBy !== uid && item.assigneeUids.includes(uid);
 }

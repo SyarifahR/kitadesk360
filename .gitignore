@@ -16,6 +16,8 @@ expo-env.d.ts
 .metro-health-check*
 
 npm-debug.*
+firestore-debug.log
+firebase-debug.log
 yarn-debug.*
 yarn-error.*
 

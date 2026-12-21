@@ -6,7 +6,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText } from '@/components';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
-import { canEditItem, canManageItem, canRankItem, canSetStatus, canTickPart, isAwaiting, statusLabels, typeLabels, type Item, type ItemStatus } from '../logic';
+import {
+  canDeleteItem,
+  canEditItem,
+  canRankItem,
+  canSetStatus,
+  canTickPart,
+  isAwaiting,
+  statusLabels,
+  typeLabels,
+  type Item,
+  type ItemStatus,
+  type TeamView,
+} from '../logic';
 import { isRanked } from '../ranking';
 
 export type MenuAction =
@@ -33,7 +45,7 @@ const statusIcons: Record<ItemStatus, Icon> = {
 
 export type RankContext = { index: number; count: number };
 
-export function menuEntries(item: Item, uid: string, rank: RankContext | null): Entry[] {
+export function menuEntries(item: Item, uid: string, rank: RankContext | null, team: TeamView): Entry[] {
   const entries: Entry[] = [{ key: 'open', label: 'Open', icon: 'open-in-new', action: { kind: 'open' } }];
   if (!item.legacy && isAwaiting(item, uid)) {
     entries.push({ key: 'accept', label: 'Accept', icon: 'check', action: { kind: 'accept' } });
@@ -69,7 +81,7 @@ export function menuEntries(item: Item, uid: string, rank: RankContext | null): 
       entries.push({ key: 'unrank', label: 'Sort automatically again', icon: 'auto-fix-high', action: { kind: 'unrank' } });
     }
   }
-  if (canManageItem(item, uid)) {
+  if (canDeleteItem(item, uid, team)) {
     entries.push({ key: 'delete', label: 'Delete', icon: 'delete-outline', action: { kind: 'delete' }, danger: true });
   }
   return entries;
@@ -79,15 +91,16 @@ type Props = {
   item: Item | null;
   uid: string;
   rank: RankContext | null;
+  team: TeamView;
   onAction: (item: Item, action: MenuAction) => void;
   onClose: () => void;
 };
 
-export function ItemMenu({ item, uid, rank, onAction, onClose }: Props) {
+export function ItemMenu({ item, uid, rank, team, onAction, onClose }: Props) {
   const colors = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
-  const entries = item ? menuEntries(item, uid, rank) : [];
+  const entries = item ? menuEntries(item, uid, rank, team) : [];
 
   return (
     <Modal visible={item != null} transparent animationType="fade" onRequestClose={onClose}>

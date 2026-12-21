@@ -484,9 +484,17 @@ async function addReminders(sessions: Sessions, orgId: string, saved: Map<string
   }
 }
 
-async function countLeftovers(head: Session, orgId: string, team: Set<string>): Promise<number> {
+async function clearLeftBehind(head: Session, orgId: string, team: Set<string>): Promise<void> {
   const snap = await getDocs(query(collection(head.db, ORGS, orgId, ITEMS), where('visibility', '==', 'team')));
-  return snap.docs.filter((d) => !team.has(d.data().createdBy)).length;
+  const left = snap.docs.filter((d) => !team.has(d.data().createdBy));
+  if (left.length === 0) return;
+  try {
+    await deleteAll(head.db, left.map((d) => d.ref));
+    say(`Cleared ${left.length} items made by people outside the demo team.`);
+  } catch (error) {
+    if (!(error instanceof FirebaseError) || error.code !== 'permission-denied') throw error;
+    say(`Note: ${left.length} items made by other people are still there. Publish the latest Firestore rules to let the demo Owner clear them.`);
+  }
 }
 
 async function main(): Promise<void> {
@@ -513,6 +521,7 @@ async function main(): Promise<void> {
     let cleared = 0;
     for (const session of opened) cleared += await clearMine(session, orgId);
     say(`Cleared ${cleared} old demo items.`);
+    await clearLeftBehind(sessions.head, orgId, team);
 
     const saved = await addItems(sessions, orgId, uids, Date.now());
     await acceptItems(sessions, orgId, saved);
@@ -522,8 +531,6 @@ async function main(): Promise<void> {
     await addReminders(sessions, orgId, saved);
     say(`Added ${saved.size} items for ${opened.length} people.`);
 
-    const left = await countLeftovers(sessions.head, orgId, team);
-    if (left > 0) say(`Note: ${left} items made by other people are still there. Only their creators can delete them.`);
     say('Done. The demo is ready.');
   } finally {
     await Promise.all(opened.map((s) => terminate(s.db)));

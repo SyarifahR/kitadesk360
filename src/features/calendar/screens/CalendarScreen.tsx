@@ -270,6 +270,7 @@ export function CalendarScreen() {
         items={target ? (byDay.get(target.day) ?? []) : []}
         findItem={(id) => [...byDay.values()].flat().find((i) => i.id === id)}
         uid={uid}
+        team={{ ownerUid: org.ownerUid, byUid }}
         timeZone={timeZone}
         todayKey={todayKey}
         now={now}

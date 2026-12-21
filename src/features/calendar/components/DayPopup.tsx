@@ -5,8 +5,8 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AppText, DateField, FormMessage, PrimaryButton, TimeField, type IconName } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
 import {
+  canDeleteItem,
   canEditItem,
-  canManageItem,
   endAfterMove,
   formatWhen,
   hasEnd,
@@ -17,6 +17,7 @@ import {
   typeLabels,
   type Item,
   type Schedule,
+  type TeamView,
 } from '@/features/items/logic';
 import { formatTime12 } from '@/features/organisation/logic';
 import { layout, makeStyles, radius, spacing, typeTone, useColors } from '@/theme';
@@ -30,6 +31,7 @@ type Props = {
   items: Item[];
   findItem: (id: string) => Item | undefined;
   uid: string;
+  team: TeamView;
   timeZone: string;
   todayKey: string;
   now: number;
@@ -57,6 +59,7 @@ function PopupCard({
   items,
   findItem,
   uid,
+  team,
   timeZone,
   todayKey,
   now,
@@ -165,7 +168,7 @@ function PopupCard({
 
   if (item) {
     const canEdit = canEditItem(item, uid) && !item.legacy;
-    const canDelete = canManageItem(item, uid);
+    const canDelete = canDeleteItem(item, uid, team);
     return (
       <View style={styles.card} accessibilityViewIsModal>
         {head(item.title, `${typeLabels[item.type]} · ${formatWhen(item, timeZone, now)}`, target.itemId == null)}
@@ -177,7 +180,11 @@ function PopupCard({
         </View>
         {canEdit && canDelete ? null : (
           <AppText variant="caption" color={colors.textSecondary} style={styles.note}>
-            {canEdit ? 'Only the person who created this can delete it.' : 'Only the creator and the PIC can reschedule or edit this.'}
+            {canEdit
+              ? 'Only the person who created this can delete it.'
+              : canDelete
+                ? 'The person who created this is no longer in the team, so you can delete it.'
+                : 'Only the creator and the PIC can reschedule or edit this.'}
           </AppText>
         )}
       </View>

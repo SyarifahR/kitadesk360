@@ -19,6 +19,7 @@ import {
   canAssignOthers,
   canDeclineItem,
   canEditItem,
+  canDeleteItem,
   canManageItem,
   canSeeItem,
   changeType,
@@ -209,6 +210,26 @@ describe('permissions', () => {
     expect(canSeeItem({ ...others, visibility: 'people', viewerUids: ['u3', 'u2'] }, 'u2')).toBe(true);
     expect(canAssignOthers('member')).toBe(false);
     expect(canAssignOthers('owner')).toBe(true);
+  });
+});
+
+describe('items left behind', () => {
+  const left = { ...baseItem, createdBy: 'gone' };
+  const team = { ownerUid: 'boss', byUid: new Map([['boss', {}], ['u1', {}]]) };
+
+  it('lets only the Owner delete an item whose creator is no longer in the team', () => {
+    expect(canDeleteItem(left, 'boss', team)).toBe(true);
+    expect(canDeleteItem(left, 'u1', team)).toBe(false);
+  });
+
+  it('keeps the items of current members for their creator only', () => {
+    const mine = { ...baseItem, createdBy: 'u1' };
+    expect(canDeleteItem(mine, 'boss', team)).toBe(false);
+    expect(canDeleteItem(mine, 'u1', team)).toBe(true);
+  });
+
+  it('waits until the members list has loaded', () => {
+    expect(canDeleteItem(left, 'boss', { ...team, byUid: new Map() })).toBe(false);
   });
 });
 

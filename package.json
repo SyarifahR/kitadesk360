@@ -46,6 +46,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@testing-library/react-native": "^14.1.1",
     "@types/react": "~19.3.0",
     "eslint": "^9.39.5",
@@ -63,7 +64,8 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "icons": "node scripts/generate-icons.js",
-    "seed": "tsx scripts/seed.ts"
+    "seed": "tsx scripts/seed.ts",
+    "test:rules": "node scripts/test-rules.js"
   },
   "private": true,
   "jest": {
