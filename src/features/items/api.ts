@@ -20,6 +20,7 @@ import {
   type WriteBatch,
 } from 'firebase/firestore';
 
+import { activityDocId } from '@/features/history/logic';
 import { ACTIVITY, COMMENTS, ITEMS, NOTICES, ORGS, REMINDERS, USERS } from '@/lib/collections';
 import { getFirebase } from '@/lib/firebase';
 
@@ -89,7 +90,7 @@ function addActivity(
     summary: string;
   },
 ) {
-  batch.set(doc(collection(db(), ORGS, orgId, ACTIVITY)), {
+  batch.set(doc(collection(db(), ORGS, orgId, ACTIVITY), activityDocId(Date.now())), {
     actorUid: entry.actorUid,
     action: entry.action,
     itemId: entry.itemId,

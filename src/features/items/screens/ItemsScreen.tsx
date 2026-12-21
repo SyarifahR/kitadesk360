@@ -1,5 +1,5 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
@@ -13,11 +13,11 @@ import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
-import { listenToClosedItems, listenToOpenItems, upgradeItems, upgradeLegacyItems } from '../api';
+import { upgradeItems, upgradeLegacyItems } from '../api';
 import { FilterBar, type ListView, type Scope } from '../components/ItemFilters';
 import { ItemMenu, type MenuAction, type RankContext } from '../components/ItemMenu';
 import { ItemRow } from '../components/ItemRow';
-import { activeFilterCount, applyFilters, EMPTY_FILTERS, groupItems, type ItemFilters, type ItemGroup } from '../filters';
+import { activeFilterCount, applyFilters, EMPTY_FILTERS, groupItems, WHEN_FILTERS, type ItemFilters, type ItemGroup } from '../filters';
 import {
   awaitingUids,
   canRankItem,
@@ -33,27 +33,11 @@ import {
 } from '../logic';
 import { sortByRank } from '../ranking';
 import { useItemActions } from '../useItemActions';
+import { useItemsQuery } from '../useItemsQuery';
 
 const TITLES: Record<Scope, string> = { mine: 'My tasks', team: 'Team tasks' };
 
 const SINGLE_DAY_GROUPS = ['today', 'tomorrow'];
-
-type Query = { key: string; items: Item[] | null; error: boolean };
-
-function useItemsQuery(orgId: string | null, uid: string | null, kind: 'open' | 'closed', enabled: boolean) {
-  const key = `${orgId}:${uid}:${kind}`;
-  const [result, setResult] = useState<Query>({ key: '', items: null, error: false });
-
-  useEffect(() => {
-    if (!orgId || !uid || !enabled) return undefined;
-    const onItems = (list: Item[]) => setResult({ key, items: list, error: false });
-    const onError = () => setResult({ key, items: null, error: true });
-    return kind === 'open' ? listenToOpenItems(orgId, uid, onItems, onError) : listenToClosedItems(orgId, uid, onItems, onError);
-  }, [orgId, uid, kind, enabled, key]);
-
-  const current = enabled && result.key === key;
-  return { items: current ? result.items : null, error: current && result.error };
-}
 
 export function ItemsScreen({ scope }: { scope: Scope }) {
   const colors = useColors();
@@ -67,6 +51,13 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
   const actions = useItemActions(byUid);
   const [view, setView] = useState<ListView>('open');
   const [filters, setFilters] = useState<ItemFilters>(EMPTY_FILTERS);
+  const link = useLocalSearchParams<{ when?: string; at?: string }>();
+  const [openedAt, setOpenedAt] = useState<string | undefined>(undefined);
+  if (link.at && link.at !== openedAt) {
+    setOpenedAt(link.at);
+    setView('open');
+    setFilters({ ...EMPTY_FILTERS, when: WHEN_FILTERS.find((w) => w === link.when) ?? 'any' });
+  }
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -177,11 +168,7 @@ export function ItemsScreen({ scope }: { scope: Scope }) {
   };
 
   const toggleDone = (item: Item) =>
-    run(item.id, () =>
-      canSetStatus(item, uid)
-        ? actions.setStatus(item, item.status === 'done' ? 'todo' : 'done')
-        : actions.tickMine(item, !item.doneUids.includes(uid)),
-    ).catch(() => undefined);
+    run(item.id, () => actions.toggleDone(item)).catch(() => undefined);
   const canToggle = (item: Item) => canSetStatus(item, uid) || canTickPart(item, uid);
 
   const openItem = (item: Item) => router.push({ pathname: '/item/[id]', params: { id: item.id } });

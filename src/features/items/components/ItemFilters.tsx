@@ -23,9 +23,10 @@ type SegmentProps<T extends string> = {
   options: readonly { value: T; label: string; icon?: ComponentProps<typeof MaterialIcons>['name'] }[];
   onChange: (value: T) => void;
   small?: boolean;
+  stretch?: boolean;
 };
 
-export function Segmented<T extends string>({ label, value, options, onChange, small }: SegmentProps<T>) {
+export function Segmented<T extends string>({ label, value, options, onChange, small, stretch }: SegmentProps<T>) {
   const colors = useColors();
   const styles = useStyles();
   return (
@@ -40,7 +41,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, s
             accessibilityState={{ checked: selected }}
             accessibilityLabel={o.label}
             hitSlop={3}
-            style={[styles.segmentItem, small && styles.segmentSmall, o.icon && styles.segmentIcon, selected && styles.segmentSelected]}
+            style={[styles.segmentItem, small && styles.segmentSmall, stretch && styles.segmentStretch, o.icon && styles.segmentIcon, selected && styles.segmentSelected]}
           >
             {o.icon ? (
               <MaterialIcons name={o.icon} size={20} color={selected ? colors.textOnPrimary : colors.textSecondary} aria-hidden />
@@ -139,6 +140,9 @@ const useStyles = makeStyles((colors) => ({
     minHeight: 30,
     minWidth: 48,
     paddingHorizontal: spacing.sm,
+  },
+  segmentStretch: {
+    flex: 1,
   },
   segmentIcon: {
     minWidth: 44,

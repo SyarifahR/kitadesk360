@@ -10,6 +10,7 @@ import { LogoMark } from './brand/LogoMark';
 
 type Props = {
   title: string;
+  wide?: boolean;
   subtitle?: string;
   above?: ReactNode;
   left?: ReactNode;
@@ -18,7 +19,7 @@ type Props = {
   logo?: boolean;
 };
 
-export function GradientHeader({ title, subtitle, above, left, right, children, logo = true }: Props) {
+export function GradientHeader({ title, subtitle, above, left, right, children, logo = true, wide = false }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   return (
@@ -28,7 +29,7 @@ export function GradientHeader({ title, subtitle, above, left, right, children, 
       end={{ x: 1, y: 1 }}
       style={[styles.header, { paddingTop: insets.top + spacing.lg }]}
     >
-      <View style={styles.inner}>
+      <View style={[styles.inner, wide && styles.wide]}>
         {above}
         <View style={styles.row}>
           {left}
@@ -63,6 +64,9 @@ const styles = StyleSheet.create({
     maxWidth: layout.maxContentWidth,
     alignSelf: 'center',
     gap: spacing.lg,
+  },
+  wide: {
+    maxWidth: layout.maxDashboardWidth,
   },
   row: {
     flexDirection: 'row',

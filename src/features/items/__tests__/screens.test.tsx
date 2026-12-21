@@ -486,6 +486,20 @@ describe('ItemsScreen', () => {
     expect(screen.getAllByRole('button', { name: /^Appointment: Visit Syarikat XYZ/ })).toHaveLength(1);
   });
 
+  it('opens with the filter chosen on the dashboard', async () => {
+    signInAs('u1', 'member');
+    jest.mocked(useLocalSearchParams).mockReturnValue({ when: 'overdue', at: '1' });
+    const late = { ...item, id: 'late', title: 'Late visit', startAt: NOW - 7200000, endAt: NOW - 3600000 };
+    jest.mocked(listenToOpenItems).mockImplementation((_o, _u, onChange) => {
+      onChange([item, late]);
+      return jest.fn();
+    });
+    await render(<ItemsScreen scope="mine" />);
+    expect(screen.getByRole('button', { name: 'When: Overdue' })).toBeTruthy();
+    expect(screen.getByLabelText('Reorder Late visit')).toBeTruthy();
+    expect(screen.queryByLabelText('Reorder Demo with ABC')).toBeNull();
+  });
+
   it('ticks an item done from the list', async () => {
     signInAs('u1', 'member');
     jest.mocked(listenToOpenItems).mockImplementation((_o, _u, onChange) => {

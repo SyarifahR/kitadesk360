@@ -3,7 +3,7 @@ import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 
 import { acceptItem, setMyDone, setMyRank, updateItem } from './api';
-import { describeChanges, hasChanges, itemFieldsOf, rescheduledFields, type Item, type ItemStatus, type Schedule } from './logic';
+import { canSetStatus, describeChanges, hasChanges, itemFieldsOf, rescheduledFields, type Item, type ItemStatus, type Schedule } from './logic';
 import { sortOrderForMove } from './ranking';
 
 export function useItemActions(byUid: Map<string, Member>) {
@@ -51,6 +51,12 @@ export function useItemActions(byUid: Map<string, Member>) {
     await setMyDone(org.id, item, uid, done);
   };
 
+  const toggleDone = async (item: Item) => {
+    if (!uid) return;
+    if (canSetStatus(item, uid)) await setStatus(item, item.status === 'done' ? 'todo' : 'done');
+    else await tickMine(item, !item.doneUids.includes(uid));
+  };
+
   const accept = async (item: Item) => {
     if (!org || !uid) return;
     await acceptItem(org.id, item, uid);
@@ -61,5 +67,5 @@ export function useItemActions(byUid: Map<string, Member>) {
     schedule({ item, orgId: org.id, actorUid: uid });
   };
 
-  return { setStatus, reschedule, move, setRank, resetRank, accept, tickMine, remove };
+  return { setStatus, reschedule, move, setRank, resetRank, accept, tickMine, toggleDone, remove };
 }

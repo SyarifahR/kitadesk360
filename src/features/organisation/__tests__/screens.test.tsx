@@ -42,7 +42,11 @@ jest.mock('@/features/auth/api', () => ({
 jest.mock('@/features/items/api', () => ({
   listenToMyNotices: jest.fn(() => jest.fn()),
   markNoticesRead: jest.fn(() => Promise.resolve()),
+  listenToOpenItems: jest.fn(() => jest.fn()),
+  listenToClosedItems: jest.fn(() => jest.fn()),
 }));
+
+jest.mock('@/features/history/api', () => ({ listenToActivity: jest.fn(() => jest.fn()) }));
 
 jest.mock('../api', () => ({
   createOrganisation: jest.fn(() => Promise.resolve('org1')),
