@@ -4,7 +4,7 @@ One shared workspace for a sales team. Everyone installs the app, joins their or
 
 Built with React Native, Expo and Firebase for Android, the web (including iPhone Safari) and iOS from one TypeScript codebase.
 
-**[Try the live demo](https://kitadesk360.norsyarifah.my)** · **[Download the Android APK](../../releases/latest)**
+**[Try the live demo](https://kitadesk360.norsyarifah.my)** · Android app available on request
 
 No account needed for the demo: tap **Try as Head** to see the team as its Owner, or **Try as Sales Executive** to see it as a team member. You can change anything; the demo data is reset regularly.
 
