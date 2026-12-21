@@ -298,7 +298,10 @@ describe('OrganisationScreen', () => {
     inOrg('owner');
     await render(<OrganisationScreen />);
     await fireEvent.press(screen.getByRole('button', { name: 'End: 6:00 PM' }));
-    await fireEvent.press(screen.getByRole('button', { name: '7:00 AM' }));
+    expect(screen.queryByRole('button', { name: '7:00 AM' })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('End hour'), '7');
+    await fireEvent.press(screen.getByRole('radio', { name: 'AM' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Set 7:00 AM' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Save settings' }));
     expect(screen.getByText('End time must be after the start time.')).toBeTruthy();
     expect(updateOrganisation).not.toHaveBeenCalled();

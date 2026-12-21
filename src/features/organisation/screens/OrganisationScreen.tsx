@@ -11,6 +11,7 @@ import {
   PrimaryButton,
   Screen,
   SelectField,
+  TimeField,
   TextField,
 } from '@/components';
 import { friendlyError, hasErrors } from '@/features/auth/logic';
@@ -28,7 +29,6 @@ import {
   ORG_NAME_MAX,
   permissionLabel,
   TIME_ZONES,
-  timeOptions,
   toggleDay,
   validateOrgName,
   validateWorkingHours,
@@ -148,16 +148,10 @@ function SettingsForm({ org }: { org: Organisation }) {
       </AppText>
       <View style={styles.times}>
         <View style={styles.time}>
-          <SelectField
-            label="Start"
-            value={start}
-            options={timeOptions(30, start)}
-            onChange={setStart}
-            error={errors.start}
-          />
+          <TimeField label="Start" value={start} onChange={setStart} error={errors.start} />
         </View>
         <View style={styles.time}>
-          <SelectField label="End" value={end} options={timeOptions(30, end)} onChange={setEnd} error={errors.end} />
+          <TimeField label="End" value={end} after={start} onChange={setEnd} error={errors.end} />
         </View>
       </View>
       <View style={styles.daysBlock}>

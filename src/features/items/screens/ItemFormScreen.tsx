@@ -14,12 +14,11 @@ import {
   HeaderIconButton,
   PrimaryButton,
   Screen,
-  SelectField,
+  TimeField,
   TextButton,
   TextField,
 } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
-import { timeOptions } from '@/features/organisation/logic';
 import { PeopleField } from '@/features/organisation/components/PeopleField';
 import { useMembers } from '@/features/organisation/useMembers';
 import { goBack } from '@/lib/navigation';
@@ -219,8 +218,6 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
     () => [...new Set([creatorUid, draft.picUid, ...draft.memberUids])],
     [creatorUid, draft.picUid, draft.memberUids],
   );
-  const startOptions = timeOptions(15, draft.startTime);
-  const endOptions = timeOptions(15, draft.endTime);
 
   const save = async () => {
     const found = validateItemDraft(draft);
@@ -312,10 +309,9 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
         />
         <View style={styles.timeRow}>
           <View style={styles.timeField}>
-            <SelectField
+            <TimeField
               label={draft.type === 'task' ? 'Due time' : 'Start'}
               value={draft.startTime}
-              options={startOptions}
               onChange={(v) => {
                 setDraft((d) => ({ ...d, startTime: v, endTime: endAfterMove(d.startTime, d.endTime, v) }));
                 setErrors((e) => ({ ...e, endTime: undefined }));
@@ -324,7 +320,7 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
           </View>
           {hasEnd(draft.type) ? (
             <View style={styles.timeField}>
-              <SelectField label="End" value={draft.endTime} options={endOptions} onChange={(v) => set('endTime', v)} error={errors.endTime} />
+              <TimeField label="End" value={draft.endTime} after={draft.startTime} onChange={(v) => set('endTime', v)} error={errors.endTime} />
             </View>
           ) : null}
         </View>

@@ -4,13 +4,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { AppText, Card, DropdownPill, FormMessage, GradientHeader, HeaderIconButton, Screen, TextButton } from '@/components';
+import { friendlyError } from '@/features/auth/logic';
 import { listenToClosedItems, listenToOpenItems } from '@/features/items/api';
 import { ItemRow } from '@/features/items/components/ItemRow';
 import { Segmented } from '@/features/items/components/ItemFilters';
-import { dateKey, toInstant, type Item } from '@/features/items/logic';
+import { canEditItem, canRankItem, dateKey, rescheduledFields, scheduleOf, toInstant, type Item } from '@/features/items/logic';
 import { useItemActions } from '@/features/items/useItemActions';
+import { formatTime12 } from '@/features/organisation/logic';
 import { useMembers } from '@/features/organisation/useMembers';
 import { useNow } from '@/lib/useNow';
+import { useNotice } from '@/store/notice';
 import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 import { layout, makeStyles, spacing, useColors } from '@/theme';
@@ -19,6 +22,7 @@ import { DayPopup, type DayTarget } from '../components/DayPopup';
 import { MonthGrid } from '../components/MonthGrid';
 import { HOUR_HEIGHT, TimeGrid } from '../components/TimeGrid';
 import { WeekHeader } from '../components/WeekHeader';
+import { scheduleAt } from '../drag';
 import {
   CALENDAR_VIEWS,
   calendarViewLabels,
@@ -72,15 +76,19 @@ export function CalendarScreen() {
   const [person, setPerson] = useState<PersonFilter>('all');
   const [target, setTarget] = useState<DayTarget | null>(null);
   const actions = useItemActions(byUid);
+  const showNotice = useNotice((s) => s.show);
+  const [moved, setMoved] = useState<{ source: Item[]; item: Item } | null>(null);
   const { items, error } = useCalendarItems(org?.id ?? null, uid, focused);
 
   const byDay = useMemo(() => {
     if (!items || !uid) return new Map<string, Item[]>();
     return itemsByDay(
-      items.filter((i) => i.id !== pendingId && matchesPerson(i, person, uid)),
+      items
+        .map((i) => (moved?.source === items && moved.item.id === i.id ? moved.item : i))
+        .filter((i) => i.id !== pendingId && matchesPerson(i, person, uid)),
       timeZone,
     );
-  }, [items, uid, pendingId, person, timeZone]);
+  }, [items, moved, uid, pendingId, person, timeZone]);
 
   const counts = useMemo(() => new Map([...byDay].map(([k, list]) => [k, list.length])), [byDay]);
 
@@ -107,6 +115,34 @@ export function CalendarScreen() {
     router.push({ pathname: '/item/new', params: time ? { date, time } : { date } });
   const openItem = (item: Item) => router.push({ pathname: '/item/[id]', params: { id: item.id } });
   const openMenu = (item: Item) => setTarget({ day: dateKey(item.startAt, timeZone), itemId: item.id });
+  const saveMove = async (next: Item, save: () => Promise<void>, done: () => void) => {
+    if (items) setMoved({ source: items, item: next });
+    try {
+      await save();
+      done();
+    } catch (e) {
+      setMoved(null);
+      showNotice(friendlyError(e));
+    }
+  };
+
+  const moveItem = (item: Item, day: string, start: number, length: number) => {
+    const schedule = scheduleAt(item, length, day, start);
+    const next = { ...item, ...rescheduledFields(item, schedule, timeZone) };
+    const undo = () => saveMove(item, () => actions.reschedule(next, scheduleOf(item, timeZone)), () => undefined);
+    void saveMove(next, () => actions.reschedule(item, schedule), () =>
+      showNotice(`Moved to ${longDayLabel(day)}, ${formatTime12(schedule.startTime)}`, () => void undo()),
+    );
+  };
+
+  const swapItem = (item: Item, rank: number) => {
+    const rankBy = { ...item.rankBy, [uid]: rank };
+    const undo = () => saveMove(item, () => actions.setRank(item, item.rankBy[uid] ?? null), () => undefined);
+    void saveMove({ ...item, rankBy }, () => actions.setRank(item, rank), () =>
+      showNotice('Order changed here and in My tasks', () => void undo()),
+    );
+  };
+
   const move = (direction: 1 | -1) => setAnchor((a) => shiftAnchor(view, a, direction));
   const pickDay = (day: string) => {
     setAnchor(day);
@@ -214,6 +250,7 @@ export function CalendarScreen() {
           days={days}
           byDay={byDay}
           timeZone={timeZone}
+          uid={uid}
           todayKey={todayKey}
           nowMinutes={nowMinutes}
           workStart={workStart}
@@ -222,6 +259,10 @@ export function CalendarScreen() {
           nameOf={nameOf}
           onSlot={(day, time) => setTarget({ day, time })}
           onOpen={openMenu}
+          canMove={(item) => canEditItem(item, uid) && !item.legacy}
+          canRank={(item) => canRankItem(item, uid)}
+          onMove={moveItem}
+          onSwap={swapItem}
         />
       )}
       <DayPopup

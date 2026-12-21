@@ -25,4 +25,5 @@ export { Screen } from './Screen';
 export { MultiSelectField, SelectField } from './SelectField';
 export type { SelectOption } from './SelectField';
 export { TextField } from './TextField';
+export { TimeField } from './TimeField';
 export type { TextFieldProps } from './TextField';

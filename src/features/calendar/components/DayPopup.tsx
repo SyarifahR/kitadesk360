@@ -2,7 +2,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { AppText, DateField, FormMessage, PrimaryButton, SelectField, type IconName } from '@/components';
+import { AppText, DateField, FormMessage, PrimaryButton, TimeField, type IconName } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
 import {
   canEditItem,
@@ -18,7 +18,7 @@ import {
   type Item,
   type Schedule,
 } from '@/features/items/logic';
-import { formatTime12, timeOptions } from '@/features/organisation/logic';
+import { formatTime12 } from '@/features/organisation/logic';
 import { layout, makeStyles, radius, spacing, typeTone, useColors } from '@/theme';
 
 import { longDayLabel } from '../logic';
@@ -70,6 +70,7 @@ function PopupCard({
 }: Props & { target: DayTarget }) {
   const colors = useColors();
   const styles = useStyles();
+  const [time, setTime] = useState(target.time);
   const [itemId, setItemId] = useState(target.itemId ?? null);
   const [schedule, setSchedule] = useState<Schedule | null>(null);
   const [saving, setSaving] = useState(false);
@@ -130,11 +131,10 @@ function PopupCard({
           />
           <View style={styles.times}>
             <View style={styles.flex}>
-              <SelectField
+              <TimeField
                 compact
                 label={item.type === 'task' ? 'Due time' : 'Start'}
                 value={schedule.startTime}
-                options={timeOptions(15, schedule.startTime)}
                 onChange={(startTime) => {
                   setMessage(null);
                   setSchedule({ ...schedule, startTime, endTime: endAfterMove(schedule.startTime, schedule.endTime, startTime) });
@@ -143,11 +143,11 @@ function PopupCard({
             </View>
             {hasEnd(item.type) ? (
               <View style={styles.flex}>
-                <SelectField
+                <TimeField
                   compact
                   label="End"
                   value={schedule.endTime}
-                  options={timeOptions(15, schedule.endTime)}
+                  after={schedule.startTime}
                   onChange={(endTime) => {
                     setMessage(null);
                     setSchedule({ ...schedule, endTime });
@@ -184,10 +184,14 @@ function PopupCard({
     );
   }
 
-  const time = target.time;
   return (
     <View style={styles.card} accessibilityViewIsModal>
       {head(target.day === todayKey ? `Today, ${longDayLabel(target.day)}` : longDayLabel(target.day), 'What would you like to do?', false)}
+      {time ? (
+        <View style={styles.time}>
+          <TimeField compact label="Time" value={time} onChange={setTime} />
+        </View>
+      ) : null}
       <View>
         <ActionRow icon="add" label={time ? `Add new at ${formatTime12(time)}` : 'Add new'} onPress={run(() => onAdd(target.day, time))} />
         {onOpenDay ? <ActionRow icon="view-day" label="Open day view" onPress={run(() => onOpenDay(target.day))} /> : null}
@@ -321,6 +325,10 @@ const useStyles = makeStyles((colors) => ({
   items: {
     flexGrow: 0,
     flexShrink: 1,
+  },
+  time: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.xs,
   },
   closed: {
     textDecorationLine: 'line-through',

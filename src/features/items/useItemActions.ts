@@ -36,6 +36,11 @@ export function useItemActions(byUid: Map<string, Member>) {
     await setMyRank(org.id, list[from], uid, value, summary);
   };
 
+  const setRank = async (item: Item, value: number | null) => {
+    if (!org || !uid) return;
+    await setMyRank(org.id, item, uid, value, 'Moved in their priority list');
+  };
+
   const resetRank = async (item: Item) => {
     if (!org || !uid) return;
     await setMyRank(org.id, item, uid, null, 'Priority ranking reset');
@@ -56,5 +61,5 @@ export function useItemActions(byUid: Map<string, Member>) {
     schedule({ item, orgId: org.id, actorUid: uid });
   };
 
-  return { setStatus, reschedule, move, resetRank, accept, tickMine, remove };
+  return { setStatus, reschedule, move, setRank, resetRank, accept, tickMine, remove };
 }

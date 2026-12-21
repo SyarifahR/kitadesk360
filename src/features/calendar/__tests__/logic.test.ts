@@ -1,5 +1,6 @@
 import type { Item } from '@/features/items/logic';
 
+import { dropSpot, rankForColumn, scheduleAt } from '../drag';
 import {
   addDaysToKey,
   addMonthsToKey,
@@ -135,5 +136,56 @@ describe('calendar items', () => {
     const [block] = layoutDay([late], '2026-12-21', KL);
     expect(block.end).toBe(1440);
     expect(block.end - block.start).toBeGreaterThanOrEqual(30);
+  });
+});
+
+describe('dragging in the hour grid', () => {
+  const at = (time: string) => kl('2026-12-21', time);
+  const base = { block: { at: 607, length: 45, column: 0, columns: 2 }, dayIndex: 1, dayCount: 7, dayWidth: 100, hourHeight: 60, canMove: true, canRank: true };
+
+  it('moves up and down in 5-minute steps and stays inside the day', () => {
+    expect(dropSpot({ ...base, dx: 0, dy: 34 })).toEqual({ dayIndex: 1, start: 640, column: 0 });
+    expect(dropSpot({ ...base, dx: 0, dy: -5000 }).start).toBe(0);
+    expect(dropSpot({ ...base, dx: 0, dy: 5000 }).start).toBe(1390);
+    expect(dropSpot({ ...base, dx: 0, dy: 0 }).start).toBe(607);
+  });
+
+  it('moves sideways to the next place, or to another day', () => {
+    expect(dropSpot({ ...base, dx: 50, dy: 0 })).toEqual({ dayIndex: 1, start: 607, column: 1 });
+    expect(dropSpot({ ...base, dx: 110, dy: 0 })).toEqual({ dayIndex: 2, start: 607, column: 0 });
+    expect(dropSpot({ ...base, dx: 9999, dy: 0 }).dayIndex).toBe(6);
+  });
+
+  it('does nothing the person is not allowed to do', () => {
+    expect(dropSpot({ ...base, dx: 110, dy: 200, canMove: false, canRank: false })).toEqual({ dayIndex: 1, start: 607, column: 0 });
+    expect(dropSpot({ ...base, dx: 110, dy: 200, canMove: false })).toEqual({ dayIndex: 1, start: 607, column: 1 });
+  });
+
+  it('keeps the length when it moves', () => {
+    expect(scheduleAt({ type: 'meeting' }, 45, '2026-12-22', 640)).toEqual({ date: '2026-12-22', startTime: '10:40', endTime: '11:25' });
+  });
+
+  it('swaps items in the same hour using my own My tasks order', () => {
+    const a = item('a', { startAt: at('10:00'), endAt: at('10:40') });
+    const b = item('b', { startAt: at('10:10'), endAt: at('10:50') });
+    const before = layoutDay([a, b], '2026-12-21', KL, 'u1');
+    expect(before.map((x) => [x.item.id, x.column, x.columns])).toEqual([['a', 0, 2], ['b', 1, 2]]);
+    const rank = rankForColumn(before, 'b', 0, 'u1');
+    expect(rank).not.toBeNull();
+    const after = layoutDay([a, { ...b, rankBy: { u1: rank as number } }], '2026-12-21', KL, 'u1');
+    expect(after.map((x) => [x.item.id, x.column])).toEqual([['a', 1], ['b', 0]]);
+    expect(layoutDay([a, { ...b, rankBy: { u1: rank as number } }], '2026-12-21', KL, 'u2').map((x) => x.column)).toEqual([0, 1]);
+    expect(rankForColumn(before, 'b', 1, 'u1')).toBeNull();
+  });
+
+  it('fits several short items in one hour', () => {
+    const list = ['10:00', '10:10', '10:20', '10:45'].map((time, i) => item(`i${i}`, { startAt: at(time), endAt: at(time) + 10 * 60_000 }));
+    const blocks = layoutDay(list, '2026-12-21', KL, 'u1');
+    expect(blocks.map((x) => x.at)).toEqual([600, 610, 620, 645]);
+    for (const x of blocks) {
+      for (const y of blocks) {
+        if (x !== y && x.start < y.end && y.start < x.end) expect(x.column).not.toBe(y.column);
+      }
+    }
   });
 });

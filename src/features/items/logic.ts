@@ -169,7 +169,7 @@ export function timeKey(ms: number, timeZone: string): string {
 export function addMinutesToTime(time: string, minutes: number): string {
   if (!TIME_PATTERN.test(time)) return time;
   const [h, m] = time.split(':').map(Number);
-  const total = Math.min(23 * 60 + 45, h * 60 + m + minutes);
+  const total = Math.min(23 * 60 + 59, h * 60 + m + minutes);
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 

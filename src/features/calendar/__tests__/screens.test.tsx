@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
-import { listenToClosedItems, listenToOpenItems, updateItem } from '@/features/items/api';
+import { listenToClosedItems, listenToOpenItems, setMyRank, updateItem } from '@/features/items/api';
 import type { Item } from '@/features/items/logic';
 import { listenToMembers } from '@/features/organisation/api';
 import type { Member, Organisation } from '@/features/organisation/model';
+import { useNotice } from '@/store/notice';
 import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 
@@ -20,8 +21,41 @@ jest.mock('@/features/items/api', () => ({
   listenToOpenItems: jest.fn(() => jest.fn()),
   listenToClosedItems: jest.fn(() => jest.fn()),
   updateItem: jest.fn(() => Promise.resolve()),
+  setMyRank: jest.fn(() => Promise.resolve()),
   deleteItem: jest.fn(() => Promise.resolve()),
 }));
+
+jest.mock('react-native-worklets', () => ({ scheduleOnRN: (fn: (...args: unknown[]) => void, ...args: unknown[]) => fn(...args) }));
+jest.mock('react-native-gesture-handler', () => {
+  const { View } = jest.requireActual('react-native');
+  return {
+    usePanGesture: (config: unknown) => config,
+    GestureDetector: ({ gesture, children }: { gesture: unknown; children: React.ReactNode }) => (
+      <View testID="drag" {...{ gesture }}>
+        {children}
+      </View>
+    ),
+  };
+});
+
+type Pan = {
+  enabled: boolean;
+  onActivate: () => void;
+  onUpdate: (e: { translationX: number; translationY: number }) => void;
+  onDeactivate: (e: { canceled: boolean }) => void;
+};
+
+function panOf(name: RegExp): Pan {
+  let node = screen.getByRole('button', { name }).parent;
+  while (node && !node.props.gesture) node = node.parent;
+  return node?.props.gesture as Pan;
+}
+
+async function dragBlock(name: RegExp, dx: number, dy: number, canceled = false) {
+  await act(async () => panOf(name).onActivate());
+  await act(async () => panOf(name).onUpdate({ translationX: dx, translationY: dy }));
+  await act(async () => panOf(name).onDeactivate({ canceled }));
+}
 
 const KL = 'Asia/Kuala_Lumpur';
 const kl = (date: string, time: string) => new Date(`${date}T${time}:00+08:00`).getTime();
@@ -195,5 +229,57 @@ describe('CalendarScreen', () => {
     expect(usePendingDelete.getState().pending?.item.id).toBe('Weekly sync');
     expect(screen.queryByRole('button', { name: /^Meeting: Weekly sync/ })).toBeNull();
     usePendingDelete.getState().undo();
+  });
+
+  it('drags an item to an exact time, keeps its length and offers undo', async () => {
+    await render(<CalendarScreen />);
+    await dragBlock(/^Meeting: Weekly sync/, 0, HOUR_HEIGHT * (70 / 60));
+    const [, , fields, , , zone] = jest.mocked(updateItem).mock.calls[0];
+    expect([fields.startAt, fields.endAt, zone]).toEqual([kl('2026-12-22', '11:10'), kl('2026-12-22', '12:10'), KL]);
+    expect(screen.getByRole('button', { name: /^Meeting: Weekly sync, 11:10 AM – 12:10 PM/ })).toBeTruthy();
+    expect(useNotice.getState().text).toBe('Moved to Tue 22 Dec 2026, 11:10 AM');
+    await act(async () => useNotice.getState().undo?.());
+    expect(jest.mocked(updateItem).mock.calls[1][2].startAt).toBe(kl('2026-12-22', '10:00'));
+  });
+
+  it('puts the item back when a drag is cancelled, not allowed or cannot be saved', async () => {
+    await render(<CalendarScreen />);
+    expect(panOf(/^Appointment: Visit ABC/).enabled).toBe(false);
+    await dragBlock(/^Meeting: Weekly sync/, 0, 200, true);
+    await dragBlock(/^Meeting: Weekly sync/, 0, 4);
+    expect(updateItem).not.toHaveBeenCalled();
+    jest.mocked(updateItem).mockRejectedValueOnce(new Error('offline'));
+    await dragBlock(/^Meeting: Weekly sync/, 0, 200);
+    expect(screen.getByRole('button', { name: /^Meeting: Weekly sync, 10:00 AM/ })).toBeTruthy();
+    expect(useNotice.getState().text).toBeTruthy();
+    expect(useNotice.getState().undo).toBeNull();
+  });
+
+  it('swaps two items in the same hour and saves it to my own order', async () => {
+    const second = item('Client call', { startAt: kl('2026-12-22', '10:10'), endAt: kl('2026-12-22', '10:50') });
+    jest.mocked(listenToOpenItems).mockImplementation((_o, _u, onChange) => {
+      onChange([weekly, second]);
+      return jest.fn();
+    });
+    await render(<CalendarScreen />);
+    const column = screen.getByRole('button', { name: 'Choose a time on Mon 21 Dec 2026' }).parent;
+    await fireEvent(column as never, 'layout', { nativeEvent: { layout: { width: 100, height: 0, x: 0, y: 0 } } });
+    await dragBlock(/^Meeting: Client call/, -50, 0);
+    expect(updateItem).not.toHaveBeenCalled();
+    const [orgId, moved, actor, value] = jest.mocked(setMyRank).mock.calls[0];
+    expect([orgId, moved.id, actor]).toEqual(['org1', 'Client call', 'u1']);
+    expect(value).toBeLessThan(3e13 + weekly.startAt);
+    expect(useNotice.getState().text).toBe('Order changed here and in My tasks');
+  });
+
+  it('lets me type an exact time for a new item', async () => {
+    await render(<CalendarScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose a time on Thu 24 Dec 2026' }), { nativeEvent: { locationY: 10.2 * HOUR_HEIGHT, pageY: undefined } });
+    await fireEvent.press(screen.getByRole('button', { name: 'Time: 10:00 AM' }));
+    expect(screen.getByRole('button', { name: '10:30 AM' })).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Time minutes'), '12');
+    await fireEvent.press(screen.getByRole('button', { name: 'Set 10:12 AM' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Add new at 10:12 AM' }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/item/new', params: { date: '2026-12-24', time: '10:12' } });
   });
 });

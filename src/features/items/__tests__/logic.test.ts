@@ -102,7 +102,7 @@ describe('times in the organisation time zone', () => {
 
   it('adds and measures minutes', () => {
     expect(addMinutesToTime('09:30', 60)).toBe('10:30');
-    expect(addMinutesToTime('23:30', 60)).toBe('23:45');
+    expect(addMinutesToTime('23:30', 60)).toBe('23:59');
     expect(minutesBetween('09:00', '10:15')).toBe(75);
   });
 });
@@ -450,7 +450,7 @@ describe('rescheduling', () => {
   it('keeps the length when the start moves, and stays within the day', () => {
     expect(endAfterMove('10:00', '11:30', '14:00')).toBe('15:30');
     expect(endAfterMove('10:00', '10:00', '14:00')).toBe('15:00');
-    expect(endAfterMove('10:00', '12:00', '23:00')).toBe('23:45');
+    expect(endAfterMove('10:00', '12:00', '23:00')).toBe('23:59');
   });
 
   it('changes only the start and end', () => {

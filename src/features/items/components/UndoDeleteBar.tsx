@@ -2,6 +2,7 @@ import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText, TextButton } from '@/components';
+import { useNotice } from '@/store/notice';
 import { usePendingDelete } from '@/store/pendingDelete';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
@@ -16,7 +17,21 @@ export function UndoDeleteBar() {
   const undo = usePendingDelete((s) => s.undo);
   const clearError = usePendingDelete((s) => s.clearError);
 
-  if (!pending && !error) return null;
+  const text = useNotice((s) => s.text);
+  const undoNotice = useNotice((s) => s.undo);
+  const clearNotice = useNotice((s) => s.clear);
+
+  if (!pending && !error && !text) return null;
+
+  const message = pending ? `Deleted "${pending.item.title}"` : (error ?? text);
+  const onUndo = pending
+    ? undo
+    : !error && undoNotice
+      ? () => {
+          clearNotice();
+          undoNotice();
+        }
+      : null;
 
   return (
     <View
@@ -25,12 +40,12 @@ export function UndoDeleteBar() {
     >
       <View style={styles.bar} accessibilityLiveRegion="polite" role="status">
         <AppText variant="bodySmall" color={colors.textOnPrimary} style={styles.text} numberOfLines={2}>
-          {pending ? `Deleted "${pending.item.title}"` : error}
+          {message}
         </AppText>
-        {pending ? (
-          <TextButton label="Undo" icon="undo" onPress={undo} style={styles.button} />
+        {onUndo ? (
+          <TextButton label="Undo" icon="undo" onPress={onUndo} style={styles.button} />
         ) : (
-          <TextButton label="OK" onPress={clearError} style={styles.button} />
+          <TextButton label="OK" onPress={error ? clearError : clearNotice} style={styles.button} />
         )}
       </View>
     </View>

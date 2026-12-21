@@ -1,5 +1,6 @@
 import type { Item } from '@/features/items/logic';
-import { dateKey, toInstant } from '@/features/items/logic';
+import { dateKey, hasEnd, toInstant, withMyRank } from '@/features/items/logic';
+import { sortByRank } from '@/features/items/ranking';
 
 export const CALENDAR_VIEWS = ['day', 'week', 'month'] as const;
 export type CalendarView = (typeof CALENDAR_VIEWS)[number];
@@ -119,35 +120,51 @@ export type DayBlock = {
   item: Item;
   start: number;
   end: number;
+  at: number;
+  length: number;
+  cluster: number;
   column: number;
   columns: number;
 };
 
-export function layoutDay(items: Item[], key: string, timeZone: string): DayBlock[] {
+export function assignColumns(ordered: DayBlock[]): void {
+  ordered.forEach((block, index) => {
+    const taken = new Set(
+      ordered.slice(0, index).filter((b) => b.start < block.end && block.start < b.end).map((b) => b.column),
+    );
+    let column = 0;
+    while (taken.has(column)) column += 1;
+    block.column = column;
+  });
+  const width = ordered.reduce((max, b) => Math.max(max, b.column + 1), 1);
+  for (const b of ordered) b.columns = width;
+}
+
+export function layoutDay(items: Item[], key: string, timeZone: string, uid = ''): DayBlock[] {
   const dayStart = toInstant(key, '00:00', timeZone);
   if (dayStart == null) return [];
   const blocks = items
     .map((item) => {
       const start = Math.max(0, Math.round((item.startAt - dayStart) / 60_000));
+      const length = item.endAt != null && item.endAt > item.startAt ? Math.round((item.endAt - item.startAt) / 60_000) : hasEnd(item.type) ? 60 : 0;
       const rawEnd = item.endAt != null && item.endAt > item.startAt ? Math.round((item.endAt - dayStart) / 60_000) : start;
       const end = Math.min(MINUTES_IN_DAY, Math.max(rawEnd, start + MIN_BLOCK_MINUTES));
-      return { item, start: Math.min(start, MINUTES_IN_DAY - MIN_BLOCK_MINUTES), end, column: 0, columns: 1 };
+      return { item, start: Math.min(start, MINUTES_IN_DAY - MIN_BLOCK_MINUTES), end, at: start, length, cluster: 0, column: 0, columns: 1 };
     })
     .sort((a, b) => a.start - b.start || b.end - a.end);
 
   let cluster: DayBlock[] = [];
   let clusterEnd = -1;
+  let clusterId = 0;
   const finish = () => {
-    const width = cluster.reduce((max, b) => Math.max(max, b.column + 1), 1);
-    for (const b of cluster) b.columns = width;
+    const byId = new Map(cluster.map((b) => [b.item.id, b]));
+    assignColumns(sortByRank(cluster.map((b) => withMyRank(b.item, uid))).map((i) => byId.get(i.id) as DayBlock));
     cluster = [];
+    clusterId += 1;
   };
   for (const block of blocks) {
     if (cluster.length && block.start >= clusterEnd) finish();
-    const taken = new Set(cluster.filter((b) => b.end > block.start).map((b) => b.column));
-    let column = 0;
-    while (taken.has(column)) column += 1;
-    block.column = column;
+    block.cluster = clusterId;
     cluster.push(block);
     clusterEnd = Math.max(clusterEnd, block.end);
   }

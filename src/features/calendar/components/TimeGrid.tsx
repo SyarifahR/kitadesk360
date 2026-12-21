@@ -1,14 +1,18 @@
-import { format } from 'date-fns';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type GestureResponderEvent, type HostInstance } from 'react-native';
 
 import { AppText } from '@/components';
-import { statusLabels, typeLabels, zoned, type Item } from '@/features/items/logic';
-import { makeStyles, typeTone, useColors } from '@/theme';
+import type { Item } from '@/features/items/logic';
+import { formatTime12 } from '@/features/organisation/logic';
+import { clockTime } from '@/lib/clock';
+import { holdScrollWhile } from '@/lib/dragStart';
+import { makeStyles, useColors } from '@/theme';
 
-import { hourLabel, layoutDay, longDayLabel, MINUTES_IN_DAY, slotTime } from '../logic';
+import { DRAG_VERTICAL_SLOP, dropSpot, rankForColumn, type DropSpot } from '../drag';
+import { hourLabel, layoutDay, longDayLabel, MIN_BLOCK_MINUTES, MINUTES_IN_DAY, slotTime, type DayBlock } from '../logic';
+import { GridBlock } from './GridBlock';
 
-export const HOUR_HEIGHT = 52;
+export const HOUR_HEIGHT = 64;
 export const GUTTER_WIDTH = 44;
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
@@ -17,6 +21,7 @@ type Props = {
   days: string[];
   byDay: Map<string, Item[]>;
   timeZone: string;
+  uid: string;
   todayKey: string;
   nowMinutes: number;
   workStart: number;
@@ -25,13 +30,81 @@ type Props = {
   nameOf: (uid: string) => string | undefined;
   onSlot: (day: string, time: string) => void;
   onOpen: (item: Item) => void;
+  canMove: (item: Item) => boolean;
+  canRank: (item: Item) => boolean;
+  onMove: (item: Item, day: string, start: number, length: number) => void;
+  onSwap: (item: Item, rank: number) => void;
 };
 
-export function TimeGrid({ days, byDay, timeZone, todayKey, nowMinutes, workStart, workEnd, compact, nameOf, onSlot, onOpen }: Props) {
+type Rights = { canMove: boolean; canRank: boolean };
+type Ghost = { block: DayBlock; from: number; spot: DropSpot; swapping: boolean };
+
+export function TimeGrid({
+  days,
+  byDay,
+  timeZone,
+  uid,
+  todayKey,
+  nowMinutes,
+  workStart,
+  workEnd,
+  compact,
+  nameOf,
+  onSlot,
+  onOpen,
+  canMove,
+  canRank,
+  onMove,
+  onSwap,
+}: Props) {
   const colors = useColors();
   const styles = useStyles();
   const height = HOUR_HEIGHT * 24;
   const columns = useRef(new Map<string, HostInstance>());
+  const dayWidth = useRef(0);
+  const dragging = useRef(false);
+  const engaged = useRef(false);
+  const latest = useRef<Ghost | null>(null);
+  const [ghost, setGhost] = useState<Ghost | null>(null);
+
+  useEffect(() => holdScrollWhile(() => dragging.current), []);
+
+  const drag = (block: DayBlock, from: number, rights: Rights, dx: number, dy: number) => {
+    if (!dragging.current) engaged.current = false;
+    dragging.current = true;
+    if (Math.abs(dy) > DRAG_VERTICAL_SLOP) engaged.current = true;
+    const spot = dropSpot({
+      block,
+      dayIndex: from,
+      dayCount: days.length,
+      dayWidth: dayWidth.current,
+      hourHeight: HOUR_HEIGHT,
+      dx,
+      dy: engaged.current ? dy : 0,
+      ...rights,
+    });
+    const before = latest.current?.spot;
+    if (before && before.dayIndex === spot.dayIndex && before.start === spot.start && before.column === spot.column) return;
+    const next = { block, from, spot, swapping: spot.dayIndex === from && spot.start === block.at };
+    latest.current = next;
+    setGhost(next);
+  };
+
+  const drop = (blocks: DayBlock[], canceled: boolean) => {
+    const last = latest.current;
+    dragging.current = false;
+    latest.current = null;
+    setGhost(null);
+    if (!last || canceled) return;
+    const { block, spot } = last;
+    if (!last.swapping) {
+      onMove(block.item, days[spot.dayIndex], spot.start, block.length);
+      return;
+    }
+    const cluster = blocks.filter((b) => b.cluster === block.cluster);
+    const rank = rankForColumn(cluster, block.item.id, spot.column, uid);
+    if (rank != null) onSwap(block.item, rank);
+  };
 
   const pressSlot = (day: string) => (e: GestureResponderEvent) => {
     const toTime = (y: unknown) => slotTime(typeof y === 'number' && Number.isFinite(y) ? (y / HOUR_HEIGHT) * 60 : workStart);
@@ -54,9 +127,16 @@ export function TimeGrid({ days, byDay, timeZone, todayKey, nowMinutes, workStar
             </AppText>
           ),
         )}
+        {ghost ? (
+          <View style={[styles.dropTime, { top: (ghost.spot.start / 60) * HOUR_HEIGHT - 9, backgroundColor: colors.primary }]}>
+            <AppText variant="caption" color={colors.textOnPrimary} maxFontSizeMultiplier={1} style={styles.dropTimeText}>
+              {formatTime12(clockTime(ghost.spot.start))}
+            </AppText>
+          </View>
+        ) : null}
       </View>
-      {days.map((day) => {
-        const blocks = layoutDay(byDay.get(day) ?? [], day, timeZone);
+      {days.map((day, index) => {
+        const blocks = layoutDay(byDay.get(day) ?? [], day, timeZone, uid);
         return (
           <View
             key={day}
@@ -64,7 +144,14 @@ export function TimeGrid({ days, byDay, timeZone, todayKey, nowMinutes, workStar
               if (node) columns.current.set(day, node);
               else columns.current.delete(day);
             }}
-            style={[styles.day, { height }]}
+            onLayout={
+              index === 0
+                ? (e) => {
+                    dayWidth.current = e.nativeEvent.layout.width;
+                  }
+                : undefined
+            }
+            style={[styles.day, { height }, ghost?.from === index && styles.dayOnTop]}
           >
             <Pressable
               onPress={pressSlot(day)}
@@ -83,48 +170,35 @@ export function TimeGrid({ days, byDay, timeZone, todayKey, nowMinutes, workStar
               {HOURS.map((h) => (h === 0 ? null : <View key={h} style={[styles.line, { top: h * HOUR_HEIGHT, backgroundColor: colors.border }]} />))}
             </Pressable>
             {day === todayKey ? <View style={[styles.now, { top: (nowMinutes / 60) * HOUR_HEIGHT, backgroundColor: colors.error }]} /> : null}
-            {blocks.map(({ item, start, end, column, columns }) => {
-              const tone = typeTone(colors, item.type);
-              const closed = item.status === 'done' || item.status === 'cancelled';
-              const blockHeight = ((end - start) / 60) * HOUR_HEIGHT - 2;
-              const time = `${format(zoned(item.startAt, timeZone), 'h:mm a')}${item.endAt ? ` – ${format(zoned(item.endAt, timeZone), 'h:mm a')}` : ''}`;
-              const who = nameOf(item.picUid);
-              const lines = Math.max(1, Math.floor((blockHeight - 4) / (compact ? 12 : 16)));
+            {ghost && ghost.spot.dayIndex === index ? (
+              <View
+                style={[
+                  styles.ghost,
+                  {
+                    top: (ghost.spot.start / 60) * HOUR_HEIGHT + 1,
+                    height: (Math.max(MIN_BLOCK_MINUTES, ghost.block.length) / 60) * HOUR_HEIGHT - 2,
+                    left: `${ghost.swapping ? (ghost.spot.column / ghost.block.columns) * 100 : 0}%`,
+                    width: `${ghost.swapping ? 100 / ghost.block.columns : 100}%`,
+                  },
+                ]}
+              />
+            ) : null}
+            {blocks.map((block) => {
+              const { item } = block;
+              const rights = { canMove: canMove(item), canRank: canRank(item) && block.columns > 1 };
               return (
-                <Pressable
+                <GridBlock
                   key={item.id}
-                  onPress={() => onOpen(item)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${typeLabels[item.type]}: ${item.title}, ${time}${who ? `, ${who}` : ''}, ${statusLabels[item.status]}`}
-                  style={({ pressed }) => [
-                    styles.block,
-                    compact && styles.blockCompact,
-                    {
-                      top: (start / 60) * HOUR_HEIGHT + 1,
-                      height: blockHeight,
-                      left: `${(column / columns) * 100}%`,
-                      width: `${100 / columns}%`,
-                      backgroundColor: tone.tint,
-                      borderLeftColor: tone.solid,
-                    },
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <AppText
-                    variant={compact ? 'caption' : 'label'}
-                    color={tone.solid}
-                    numberOfLines={compact ? lines : Math.min(lines, 2)}
-                    maxFontSizeMultiplier={1.2}
-                    style={[compact ? styles.compactText : null, closed && styles.closed]}
-                  >
-                    {item.title}
-                  </AppText>
-                  {!compact && lines > 1 ? (
-                    <AppText variant="caption" color={tone.solid} numberOfLines={1} maxFontSizeMultiplier={1.2}>
-                      {[time, who].filter(Boolean).join(' · ')}
-                    </AppText>
-                  ) : null}
-                </Pressable>
+                  block={block}
+                  timeZone={timeZone}
+                  compact={compact}
+                  hourHeight={HOUR_HEIGHT}
+                  who={nameOf(item.picUid)}
+                  draggable={rights.canMove || rights.canRank}
+                  onOpen={() => onOpen(item)}
+                  onDrag={(dx, dy) => drag(block, index, rights, dx, dy)}
+                  onDrop={(canceled) => drop(blocks, canceled)}
+                />
               );
             })}
           </View>
@@ -143,6 +217,8 @@ const useStyles = makeStyles((colors) => ({
   },
   gutter: {
     width: GUTTER_WIDTH,
+    zIndex: 4,
+    pointerEvents: 'none',
   },
   hour: {
     position: 'absolute',
@@ -176,28 +252,27 @@ const useStyles = makeStyles((colors) => ({
     zIndex: 2,
     pointerEvents: 'none',
   },
-  block: {
+  dayOnTop: {
+    zIndex: 3,
+  },
+  ghost: {
     position: 'absolute',
-    borderLeftWidth: 3,
     borderRadius: 6,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-    overflow: 'hidden',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.surface,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.primary,
+    pointerEvents: 'none',
   },
-  blockCompact: {
-    paddingHorizontal: 2,
-    borderLeftWidth: 2,
+  dropTime: {
+    position: 'absolute',
+    left: 0,
+    zIndex: 4,
+    borderRadius: 6,
+    paddingHorizontal: 3,
+    pointerEvents: 'none',
   },
-  compactText: {
+  dropTimeText: {
     fontSize: 10,
-    lineHeight: 12,
-  },
-  closed: {
-    textDecorationLine: 'line-through',
-  },
-  pressed: {
-    opacity: 0.85,
+    lineHeight: 18,
   },
 }));
