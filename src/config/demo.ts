@@ -29,3 +29,8 @@ export const demoLogins = buildDemoLogins({
   EXPO_PUBLIC_DEMO_SALES_EMAIL: process.env.EXPO_PUBLIC_DEMO_SALES_EMAIL,
   EXPO_PUBLIC_DEMO_SALES_PASSWORD: process.env.EXPO_PUBLIC_DEMO_SALES_PASSWORD,
 });
+
+export function isDemoAccount(email: string | null | undefined, logins: readonly DemoLogin[] = demoLogins): boolean {
+  const value = email?.trim().toLowerCase();
+  return !!value && logins.some((l) => l.email.toLowerCase() === value);
+}

@@ -33,6 +33,7 @@ jest.mock('../photo', () => ({
 
 jest.mock('@/config/demo', () => ({
   demoLogins: [{ key: 'head', label: 'Try as Head', email: 'head@demo.test', password: 'demo-pass-1' }],
+  isDemoAccount: (email: string | null) => email === 'head@demo.test',
 }));
 
 jest.mock('../api', () => ({
@@ -215,6 +216,15 @@ describe('ProfileScreen', () => {
     await fireEvent.changeText(screen.getByLabelText('Username'), 'mei');
     await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
     expect(await screen.findByText('That username is already taken.')).toBeTruthy();
+  });
+
+  it('does not offer a password change or an email check on a shared demo account', async () => {
+    const demo = { ...profile, email: 'head@demo.test' };
+    useSession.setState({ user: { uid: 'u1', email: 'head@demo.test', emailVerified: false }, profile: demo });
+    await render(<ProfileScreen />);
+    expect(screen.getByText(/shared demo account/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Change password' })).toBeNull();
+    expect(screen.queryByText(/verif/i)).toBeNull();
   });
 
   it('checks the password fields before changing it', async () => {

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText, Card, FormMessage, IconCircle, TextButton } from '@/components';
+import { isDemoAccount } from '@/config/demo';
 import { useSession } from '@/store/session';
 import { spacing, useColors } from '@/theme';
 
@@ -15,7 +16,7 @@ export function VerifyEmailBanner() {
   const [busy, setBusy] = useState<'resend' | 'check' | null>(null);
   const [message, setMessage] = useState<{ text: string; tone: 'error' | 'success' | 'info' } | null>(null);
 
-  if (!user || user.emailVerified) return null;
+  if (!user || user.emailVerified || isDemoAccount(user.email)) return null;
 
   const resend = async () => {
     setBusy('resend');

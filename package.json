@@ -51,6 +51,7 @@
     "eslint": "^9.39.5",
     "eslint-import-resolver-typescript": "^4.4.6",
     "sharp": "^0.35.6",
+    "tsx": "^4.23.16",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -61,7 +62,8 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "icons": "node scripts/generate-icons.js"
+    "icons": "node scripts/generate-icons.js",
+    "seed": "tsx scripts/seed.ts"
   },
   "private": true,
   "jest": {

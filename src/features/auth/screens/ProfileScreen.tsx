@@ -14,6 +14,7 @@ import {
   TextButton,
   TextField,
 } from '@/components';
+import { isDemoAccount } from '@/config/demo';
 import { goBack } from '@/lib/navigation';
 import { useSession } from '@/store/session';
 import { spacing, useColors } from '@/theme';
@@ -105,7 +106,15 @@ function ProfileForm({ profile }: { profile: UserProfile }) {
         <FormMessage message={message?.text ?? null} tone={message?.tone} />
         <PrimaryButton label="Save changes" icon="check" onPress={save} loading={busy} />
       </Card>
-      <PasswordCard />
+      {isDemoAccount(profile.email) ? (
+        <Card>
+          <AppText variant="bodySmall" color={colors.textSecondary}>
+            This is a shared demo account, so its password cannot be changed. Other changes are undone when the demo resets.
+          </AppText>
+        </Card>
+      ) : (
+        <PasswordCard />
+      )}
       <SignOutButton />
     </Screen>
   );
