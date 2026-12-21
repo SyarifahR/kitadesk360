@@ -11,7 +11,7 @@ import { ITEM_TYPES, typeLabels } from '../logic';
 export type Scope = 'mine' | 'team';
 export type ListView = 'open' | 'closed';
 
-const TYPE_OPTIONS: readonly { value: TypeFilter; label: string }[] = [
+export const TYPE_OPTIONS: readonly { value: TypeFilter; label: string }[] = [
   { value: 'all', label: 'All types' },
   ...ITEM_TYPES.map((t) => ({ value: t, label: `${typeLabels[t]}s` })),
 ];

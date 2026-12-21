@@ -64,6 +64,12 @@ export function MoreScreen() {
           onPress={() => router.push('/members')}
         />
         <ListRow
+          icon="history"
+          title="Change history"
+          subtitle="Who changed what, and when"
+          onPress={() => router.push('/history')}
+        />
+        <ListRow
           icon="domain"
           title="Organisation"
           subtitle={

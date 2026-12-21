@@ -46,6 +46,7 @@ All notable changes to KitaDesk360 are listed here.
 - Exact times: type any hour and minutes, or pick a 30-minute suggestion.
 - Drag items in the day and week calendar to change their time or day, or swap items that share an hour. The change shows in My tasks too, and can be undone.
 - Home dashboards: "My Day" (today, overdue, your priorities, your recent activity) and "Team" (this week at a glance, workload and overdue per person, upcoming meetings, recent activity).
+- Change history page (More, or "History" on the dashboards): the whole team's changes or just yours, grouped by day, with filters by person, type and date.
 - Separate pages for "My tasks" and "Team tasks".
 - Assignments now wait for the person to accept them. They appear under "Waiting for you", where you can read the details, send feedback without accepting, accept, or decline. Items you assign to yourself need no acceptance.
 - Priority order is personal: only people who accepted an item can place it in their own priority list.
@@ -56,4 +57,4 @@ All notable changes to KitaDesk360 are listed here.
 - Long-press any item (or tap its ⋮ button) for quick actions: open, edit, change status, move up, down or to the top, and delete (creator only).
 - Existing items are converted automatically: each keeps its one assignee and becomes visible to the whole team.
 - Appearance settings: light, dark or match the device; royal blue, teal or gold accent; and a subtle background (plain, mist, waves, orbs or dot grid). Every colour combination is tested for WCAG AA contrast.
-- Every create, edit, status change, reassignment and delete is recorded in the team's change history (screens for it come in a later step).
+- Every create, edit, status change, reassignment and delete is recorded in the team's change history.
