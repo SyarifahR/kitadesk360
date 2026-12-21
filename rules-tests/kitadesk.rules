@@ -1,0 +1,663 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function kdSignedIn() {
+      return request.auth != null;
+    }
+
+    function kdIsSelf(uid) {
+      return kdSignedIn() && request.auth.uid == uid;
+    }
+
+    function kdText(value, low, high) {
+      return value is string && value.size() >= low && value.size() <= high;
+    }
+
+    function kdUsernameOk(name) {
+      return name is string && name.matches('^[a-z][a-z0-9_]{2,19}$');
+    }
+
+    function kdUserDoc(uid) {
+      return /databases/$(database)/documents/kitadesk_users/$(uid);
+    }
+
+    function kdUsernameDoc(name) {
+      return /databases/$(database)/documents/kitadesk_usernames/$(name);
+    }
+
+    function kdUserKeys() {
+      return ['fullName', 'username', 'email', 'jobTitle', 'jobTitleOther',
+              'orgId', 'createdAt', 'updatedAt', 'schemaVersion'];
+    }
+
+    function kdJobTitleOk(d) {
+      return d.jobTitle in ['Sales Executive', 'Senior Sales Executive', 'Account Manager',
+                            'Business Development Executive', 'Team Lead', 'Sales Manager',
+                            'Head of Sales', 'Director', 'Other']
+        && ((d.jobTitle == 'Other' && kdText(d.jobTitleOther, 2, 40))
+            || (d.jobTitle != 'Other' && d.jobTitleOther == null));
+    }
+
+    function kdPhotoOk(d) {
+      return d.get('photo', null) == null
+        || (d.photo is string
+            && d.photo.size() <= 60000
+            && d.photo.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'));
+    }
+
+    function kdUserOk(d) {
+      return d.keys().hasOnly(kdUserKeys().concat(['pendingOrgId', 'photo']))
+        && d.keys().hasAll(kdUserKeys())
+        && kdText(d.fullName, 2, 60)
+        && kdUsernameOk(d.username)
+        && kdJobTitleOk(d)
+        && d.email == request.auth.token.email
+        && (d.orgId == null || kdText(d.orgId, 1, 40))
+        && (d.get('pendingOrgId', null) == null || kdText(d.pendingOrgId, 1, 40))
+        && kdPhotoOk(d)
+        && d.updatedAt == request.time
+        && d.schemaVersion == 1;
+    }
+
+    function kdOrgDoc(orgId) {
+      return /databases/$(database)/documents/kitadesk_orgs/$(orgId);
+    }
+
+    function kdMemberDoc(orgId, uid) {
+      return /databases/$(database)/documents/kitadesk_orgs/$(orgId)/members/$(uid);
+    }
+
+    function kdJoinRequestDoc(orgId, uid) {
+      return /databases/$(database)/documents/kitadesk_orgs/$(orgId)/joinRequests/$(uid);
+    }
+
+    function kdJoinCodeDoc(code) {
+      return /databases/$(database)/documents/kitadesk_joinCodes/$(code);
+    }
+
+    function kdJoinCodeOk(code) {
+      return code is string && code.matches('^KD-[2-9A-HJKMNP-Z]{6}$');
+    }
+
+    function kdIsMember(orgId) {
+      return kdSignedIn() && exists(kdMemberDoc(orgId, request.auth.uid));
+    }
+
+    function kdIsManager(orgId) {
+      return kdIsMember(orgId)
+        && get(kdMemberDoc(orgId, request.auth.uid)).data.permission in ['owner', 'manager'];
+    }
+
+    function kdIsOwner(orgId) {
+      return kdSignedIn() && get(kdOrgDoc(orgId)).data.ownerUid == request.auth.uid;
+    }
+
+    function kdSamePerson(a, b) {
+      return a.fullName == b.fullName
+        && a.username == b.username
+        && a.jobTitle == b.jobTitle
+        && a.jobTitleOther == b.jobTitleOther;
+    }
+
+    function kdOrgChangeOk(uid, before, after) {
+      return after.orgId == before.orgId
+        || (before.orgId == null && after.orgId != null
+            && after.get('pendingOrgId', null) == null
+            && existsAfter(kdMemberDoc(after.orgId, uid)))
+        || (before.orgId != null && after.orgId == null
+            && !existsAfter(kdMemberDoc(before.orgId, uid)));
+    }
+
+    function kdPendingChangeOk(uid, before, after) {
+      return after.get('pendingOrgId', null) == before.get('pendingOrgId', null)
+        || after.get('pendingOrgId', null) == null
+        || (after.orgId == null && existsAfter(kdJoinRequestDoc(after.pendingOrgId, uid)));
+    }
+
+    function kdTimeOk(t) {
+      return t is string && t.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    function kdWorkingHoursOk(w) {
+      return w is map
+        && w.keys().hasOnly(['start', 'end', 'days'])
+        && w.keys().hasAll(['start', 'end', 'days'])
+        && kdTimeOk(w.start)
+        && kdTimeOk(w.end)
+        && w.days is list
+        && w.days.size() <= 7
+        && w.days.hasOnly([1, 2, 3, 4, 5, 6, 7]);
+    }
+
+    function kdOrgKeys() {
+      return ['name', 'ownerUid', 'joinCode', 'timeZone', 'currency', 'workingHours',
+              'createdAt', 'updatedAt', 'schemaVersion'];
+    }
+
+    function kdOrgOk(d) {
+      return d.keys().hasOnly(kdOrgKeys())
+        && d.keys().hasAll(kdOrgKeys())
+        && kdText(d.name, 2, 60)
+        && d.ownerUid is string
+        && kdJoinCodeOk(d.joinCode)
+        && kdText(d.timeZone, 3, 60)
+        && d.currency is string && d.currency.matches('^[A-Z]{3}$')
+        && kdWorkingHoursOk(d.workingHours)
+        && d.updatedAt == request.time
+        && d.schemaVersion == 1;
+    }
+
+    function kdMemberKeys() {
+      return ['fullName', 'username', 'jobTitle', 'jobTitleOther', 'permission',
+              'joinedAt', 'schemaVersion'];
+    }
+
+    function kdMemberOk(d) {
+      return d.keys().hasOnly(kdMemberKeys().concat(['photo']))
+        && d.keys().hasAll(kdMemberKeys())
+        && kdPhotoOk(d)
+        && kdText(d.fullName, 2, 60)
+        && kdUsernameOk(d.username)
+        && kdJobTitleOk(d)
+        && d.permission in ['owner', 'manager', 'member']
+        && d.schemaVersion == 1;
+    }
+
+    function kdJoinRequestKeys() {
+      return ['fullName', 'username', 'jobTitle', 'jobTitleOther', 'code', 'orgName',
+              'status', 'decidedBy', 'createdAt', 'updatedAt', 'schemaVersion'];
+    }
+
+    function kdItemKeys() {
+      return ['type', 'title', 'notes', 'priority', 'status', 'startAt', 'endAt', 'picUid', 'assigneeUids',
+              'visibility', 'viewerUids', 'declinedUids', 'acceptedUids', 'doneUids', 'rankBy',
+              'clientName', 'clientPhone', 'location', 'sortOrder', 'createdBy', 'updatedBy', 'createdAt',
+              'updatedAt', 'schemaVersion'];
+    }
+
+    function kdOptionalText(value, high) {
+      return value == null || kdText(value, 1, high);
+    }
+
+    function kdItemOk(d) {
+      return d.keys().hasOnly(kdItemKeys().concat(['demo']))
+        && d.keys().hasAll(kdItemKeys())
+        && d.type in ['appointment', 'meeting', 'task']
+        && kdText(d.title, 1, 100)
+        && d.notes is string && d.notes.size() <= 2000
+        && d.priority in ['low', 'medium', 'high', 'urgent']
+        && d.status in ['todo', 'in_progress', 'done', 'cancelled']
+        && d.startAt is timestamp
+        && (d.type == 'task' ? d.endAt == null : (d.endAt is timestamp && d.endAt > d.startAt))
+        && d.assigneeUids is list && d.assigneeUids.size() >= 1 && d.assigneeUids.size() <= 50
+        && d.picUid is string && d.picUid in d.assigneeUids
+        && d.visibility in ['team', 'people', 'private']
+        && d.viewerUids is list && d.viewerUids.size() <= 80
+        && d.viewerUids.hasAll(d.assigneeUids)
+        && d.createdBy in d.viewerUids
+        && (d.visibility != 'private'
+            || (d.viewerUids == [d.createdBy] && d.assigneeUids == [d.createdBy]))
+        && d.declinedUids is list && d.declinedUids.size() <= 50
+        && d.acceptedUids is list && d.assigneeUids.hasAll(d.acceptedUids)
+        && (!(d.createdBy in d.assigneeUids) || d.createdBy in d.acceptedUids)
+        && d.doneUids is list && d.acceptedUids.hasAll(d.doneUids)
+        && d.rankBy is map && d.rankBy.size() <= 50
+        && d.acceptedUids.hasAll(d.rankBy.keys())
+        && d.rankBy.get(request.auth.uid, 0) is number
+        && kdOptionalText(d.clientName, 100)
+        && kdOptionalText(d.clientPhone, 30)
+        && kdOptionalText(d.location, 200)
+        && d.sortOrder is number
+        && d.get('demo', false) is bool
+        && d.updatedBy == request.auth.uid
+        && d.updatedAt == request.time
+        && d.schemaVersion == 4;
+    }
+
+    function kdAcceptedOf(d) {
+      return d.get('acceptedUids', d.createdBy in d.assigneeUids ? [d.createdBy] : []);
+    }
+
+    function kdOnlyCreator(list, uid) {
+      return list.hasAny([uid]) ? [uid].toSet() : [].toSet();
+    }
+
+    function kdRankChangesOnly(keys) {
+      return request.resource.data.rankBy.diff(resource.data.get('rankBy', {})).affectedKeys().hasOnly(keys);
+    }
+
+    function kdLegacyUpgradeOk() {
+      return resource.data.schemaVersion == 1
+        && (resource.data.createdBy == request.auth.uid || resource.data.assigneeUid == request.auth.uid)
+        && request.resource.data.assigneeUids == [resource.data.assigneeUid]
+        && request.resource.data.picUid == resource.data.assigneeUid
+        && request.resource.data.acceptedUids
+             == (resource.data.assigneeUid == resource.data.createdBy ? [resource.data.createdBy] : [])
+        && request.resource.data.rankBy.size() == 0
+        && request.resource.data.doneUids.size() == 0
+        && request.resource.data.visibility == 'team'
+        && request.resource.data.declinedUids.size() == 0;
+    }
+
+    function kdUpgradeOk() {
+      let r = resource.data;
+      let n = request.resource.data;
+      let extra = r.visibility == 'private' ? [].toSet() : r.get('attendeeUids', []).toSet();
+      return r.schemaVersion in [2, 3]
+        && (r.createdBy == request.auth.uid || request.auth.uid in r.assigneeUids
+            || request.auth.uid in r.get('attendeeUids', []))
+        && n.diff(r).affectedKeys().hasOnly(['picUid', 'assigneeUids', 'viewerUids', 'acceptedUids', 'rankBy',
+             'doneUids', 'attendeeUids', 'reminderOffsets', 'schemaVersion', 'updatedBy', 'updatedAt'])
+        && n.picUid == r.assigneeUids[0]
+        && n.assigneeUids.toSet() == r.assigneeUids.toSet().union(extra)
+        && n.viewerUids.toSet() == r.viewerUids.toSet().union(extra)
+        && n.acceptedUids.toSet() == kdAcceptedOf(r).toSet().union(kdOnlyCreator(n.assigneeUids, r.createdBy))
+        && n.rankBy == r.get('rankBy', {})
+        && n.doneUids.size() == 0;
+    }
+
+    function kdCreatorEditOk(orgId) {
+      let r = resource.data;
+      let n = request.resource.data;
+      return r.schemaVersion == 4
+        && r.createdBy == request.auth.uid
+        && n.declinedUids == r.declinedUids
+        && (kdIsManager(orgId) || n.picUid == request.auth.uid || n.picUid == r.picUid)
+        && (n.status == r.status || r.picUid == request.auth.uid)
+        && n.acceptedUids.toSet()
+             == r.acceptedUids.toSet().intersection(n.assigneeUids.toSet())
+                  .union(kdOnlyCreator(n.assigneeUids, request.auth.uid))
+        && n.doneUids.toSet() == r.doneUids.toSet().intersection(n.acceptedUids.toSet())
+        && n.rankBy.diff(r.rankBy).affectedKeys()
+             .difference(r.assigneeUids.toSet().difference(n.assigneeUids.toSet()))
+             .difference([request.auth.uid].toSet()).size() == 0;
+    }
+
+    function kdPicEditOk() {
+      return resource.data.schemaVersion == 4
+        && resource.data.picUid == request.auth.uid
+        && request.auth.uid in resource.data.acceptedUids
+        && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['picUid', 'assigneeUids', 'visibility', 'viewerUids', 'declinedUids', 'acceptedUids', 'doneUids'])
+        && kdRankChangesOnly([request.auth.uid]);
+    }
+
+    function kdSelfTickOk() {
+      let before = resource.data.doneUids.toSet();
+      let after = request.resource.data.doneUids.toSet();
+      return resource.data.schemaVersion == 4
+        && request.auth.uid in resource.data.acceptedUids
+        && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['doneUids', 'rankBy', 'updatedBy', 'updatedAt'])
+        && kdRankChangesOnly([request.auth.uid])
+        && after.difference(before).union(before.difference(after)).hasOnly([request.auth.uid]);
+    }
+
+    function kdAcceptOk() {
+      return resource.data.schemaVersion == 4
+        && request.auth.uid in resource.data.assigneeUids
+        && !(request.auth.uid in resource.data.acceptedUids)
+        && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['acceptedUids', 'updatedBy', 'updatedAt'])
+        && request.resource.data.acceptedUids.toSet()
+              == resource.data.acceptedUids.toSet().union([request.auth.uid].toSet());
+    }
+
+    function kdDeclineOk() {
+      let r = resource.data;
+      let n = request.resource.data;
+      let me = request.auth.uid;
+      return r.schemaVersion == 4
+        && me in r.assigneeUids
+        && me != r.createdBy
+        && n.diff(r).affectedKeys().hasOnly(['picUid', 'assigneeUids', 'declinedUids', 'acceptedUids',
+             'doneUids', 'rankBy', 'updatedBy', 'updatedAt'])
+        && n.declinedUids.toSet() == r.declinedUids.toSet().union([me].toSet())
+        && n.picUid == (r.picUid == me ? r.createdBy : r.picUid)
+        && n.assigneeUids.toSet() == r.assigneeUids.toSet().difference([me].toSet())
+             .union(r.picUid == me ? [r.createdBy].toSet() : [].toSet())
+        && n.acceptedUids.toSet() == r.acceptedUids.toSet().difference([me].toSet())
+             .union(kdOnlyCreator(n.assigneeUids, r.createdBy))
+        && n.doneUids.toSet() == r.doneUids.toSet().difference([me].toSet())
+        && kdRankChangesOnly([me]);
+    }
+
+    function kdInvolvedIn(d) {
+      return request.auth.uid == d.createdBy || request.auth.uid in d.assigneeUids;
+    }
+
+    function kdItemDoc(orgId, itemId) {
+      return /databases/$(database)/documents/kitadesk_orgs/$(orgId)/items/$(itemId);
+    }
+
+    function kdItemVisible(d) {
+      return d.schemaVersion == 1 || d.visibility == 'team' || request.auth.uid in d.viewerUids;
+    }
+
+    function kdLeftBehind(orgId, d) {
+      return kdIsOwner(orgId)
+        && !exists(kdMemberDoc(orgId, d.createdBy))
+        && kdItemVisible(d);
+    }
+
+    function kdDecliningNow(orgId, itemId) {
+      return request.auth.uid in get(kdItemDoc(orgId, itemId)).data.assigneeUids
+        && request.auth.uid in getAfter(kdItemDoc(orgId, itemId)).data.declinedUids;
+    }
+
+    function kdNoticePeopleOk(orgId, n) {
+      let i = getAfter(kdItemDoc(orgId, n.itemId)).data;
+      return (n.toUid == i.createdBy || n.toUid in i.assigneeUids)
+        && (kdInvolvedIn(i) || (n.kind == 'declined' && kdDecliningNow(orgId, n.itemId)));
+    }
+
+    function kdActivityKeys() {
+      return ['actorUid', 'action', 'itemId', 'itemType', 'itemTitle', 'assigneeUids', 'visibility',
+              'viewerUids', 'summary', 'createdAt', 'schemaVersion'];
+    }
+
+    function kdCommentKeys() {
+      return ['authorUid', 'text', 'kind', 'mentions', 'edited', 'deleted', 'createdAt', 'editedAt',
+              'schemaVersion'];
+    }
+
+    function kdNoticeKeys() {
+      return ['kind', 'toUid', 'fromUid', 'itemId', 'itemTitle', 'text', 'read', 'createdAt',
+              'schemaVersion'];
+    }
+
+    match /kitadesk_usernames/{username} {
+      allow get: if kdSignedIn();
+      allow list: if false;
+      allow create: if kdSignedIn()
+        && kdUsernameOk(username)
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && getAfter(kdUserDoc(request.auth.uid)).data.username == username;
+      allow update: if false;
+      allow delete: if kdSignedIn()
+        && resource.data.uid == request.auth.uid
+        && getAfter(kdUserDoc(request.auth.uid)).data.username != username;
+    }
+
+    match /kitadesk_users/{uid} {
+      allow get: if kdIsSelf(uid);
+      allow list: if false;
+      allow create: if kdIsSelf(uid)
+        && kdUserOk(request.resource.data)
+        && request.resource.data.orgId == null
+        && request.resource.data.get('pendingOrgId', null) == null
+        && request.resource.data.createdAt == request.time
+        && getAfter(kdUsernameDoc(request.resource.data.username)).data.uid == uid;
+      allow update: if kdIsSelf(uid)
+        && kdUserOk(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (request.resource.data.username == resource.data.username
+            || (getAfter(kdUsernameDoc(request.resource.data.username)).data.uid == uid
+                && !existsAfter(kdUsernameDoc(resource.data.username))))
+        && kdOrgChangeOk(uid, resource.data, request.resource.data)
+        && kdPendingChangeOk(uid, resource.data, request.resource.data);
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow read: if kdIsSelf(uid) && docId == 'settings';
+        allow write: if false;
+      }
+
+      match /reminders/{itemId} {
+        allow get, list, delete: if kdIsSelf(uid);
+        allow create, update: if kdIsSelf(uid)
+          && request.resource.data.keys().hasOnly(['orgId', 'offsets', 'updatedAt', 'schemaVersion'])
+          && request.resource.data.keys().hasAll(['orgId', 'offsets', 'updatedAt', 'schemaVersion'])
+          && request.resource.data.orgId is string
+          && request.resource.data.offsets is list
+          && request.resource.data.offsets.size() <= 5
+          && request.resource.data.offsets.hasOnly([0, 10, 30, 60, 1440])
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.schemaVersion == 1
+          && kdIsMember(request.resource.data.orgId)
+          && uid in get(kdItemDoc(request.resource.data.orgId, itemId)).data.assigneeUids;
+      }
+    }
+
+    match /kitadesk_joinCodes/{code} {
+      allow get: if kdSignedIn();
+      allow list: if false;
+      allow create: if kdSignedIn()
+        && kdJoinCodeOk(code)
+        && request.resource.data.keys().hasOnly(['orgId', 'orgName', 'createdAt', 'schemaVersion'])
+        && request.resource.data.keys().hasAll(['orgId', 'orgName', 'createdAt', 'schemaVersion'])
+        && request.resource.data.orgId is string
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.schemaVersion == 1
+        && getAfter(kdOrgDoc(request.resource.data.orgId)).data.ownerUid == request.auth.uid
+        && getAfter(kdOrgDoc(request.resource.data.orgId)).data.joinCode == code
+        && getAfter(kdOrgDoc(request.resource.data.orgId)).data.name == request.resource.data.orgName;
+      allow update: if kdIsOwner(resource.data.orgId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['orgName'])
+        && getAfter(kdOrgDoc(resource.data.orgId)).data.name == request.resource.data.orgName;
+      allow delete: if kdIsOwner(resource.data.orgId)
+        && getAfter(kdOrgDoc(resource.data.orgId)).data.joinCode != code;
+    }
+
+    match /kitadesk_orgs/{orgId} {
+      allow get: if kdIsMember(orgId);
+      allow list: if false;
+      allow create: if kdSignedIn()
+        && kdOrgOk(request.resource.data)
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && get(kdUserDoc(request.auth.uid)).data.orgId == null
+        && getAfter(kdUserDoc(request.auth.uid)).data.orgId == orgId
+        && getAfter(kdJoinCodeDoc(request.resource.data.joinCode)).data.orgId == orgId;
+      allow update: if kdSignedIn()
+        && resource.data.ownerUid == request.auth.uid
+        && kdOrgOk(request.resource.data)
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (request.resource.data.joinCode == resource.data.joinCode
+            || getAfter(kdJoinCodeDoc(request.resource.data.joinCode)).data.orgId == orgId);
+      allow delete: if false;
+
+      match /members/{memberUid} {
+        allow get: if kdIsSelf(memberUid) || kdIsMember(orgId);
+        allow list: if kdIsMember(orgId);
+        allow create: if kdSignedIn()
+          && kdMemberOk(request.resource.data)
+          && request.resource.data.joinedAt == request.time
+          && ((memberUid == request.auth.uid
+               && request.resource.data.permission == 'owner'
+               && getAfter(kdOrgDoc(orgId)).data.ownerUid == request.auth.uid
+               && kdSamePerson(request.resource.data, get(kdUserDoc(request.auth.uid)).data))
+            || (request.resource.data.permission == 'member'
+               && kdIsManager(orgId)
+               && get(kdJoinRequestDoc(orgId, memberUid)).data.status == 'pending'
+               && getAfter(kdJoinRequestDoc(orgId, memberUid)).data.status == 'approved'
+               && kdSamePerson(request.resource.data, getAfter(kdJoinRequestDoc(orgId, memberUid)).data)));
+        allow update: if kdSignedIn()
+          && kdMemberOk(request.resource.data)
+          && request.resource.data.joinedAt == resource.data.joinedAt
+          && ((memberUid != request.auth.uid
+               && kdIsOwner(orgId)
+               && resource.data.permission != 'owner'
+               && request.resource.data.permission in ['manager', 'member']
+               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['permission']))
+            || (memberUid == request.auth.uid
+               && request.resource.data.diff(resource.data).affectedKeys()
+                    .hasOnly(['fullName', 'username', 'jobTitle', 'jobTitleOther', 'photo'])
+               && kdSamePerson(request.resource.data, getAfter(kdUserDoc(request.auth.uid)).data)
+               && request.resource.data.get('photo', null)
+                    == getAfter(kdUserDoc(request.auth.uid)).data.get('photo', null)));
+        allow delete: if kdSignedIn()
+          && memberUid != request.auth.uid
+          && resource.data.permission != 'owner'
+          && (kdIsOwner(orgId)
+              || (kdIsManager(orgId) && resource.data.permission == 'member'));
+      }
+
+      match /joinRequests/{requestUid} {
+        allow get: if kdIsSelf(requestUid) || kdIsManager(orgId);
+        allow list: if kdIsManager(orgId);
+        allow create: if kdIsSelf(requestUid)
+          && request.resource.data.keys().hasOnly(kdJoinRequestKeys())
+          && request.resource.data.keys().hasAll(kdJoinRequestKeys())
+          && kdJoinCodeOk(request.resource.data.code)
+          && request.resource.data.status == 'pending'
+          && request.resource.data.decidedBy == null
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.schemaVersion == 1
+          && kdSamePerson(request.resource.data, get(kdUserDoc(requestUid)).data)
+          && get(kdUserDoc(requestUid)).data.orgId == null
+          && get(kdJoinCodeDoc(request.resource.data.code)).data.orgId == orgId
+          && get(kdJoinCodeDoc(request.resource.data.code)).data.orgName == request.resource.data.orgName
+          && getAfter(kdUserDoc(requestUid)).data.pendingOrgId == orgId;
+        allow update: if kdIsManager(orgId)
+          && resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedBy', 'updatedAt'])
+          && request.resource.data.decidedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+          && (request.resource.data.status == 'rejected'
+              || (request.resource.data.status == 'approved'
+                  && existsAfter(kdMemberDoc(orgId, requestUid))));
+        allow delete: if (kdIsManager(orgId)
+            && !existsAfter(kdMemberDoc(orgId, requestUid)))
+          || (kdIsSelf(requestUid) && resource.data.status != 'approved');
+      }
+
+      match /items/{itemId} {
+        allow get, list: if kdIsMember(orgId)
+          && (resource.data.schemaVersion == 1
+              || resource.data.visibility == 'team'
+              || request.auth.uid in resource.data.viewerUids);
+        allow create: if kdIsMember(orgId)
+          && kdItemOk(request.resource.data)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.declinedUids.size() == 0
+          && request.resource.data.acceptedUids.toSet()
+               == kdOnlyCreator(request.resource.data.assigneeUids, request.auth.uid)
+          && request.resource.data.rankBy.size() == 0
+          && request.resource.data.doneUids.size() == 0
+          && (kdIsManager(orgId) || request.resource.data.picUid == request.auth.uid);
+        allow update: if kdIsMember(orgId)
+          && kdItemOk(request.resource.data)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.get('demo', false) == resource.data.get('demo', false)
+          && (kdLegacyUpgradeOk()
+              || kdUpgradeOk()
+              || kdCreatorEditOk(orgId)
+              || kdPicEditOk()
+              || kdSelfTickOk()
+              || kdAcceptOk()
+              || kdDeclineOk());
+        allow delete: if kdIsMember(orgId)
+          && (resource.data.createdBy == request.auth.uid || kdLeftBehind(orgId, resource.data));
+
+        match /comments/{commentId} {
+          allow get, list: if kdIsMember(orgId) && kdInvolvedIn(get(kdItemDoc(orgId, itemId)).data);
+          allow create: if kdIsMember(orgId)
+            && request.resource.data.keys().hasOnly(kdCommentKeys())
+            && request.resource.data.keys().hasAll(kdCommentKeys())
+            && request.resource.data.authorUid == request.auth.uid
+            && kdText(request.resource.data.text, 1, 1000)
+            && request.resource.data.kind in ['comment', 'decline']
+            && request.resource.data.mentions is list
+            && request.resource.data.mentions.size() <= 20
+            && request.resource.data.edited == false
+            && request.resource.data.deleted == false
+            && request.resource.data.editedAt == null
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.schemaVersion == 2
+            && (request.resource.data.kind == 'comment'
+                ? kdInvolvedIn(getAfter(kdItemDoc(orgId, itemId)).data)
+                : kdDecliningNow(orgId, itemId));
+          allow update: if kdIsMember(orgId)
+            && resource.data.authorUid == request.auth.uid
+            && resource.data.kind == 'comment'
+            && resource.data.get('deleted', false) == false
+            && kdInvolvedIn(get(kdItemDoc(orgId, itemId)).data)
+            && request.resource.data.keys().hasOnly(kdCommentKeys())
+            && request.resource.data.keys().hasAll(kdCommentKeys())
+            && request.resource.data.authorUid == resource.data.authorUid
+            && request.resource.data.kind == resource.data.kind
+            && request.resource.data.createdAt == resource.data.createdAt
+            && request.resource.data.schemaVersion == 2
+            && request.resource.data.editedAt == request.time
+            && request.resource.data.mentions is list
+            && ((request.resource.data.deleted == false
+                 && request.resource.data.edited == true
+                 && kdText(request.resource.data.text, 1, 1000)
+                 && request.resource.data.mentions.size() <= 20)
+                || (request.resource.data.deleted == true
+                    && request.resource.data.text == ''
+                    && request.resource.data.mentions.size() == 0
+                    && request.resource.data.edited == resource.data.get('edited', false)));
+          allow delete: if false;
+        }
+      }
+
+      match /activity/{activityId} {
+        allow get, list: if kdIsMember(orgId)
+          && (resource.data.schemaVersion == 1
+              || resource.data.visibility == 'team'
+              || request.auth.uid in resource.data.viewerUids);
+        allow create: if kdIsMember(orgId)
+          && request.resource.data.keys().hasOnly(kdActivityKeys())
+          && request.resource.data.keys().hasAll(kdActivityKeys())
+          && request.resource.data.actorUid == request.auth.uid
+          && request.resource.data.action in ['create', 'edit', 'status', 'reassign', 'reorder', 'delete', 'decline', 'accept']
+          && request.resource.data.itemId is string
+          && request.resource.data.itemType in ['appointment', 'meeting', 'task']
+          && kdText(request.resource.data.itemTitle, 1, 100)
+          && request.resource.data.assigneeUids is list
+          && request.resource.data.assigneeUids.size() <= 50
+          && request.resource.data.visibility in ['team', 'people', 'private']
+          && request.resource.data.viewerUids is list
+          && request.resource.data.viewerUids.size() <= 80
+          && request.resource.data.summary is string
+          && request.resource.data.summary.size() <= 300
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.schemaVersion == 2
+          && (request.resource.data.action == 'delete'
+              ? (!existsAfter(kdItemDoc(orgId, request.resource.data.itemId))
+                 && get(kdItemDoc(orgId, request.resource.data.itemId)).data.visibility == request.resource.data.visibility
+                 && get(kdItemDoc(orgId, request.resource.data.itemId)).data.viewerUids == request.resource.data.viewerUids)
+              : (getAfter(kdItemDoc(orgId, request.resource.data.itemId)).data.updatedBy == request.auth.uid
+                 && getAfter(kdItemDoc(orgId, request.resource.data.itemId)).data.updatedAt == request.time
+                 && getAfter(kdItemDoc(orgId, request.resource.data.itemId)).data.visibility == request.resource.data.visibility
+                 && getAfter(kdItemDoc(orgId, request.resource.data.itemId)).data.viewerUids == request.resource.data.viewerUids));
+        allow update, delete: if false;
+      }
+
+      match /notices/{noticeId} {
+        allow get, list: if kdIsMember(orgId) && resource.data.toUid == request.auth.uid;
+        allow create: if kdIsMember(orgId)
+          && request.resource.data.keys().hasOnly(kdNoticeKeys())
+          && request.resource.data.keys().hasAll(kdNoticeKeys())
+          && request.resource.data.fromUid == request.auth.uid
+          && request.resource.data.toUid is string
+          && request.resource.data.toUid != request.auth.uid
+          && request.resource.data.kind in ['assigned', 'accepted', 'declined', 'comment', 'rescheduled', 'mention']
+          && request.resource.data.itemId is string
+          && request.resource.data.itemTitle is string
+          && request.resource.data.itemTitle.size() <= 100
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 300
+          && request.resource.data.read == false
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.schemaVersion == 1
+          && kdNoticePeopleOk(orgId, request.resource.data);
+        allow update: if kdSignedIn()
+          && resource.data.toUid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+          && request.resource.data.read == true;
+        allow delete: if kdSignedIn() && resource.data.toUid == request.auth.uid;
+      }
+    }
+  }
+}

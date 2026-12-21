@@ -4,6 +4,7 @@ const sharp = require('sharp');
 const root = path.resolve(__dirname, '..');
 const brandDir = path.join(root, 'assets', 'brand');
 const imagesDir = path.join(root, 'assets', 'images');
+const publicDir = path.join(root, 'public');
 
 const NAVY = { r: 11, g: 31, b: 77 };
 const SOFT_EDGE_START = 22;
@@ -101,6 +102,12 @@ async function main() {
   await sharp(await onCanvas(mark, { size: 196, markSize: 172, background: NAVY, radius: 40 })).toFile(
     path.join(imagesDir, 'favicon.png'),
   );
+
+  const square = (size, share) => onCanvas(mark, { size, markSize: Math.round(size * share), background: NAVY });
+  await sharp(await square(180, 0.78)).toFile(path.join(publicDir, 'apple-touch-icon.png'));
+  await sharp(await square(192, 0.78)).toFile(path.join(publicDir, 'icons', 'icon-192.png'));
+  await sharp(await square(512, 0.78)).toFile(path.join(publicDir, 'icons', 'icon-512.png'));
+  await sharp(await square(512, 0.6)).toFile(path.join(publicDir, 'icons', 'icon-maskable-512.png'));
 
   process.stdout.write('Brand images and icons generated\n');
 }

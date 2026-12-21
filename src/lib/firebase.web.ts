@@ -7,6 +7,7 @@ import {
   persistentMultipleTabManager,
 } from 'firebase/firestore';
 
+import { startAppCheck } from './appCheck';
 import { firebaseConfigStatus } from './firebaseConfig';
 import type { FirebaseServices } from './firebase.types';
 
@@ -25,6 +26,7 @@ export function getFirebase(): FirebaseServices {
   }
 
   const app = initializeApp(firebaseConfigStatus.config);
+  startAppCheck(app);
   const auth = initializeAuth(app, {
     persistence: [indexedDBLocalPersistence, browserLocalPersistence],
   });

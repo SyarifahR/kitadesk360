@@ -7,7 +7,7 @@ import { doc, serverTimestamp, setDoc, setLogLevel, Timestamp, writeBatch, type 
 
 export const ORG = 'org1';
 export const CODE = 'KD-7F3K9Q';
-const RULES_FILE = process.env.KITADESK_RULES ?? '../../shared/firebase/firestore.rules';
+const RULES_FILE = process.env.KITADESK_RULES ?? 'rules-tests/kitadesk.rules';
 
 const PEOPLE = ['owner', 'lead', 'mei', 'ali', 'siti', 'outsider', 'newcomer'];
 const PERMISSIONS: Record<string, 'owner' | 'manager' | 'member'> = {

@@ -1,10 +1,13 @@
 const { spawnSync } = require('node:child_process');
-const { existsSync, mkdirSync } = require('node:fs');
+const { existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 
 const PORT = 8085;
+const SHARED_RULES = path.join('..', '..', 'shared', 'firebase', 'firestore.rules');
+const PUBLIC_RULES = path.join('rules-tests', 'kitadesk.rules');
+const HEADER = ["rules_version = '2';", '', 'service cloud.firestore {', '  match /databases/{database}/documents {'];
 const TESTS = 'npx tsx --test rules-tests/*.rules.ts';
 const EMULATOR = 'npx --yes firebase-tools@16.0.1 emulators:exec --config rules-tests/firebase.json --only firestore --project demo-kitadesk';
 
@@ -36,7 +39,16 @@ function emulatorEnv() {
   return env;
 }
 
+function copyKitaDeskRules() {
+  if (!existsSync(SHARED_RULES)) return;
+  const lines = readFileSync(SHARED_RULES, 'utf8').split(/\r?\n/);
+  const start = lines.findIndex((line) => line.includes('function kdSignedIn()'));
+  if (start < 0) throw new Error('The KitaDesk360 section was not found in the shared rules file.');
+  writeFileSync(PUBLIC_RULES, `${[...HEADER, ...lines.slice(start)].join('\n').trimEnd()}\n`);
+}
+
 async function main() {
+  copyKitaDeskRules();
   const command = (await isRunning()) ? TESTS : `${EMULATOR} "${TESTS}"`;
   const result = spawnSync(command, { shell: true, stdio: 'inherit', env: emulatorEnv() });
   process.exit(result.status ?? 1);

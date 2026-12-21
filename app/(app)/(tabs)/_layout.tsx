@@ -24,7 +24,7 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textSecondary,
-        tabBarLabelStyle: { fontFamily: fontFamily.medium, fontSize: 12, lineHeight: 16 },
+        tabBarLabelStyle: { fontFamily: fontFamily.medium, fontSize: 12, lineHeight: 16, flexShrink: 0 },
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
@@ -32,7 +32,7 @@ export default function TabsLayout() {
           paddingTop: 0,
           paddingBottom: insets.bottom,
         },
-        tabBarItemStyle: { paddingVertical: 6 },
+        tabBarItemStyle: { paddingVertical: 3 },
         sceneStyle: { backgroundColor: colors.background },
       }}
     >
