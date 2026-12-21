@@ -24,7 +24,7 @@ import {
 
 import { USER_SCHEMA_VERSION } from '@/features/auth/profile';
 import { activityDocId } from '@/features/history/logic';
-import { describeChanges, typeLabels, type ActivityAction, type ItemFields } from '@/features/items/logic';
+import { assignedText, describeChanges, typeLabels, type ActivityAction, type ItemFields } from '@/features/items/logic';
 import {
   ACTIVITY_SCHEMA_VERSION,
   COMMENT_SCHEMA_VERSION,
@@ -384,11 +384,9 @@ async function addItems(sessions: Sessions, orgId: string, uids: Uids, now: numb
       updatedAt: serverTimestamp(),
       schemaVersion: ITEM_SCHEMA_VERSION,
     });
-    const kind = typeLabels[item.type].toLowerCase();
-    addActivity(batch, db, orgId, uid, entry, 'create', `Created ${kind}`);
+    addActivity(batch, db, orgId, uid, entry, 'create', `Created ${typeLabels[item.type].toLowerCase()}`);
     for (const key of item.waiting ?? []) {
-      const text = key === item.pic ? `Made you the PIC of a ${kind}. Accept it or send feedback.` : `Added you to a ${kind}. Accept it or send feedback.`;
-      addNotice(batch, db, orgId, { kind: 'assigned', toUid: uids[key], fromUid: uid, saved: entry, text });
+      addNotice(batch, db, orgId, { kind: 'assigned', toUid: uids[key], fromUid: uid, saved: entry, text: assignedText(item.type, key === item.pic) });
     }
     await batch.commit();
     saved.set(item.key, entry);

@@ -1,5 +1,6 @@
 import {
   acceptedAfter,
+  assignedText,
   canSeeTicks,
   canSetStatus,
   canTickPart,
@@ -463,5 +464,12 @@ describe('rescheduling', () => {
     expect(rescheduledFields(task, { date: '2026-12-24', startTime: '14:00', endTime: '09:00' }, KL).endAt).toBeNull();
     expect(scheduleError('meeting', { date: '2026-12-24', startTime: '14:00', endTime: '14:00' })).toBe('End time must be after the start time.');
     expect(() => rescheduledFields(baseItem, { date: '2026-12-24', startTime: '14:00', endTime: '13:00' }, KL)).toThrow('End time');
+  });
+});
+
+describe('assignment wording', () => {
+  it('uses the right article for each type', () => {
+    expect(assignedText('appointment', false)).toBe('Added you to an appointment. Accept it or send feedback.');
+    expect(assignedText('task', true)).toBe('Made you the PIC of a task. Accept it or send feedback.');
   });
 });

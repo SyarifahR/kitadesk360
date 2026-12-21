@@ -46,6 +46,15 @@ export const typeLabels: Record<ItemType, string> = {
   task: 'Task',
 };
 
+export function aType(type: ItemType): string {
+  const label = typeLabels[type].toLowerCase();
+  return `${/^[aeiou]/.test(label) ? 'an' : 'a'} ${label}`;
+}
+
+export function assignedText(type: ItemType, asPic: boolean): string {
+  return `${asPic ? 'Made you the PIC of' : 'Added you to'} ${aType(type)}. Accept it or send feedback.`;
+}
+
 export const typeIcons = {
   appointment: 'handshake',
   meeting: 'groups',

@@ -25,6 +25,7 @@ import { ACTIVITY, COMMENTS, ITEMS, NOTICES, ORGS, REMINDERS, USERS } from '@/li
 import { getFirebase } from '@/lib/firebase';
 
 import {
+  assignedText,
   declineFields,
   isInvolved,
   itemFieldsOf,
@@ -304,7 +305,6 @@ export async function createItem(orgId: string, fields: ItemFields, actorUid: st
 }
 
 function addAssignedNotices(batch: WriteBatch, orgId: string, fields: ItemFields, itemId: string, fromUid: string, toUids: string[]) {
-  const kind = typeLabels[fields.type].toLowerCase();
   const pic = toUids.filter((u) => u === fields.picUid);
   const others = toUids.filter((u) => u !== fields.picUid);
   addNotices(batch, orgId, {
@@ -313,7 +313,7 @@ function addAssignedNotices(batch: WriteBatch, orgId: string, fields: ItemFields
     toUids: pic,
     itemId,
     itemTitle: fields.title,
-    text: `Made you the PIC of a ${kind}. Accept it or send feedback.`,
+    text: assignedText(fields.type, true),
   });
   addNotices(batch, orgId, {
     kind: 'assigned',
@@ -321,7 +321,7 @@ function addAssignedNotices(batch: WriteBatch, orgId: string, fields: ItemFields
     toUids: others,
     itemId,
     itemTitle: fields.title,
-    text: `Added you to a ${kind}. Accept it or send feedback.`,
+    text: assignedText(fields.type, false),
   });
 }
 
