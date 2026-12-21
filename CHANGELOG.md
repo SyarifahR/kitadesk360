@@ -47,6 +47,7 @@ All notable changes to KitaDesk360 are listed here.
 - Drag items in the day and week calendar to change their time or day, or swap items that share an hour. The change shows in My tasks too, and can be undone.
 - Home dashboards: "My Day" (today, overdue, your priorities, your recent activity) and "Team" (this week at a glance, workload and overdue per person, upcoming meetings, recent activity).
 - Change history page (More, or "History" on the dashboards): the whole team's changes or just yours, grouped by day, with filters by person, type and date.
+- Reminders: notifications on the phone at the times you chose for each item, which follow changes to its time, name or status. Tapping one opens the item. On the web a banner shows while the app is open. More > Reminders shows the permission, a test button and what is coming up.
 - Separate pages for "My tasks" and "Team tasks".
 - Assignments now wait for the person to accept them. They appear under "Waiting for you", where you can read the details, send feedback without accepting, accept, or decline. Items you assign to yourself need no acceptance.
 - Priority order is personal: only people who accepted an item can place it in their own priority list.

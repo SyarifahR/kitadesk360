@@ -80,6 +80,12 @@ export function MoreScreen() {
           onPress={() => router.push('/organisation')}
         />
         <ListRow
+          icon="alarm"
+          title="Reminders"
+          subtitle="Notifications on this device and what is coming up"
+          onPress={() => router.push('/reminders')}
+        />
+        <ListRow
           icon="palette"
           title="Appearance"
           subtitle="Light or dark theme, accent colour and background"

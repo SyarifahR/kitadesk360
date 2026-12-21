@@ -40,6 +40,7 @@ import {
   setMyReminders,
   updateItem,
 } from '../api';
+import { ReminderHint } from '@/features/reminders/components/ReminderHint';
 import { CommentsCard } from '../components/CommentsCard';
 import {
   awaitingUids,
@@ -449,6 +450,7 @@ export function ItemDetailScreen() {
             </View>
           ) : null}
         </View>
+        {showReminders && reminders.length > 0 ? <ReminderHint /> : null}
         {statusAllowed ? null : (
           <AppText variant="caption" color={colors.textSecondary}>
             Only the PIC, {item.picUid === uid ? 'you' : (byUid.get(item.picUid)?.fullName ?? 'a former team member')}, can change

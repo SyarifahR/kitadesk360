@@ -55,6 +55,7 @@ import {
 const LIST_LIMIT = 300;
 const COMMENT_LIMIT = 100;
 const NOTICE_LIMIT = 30;
+const REMINDER_LIMIT = 200;
 const NOTICE_HISTORY_LIMIT = 60;
 const NOTICE_FANOUT = 20;
 const CLOSED_STATUSES = STATUSES.filter((s) => !OPEN_STATUSES.includes(s));
@@ -136,6 +137,7 @@ function listenMerged(
   statuses: readonly string[],
   onChange: (items: Item[]) => void,
   onError: (error: unknown) => void,
+  serverFirst = false,
 ): Unsubscribe {
   const base = collection(db(), ORGS, orgId, ITEMS);
   const parts: QueryConstraint[][] = [
@@ -143,6 +145,7 @@ function listenMerged(
     [where('viewerUids', 'array-contains', uid), where('status', 'in', [...statuses])],
   ];
   const results: (Item[] | null)[] = parts.map(() => null);
+  const usable = parts.map(() => !serverFirst);
   const emit = () => {
     if (results.some((r) => r === null)) return;
     const byId = new Map<string, Item>();
@@ -152,7 +155,10 @@ function listenMerged(
   const stops = parts.map((constraints, index) =>
     onSnapshot(
       query(base, ...constraints, limit(LIST_LIMIT)),
+      { includeMetadataChanges: serverFirst },
       (snap) => {
+        if (!snap.metadata.fromCache) usable[index] = true;
+        if (!usable[index]) return;
         results[index] = parseList(snap.docs);
         emit();
       },
@@ -169,6 +175,15 @@ export function listenToOpenItems(
   onError: (error: unknown) => void,
 ): Unsubscribe {
   return listenMerged(orgId, uid, OPEN_STATUSES, onChange, onError);
+}
+
+export function listenToSyncedOpenItems(
+  orgId: string,
+  uid: string,
+  onChange: (items: Item[]) => void,
+  onError: (error: unknown) => void,
+): Unsubscribe {
+  return listenMerged(orgId, uid, OPEN_STATUSES, onChange, onError, true);
 }
 
 export function listenToClosedItems(
@@ -533,6 +548,27 @@ export function listenToMyReminders(
   return onSnapshot(
     doc(db(), USERS, uid, REMINDERS, itemId),
     (snap) => onChange(parseReminderOffsets(snap.exists() ? snap.data() : undefined)),
+    onError,
+  );
+}
+
+export function listenToAllMyReminders(
+  uid: string,
+  orgId: string,
+  onChange: (offsets: Map<string, ReminderOffset[]>) => void,
+  onError: (error: unknown) => void,
+): Unsubscribe {
+  let usable = false;
+  return onSnapshot(
+    query(collection(db(), USERS, uid, REMINDERS), orderBy('updatedAt', 'desc'), limit(REMINDER_LIMIT)),
+    { includeMetadataChanges: true },
+    (snap) => {
+      if (!snap.metadata.fromCache) usable = true;
+      if (!usable) return;
+      onChange(
+        new Map(snap.docs.filter((d) => d.data().orgId === orgId).map((d) => [d.id, parseReminderOffsets(d.data())])),
+      );
+    },
     onError,
   );
 }

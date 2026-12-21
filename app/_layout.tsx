@@ -19,6 +19,7 @@ import { useGate, useSessionListener } from '@/features/auth/useSessionListener'
 import { RemovedScreen } from '@/features/organisation/screens/RemovedScreen';
 import { useOrgListener } from '@/features/organisation/useOrgListener';
 import { usePhotoSync } from '@/features/organisation/usePhotoSync';
+import { useClearRemindersOnLeave } from '@/features/reminders/useClearOnLeave';
 import { NotConfiguredScreen } from '@/features/setup/NotConfiguredScreen';
 import { firebaseConfigStatus } from '@/lib/firebaseConfig';
 import { makeStyles, useColors } from '@/theme';
@@ -66,6 +67,7 @@ function AppNavigator() {
   useOrgListener();
   usePhotoSync();
   const gate = useGate();
+  useClearRemindersOnLeave(gate);
 
   if (gate === 'loading') return <LoadingScreen />;
   if (gate === 'error') return <ProfileErrorScreen />;
