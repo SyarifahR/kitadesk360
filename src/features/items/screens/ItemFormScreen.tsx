@@ -29,7 +29,6 @@ import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 import { createItem, listenToItem, setMyReminders, updateItem } from '../api';
 import { UNRANKED } from '../ranking';
 import {
-  addMinutesToTime,
   canAssignOthers,
   canEditItem,
   canManageItem,
@@ -39,6 +38,7 @@ import {
   describeChanges,
   draftToFields,
   duplicateDraft,
+  endAfterMove,
   hasChanges,
   hasClient,
   hasEnd,
@@ -46,7 +46,6 @@ import {
   itemToDraft,
   ITEM_LIMITS,
   ITEM_TYPES,
-  minutesBetween,
   newDraft,
   PRIORITIES,
   priorityLabels,
@@ -318,10 +317,7 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
               value={draft.startTime}
               options={startOptions}
               onChange={(v) => {
-                setDraft((d) => {
-                  const shift = d.endTime > d.startTime ? minutesBetween(d.startTime, d.endTime) : 60;
-                  return { ...d, startTime: v, endTime: addMinutesToTime(v, shift) };
-                });
+                setDraft((d) => ({ ...d, startTime: v, endTime: endAfterMove(d.startTime, d.endTime, v) }));
                 setErrors((e) => ({ ...e, endTime: undefined }));
               }}
             />

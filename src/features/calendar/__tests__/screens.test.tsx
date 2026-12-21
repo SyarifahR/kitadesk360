@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
-import { listenToClosedItems, listenToOpenItems } from '@/features/items/api';
+import { listenToClosedItems, listenToOpenItems, updateItem } from '@/features/items/api';
 import type { Item } from '@/features/items/logic';
 import { listenToMembers } from '@/features/organisation/api';
 import type { Member, Organisation } from '@/features/organisation/model';
@@ -19,6 +19,8 @@ jest.mock('@/features/organisation/api', () => ({ listenToMembers: jest.fn(() =>
 jest.mock('@/features/items/api', () => ({
   listenToOpenItems: jest.fn(() => jest.fn()),
   listenToClosedItems: jest.fn(() => jest.fn()),
+  updateItem: jest.fn(() => Promise.resolve()),
+  deleteItem: jest.fn(() => Promise.resolve()),
 }));
 
 const KL = 'Asia/Kuala_Lumpur';
@@ -102,14 +104,21 @@ describe('CalendarScreen', () => {
     expect(screen.getByRole('button', { name: /^Meeting: Weekly sync, 10:00 AM – 11:00 AM, Aina Rahman/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Appointment: Visit ABC/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Task: Old quote, 4:00 PM, Aina Rahman, Done/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Tue 22 Dec 2026, 2 items. Open the day' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tue 22 Dec 2026, 2 items. Show options' })).toBeTruthy();
   });
 
-  it('opens an item and adds one at the tapped time', async () => {
+  it('asks what to do before opening an item or adding one at the tapped time', async () => {
     await render(<CalendarScreen />);
     await fireEvent.press(screen.getByRole('button', { name: /^Appointment: Visit ABC/ }));
+    expect(router.push).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Reschedule' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    expect(screen.getByText('Only the creator and the PIC can reschedule or edit this.')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Open' }));
     expect(router.push).toHaveBeenCalledWith({ pathname: '/item/[id]', params: { id: 'Visit ABC' } });
-    await fireEvent.press(screen.getByRole('button', { name: 'Add an item on Thu 24 Dec 2026' }), { nativeEvent: { locationY: 14.6 * HOUR_HEIGHT, pageY: undefined } });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose a time on Thu 24 Dec 2026' }), { nativeEvent: { locationY: 14.6 * HOUR_HEIGHT, pageY: undefined } });
+    expect(router.push).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole('button', { name: 'Add new at 2:30 PM' }));
     expect(router.push).toHaveBeenLastCalledWith({ pathname: '/item/new', params: { date: '2026-12-24', time: '14:30' } });
   });
 
@@ -126,15 +135,65 @@ describe('CalendarScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Next week' }));
     expect(screen.getByRole('header', { name: '28 Dec 2026 – 3 Jan 2027' })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Today' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Wed 23 Dec 2026, 1 item. Open the day' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Wed 23 Dec 2026, 1 item. Show options' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Open day view' }));
     expect(screen.getByRole('header', { name: 'Wed 23 Dec 2026' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Appointment: Visit ABC, 2:00 PM – 3:00 PM, Ben Lim/ })).toBeTruthy();
     await fireEvent.press(screen.getByRole('radio', { name: 'Month' }));
     expect(screen.getByRole('header', { name: 'December 2026' })).toBeTruthy();
     expect(screen.getByText('Visit ABC')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Tue 22 Dec 2026, 2 items' }));
-    expect(screen.getByText('Weekly sync')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('button', { name: 'Choose Meeting: Weekly sync, 10:00 AM' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Add new' }));
     expect(router.push).toHaveBeenLastCalledWith({ pathname: '/item/new', params: { date: '2026-12-22' } });
+  });
+
+  it('reschedules one of the items on a date, keeping its length', async () => {
+    await render(<CalendarScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Tue 22 Dec 2026, 2 items. Show options' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose Meeting: Weekly sync, 10:00 AM' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Reschedule' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Date: Tue 22 Dec 2026' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Thursday 31 December 2026' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Start: 10:00 AM' }));
+    await fireEvent.press(screen.getByRole('button', { name: '2:00 PM' }));
+    expect(screen.getByRole('button', { name: 'End: 3:00 PM' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Save new time' }));
+    const [orgId, before, fields, actor, change, zone] = jest.mocked(updateItem).mock.calls[0];
+    expect([orgId, before.id, actor, zone]).toEqual(['org1', 'Weekly sync', 'u1', KL]);
+    expect([fields.startAt, fields.endAt]).toEqual([kl('2026-12-31', '14:00'), kl('2026-12-31', '15:00')]);
+    expect(change.summary).toBe('Time 22 Dec 10:00 AM → 31 Dec 2:00 PM');
+    await waitFor(() => expect(screen.getByRole('header', { name: '28 Dec 2026 – 3 Jan 2027' })).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Save new time' })).toBeNull();
+  });
+
+  it('keeps the popup open with a message when saving fails, and writes nothing without a change', async () => {
+    await render(<CalendarScreen />);
+    const open = async () => {
+      await fireEvent.press(screen.getByRole('button', { name: /^Meeting: Weekly sync/ }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Reschedule' }));
+    };
+    await open();
+    await fireEvent.press(screen.getByRole('button', { name: 'Save new time' }));
+    expect(updateItem).not.toHaveBeenCalled();
+    jest.mocked(updateItem).mockRejectedValueOnce(new Error('offline'));
+    await open();
+    await fireEvent.press(screen.getByRole('button', { name: 'Start: 10:00 AM' }));
+    await fireEvent.press(screen.getByRole('button', { name: '2:00 PM' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save new time' }));
+    expect(updateItem).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Save new time' })).toBeTruthy();
+  });
+
+  it('edits, and deletes with undo', async () => {
+    await render(<CalendarScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: /^Meeting: Weekly sync/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Edit' }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/item/edit/[id]', params: { id: 'Weekly sync' } });
+    await fireEvent.press(screen.getByRole('button', { name: /^Meeting: Weekly sync/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete' }));
+    expect(usePendingDelete.getState().pending?.item.id).toBe('Weekly sync');
+    expect(screen.queryByRole('button', { name: /^Meeting: Weekly sync/ })).toBeNull();
+    usePendingDelete.getState().undo();
   });
 });

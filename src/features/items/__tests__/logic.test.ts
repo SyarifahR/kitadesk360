@@ -45,6 +45,10 @@ import {
   whatsappUrl,
   type Item,
   type ItemDraft,
+  endAfterMove,
+  rescheduledFields,
+  scheduleError,
+  scheduleOf,
 } from '../logic';
 import { parseItem } from '../model';
 import { RANK_BASE } from '../ranking';
@@ -435,5 +439,29 @@ describe('mentions', () => {
     expect(insertMention('Hi @be', 'ben_lim')).toBe('Hi @ben_lim ');
     expect(mentionedUids('Thanks @ben_lim and @aina, see @nobody', people, 'u1')).toEqual(['u2']);
     expect(mentionedUids('mail me at x@ben_lim.com', people, 'u1')).toEqual([]);
+  });
+});
+
+describe('rescheduling', () => {
+  it('reads the current date and time in the organisation time zone', () => {
+    expect(scheduleOf(baseItem, KL)).toEqual({ date: '2026-12-21', startTime: '10:00', endTime: '11:00' });
+  });
+
+  it('keeps the length when the start moves, and stays within the day', () => {
+    expect(endAfterMove('10:00', '11:30', '14:00')).toBe('15:30');
+    expect(endAfterMove('10:00', '10:00', '14:00')).toBe('15:00');
+    expect(endAfterMove('10:00', '12:00', '23:00')).toBe('23:45');
+  });
+
+  it('changes only the start and end', () => {
+    const next = rescheduledFields(baseItem, { date: '2026-12-24', startTime: '14:00', endTime: '15:00' }, KL);
+    expect(next).toEqual({ ...itemFieldsOf(baseItem), startAt: at('2026-12-24T06:00:00Z'), endAt: at('2026-12-24T07:00:00Z') });
+  });
+
+  it('gives tasks no end time and rejects an end before the start', () => {
+    const task = { ...baseItem, type: 'task' as const, endAt: null };
+    expect(rescheduledFields(task, { date: '2026-12-24', startTime: '14:00', endTime: '09:00' }, KL).endAt).toBeNull();
+    expect(scheduleError('meeting', { date: '2026-12-24', startTime: '14:00', endTime: '14:00' })).toBe('End time must be after the start time.');
+    expect(() => rescheduledFields(baseItem, { date: '2026-12-24', startTime: '14:00', endTime: '13:00' }, KL)).toThrow('End time');
   });
 });

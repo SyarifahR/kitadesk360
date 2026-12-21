@@ -69,8 +69,8 @@ export function TimeGrid({ days, byDay, timeZone, todayKey, nowMinutes, workStar
             <Pressable
               onPress={pressSlot(day)}
               accessibilityRole="button"
-              accessibilityLabel={`Add an item on ${longDayLabel(day)}`}
-              accessibilityHint="Tap a time to add an item at that time"
+              accessibilityLabel={`Choose a time on ${longDayLabel(day)}`}
+              accessibilityHint="Shows what you can do at that time"
               style={StyleSheet.absoluteFill}
             >
               <View style={[styles.offHours, { top: 0, height: (workStart / 60) * HOUR_HEIGHT, backgroundColor: colors.surfaceMuted }]} />

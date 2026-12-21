@@ -180,6 +180,10 @@ export function minutesBetween(start: string, end: string): number {
   return eh * 60 + em - (sh * 60 + sm);
 }
 
+export function endAfterMove(start: string, end: string, newStart: string): string {
+  return addMinutesToTime(newStart, end > start ? minutesBetween(start, end) : 60);
+}
+
 export function nextSlot(now: number, timeZone: string, stepMinutes = 30): { date: string; time: string } {
   const local = zoned(now, timeZone);
   const minutes = local.getHours() * 60 + local.getMinutes();
@@ -374,6 +378,34 @@ export function compareByTime(a: Item, b: Item): number {
 
 export function isInvolved(item: Pick<Item, 'assigneeUids' | 'createdBy'>, uid: string): boolean {
   return item.createdBy === uid || item.assigneeUids.includes(uid);
+}
+
+export type Schedule = { date: string; startTime: string; endTime: string };
+
+export function scheduleOf(item: Pick<Item, 'startAt' | 'endAt'>, timeZone: string): Schedule {
+  const startTime = timeKey(item.startAt, timeZone);
+  return {
+    date: dateKey(item.startAt, timeZone),
+    startTime,
+    endTime: item.endAt != null ? timeKey(item.endAt, timeZone) : addMinutesToTime(startTime, 60),
+  };
+}
+
+export function scheduleError(type: ItemType, schedule: Schedule): string | null {
+  if (!parseDate(schedule.date) || !TIME_PATTERN.test(schedule.startTime)) return 'Pick a date and time.';
+  if (hasEnd(type) && schedule.endTime <= schedule.startTime) return 'End time must be after the start time.';
+  return null;
+}
+
+export function rescheduledFields(item: Item, schedule: Schedule, timeZone: string): ItemFields {
+  const problem = scheduleError(item.type, schedule);
+  const startAt = toInstant(schedule.date, schedule.startTime, timeZone);
+  if (problem || startAt == null) throw new Error(problem ?? 'Pick a date and time.');
+  return {
+    ...itemFieldsOf(item),
+    startAt,
+    endAt: hasEnd(item.type) ? toInstant(schedule.date, schedule.endTime, timeZone) : null,
+  };
 }
 
 export function rescheduleText(

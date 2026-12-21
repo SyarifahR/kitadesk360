@@ -116,6 +116,7 @@ function signInAs(uid: string, permission: Member['permission']) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.spyOn(Date, 'now').mockReturnValue(NOW);
   jest.mocked(useLocalSearchParams).mockReturnValue({});
   jest.mocked(listenToMembers).mockImplementation((_org, onChange) => {
     onChange(team);

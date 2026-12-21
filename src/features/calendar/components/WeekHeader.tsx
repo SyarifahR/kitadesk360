@@ -27,7 +27,7 @@ export function WeekHeader({ days, todayKey, counts, onPick }: Props) {
             key={day}
             onPress={() => onPick(day)}
             accessibilityRole="button"
-            accessibilityLabel={`${longDayLabel(day)}${today ? ', today' : ''}, ${count} ${count === 1 ? 'item' : 'items'}. Open the day`}
+            accessibilityLabel={`${longDayLabel(day)}${today ? ', today' : ''}, ${count} ${count === 1 ? 'item' : 'items'}. Show options`}
             style={({ pressed }) => [styles.day, pressed && styles.pressed]}
           >
             <AppText variant="caption" color={today ? colors.primary : colors.textSecondary} maxFontSizeMultiplier={1.2} style={styles.weekday}>

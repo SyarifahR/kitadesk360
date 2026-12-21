@@ -8,12 +8,14 @@ import { listenToClosedItems, listenToOpenItems } from '@/features/items/api';
 import { ItemRow } from '@/features/items/components/ItemRow';
 import { Segmented } from '@/features/items/components/ItemFilters';
 import { dateKey, toInstant, type Item } from '@/features/items/logic';
+import { useItemActions } from '@/features/items/useItemActions';
 import { useMembers } from '@/features/organisation/useMembers';
 import { useNow } from '@/lib/useNow';
 import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 import { layout, makeStyles, spacing, useColors } from '@/theme';
 
+import { DayPopup, type DayTarget } from '../components/DayPopup';
 import { MonthGrid } from '../components/MonthGrid';
 import { HOUR_HEIGHT, TimeGrid } from '../components/TimeGrid';
 import { WeekHeader } from '../components/WeekHeader';
@@ -68,6 +70,8 @@ export function CalendarScreen() {
   const [view, setView] = useState<CalendarView>('week');
   const [anchor, setAnchor] = useState(todayKey);
   const [person, setPerson] = useState<PersonFilter>('all');
+  const [target, setTarget] = useState<DayTarget | null>(null);
+  const actions = useItemActions(byUid);
   const { items, error } = useCalendarItems(org?.id ?? null, uid, focused);
 
   const byDay = useMemo(() => {
@@ -102,6 +106,7 @@ export function CalendarScreen() {
   const addAt = (date: string, time?: string) =>
     router.push({ pathname: '/item/new', params: time ? { date, time } : { date } });
   const openItem = (item: Item) => router.push({ pathname: '/item/[id]', params: { id: item.id } });
+  const openMenu = (item: Item) => setTarget({ day: dateKey(item.startAt, timeZone), itemId: item.id });
   const move = (direction: 1 | -1) => setAnchor((a) => shiftAnchor(view, a, direction));
   const pickDay = (day: string) => {
     setAnchor(day);
@@ -152,7 +157,7 @@ export function CalendarScreen() {
         </Pressable>
         <TextButton label="Today" onPress={() => setAnchor(todayKey)} disabled={showingToday} />
       </View>
-      {view === 'week' ? <WeekHeader days={days} todayKey={todayKey} counts={counts} onPick={pickDay} /> : null}
+      {view === 'week' ? <WeekHeader days={days} todayKey={todayKey} counts={counts} onPick={(day) => setTarget({ day })} /> : null}
     </>
   );
 
@@ -164,7 +169,16 @@ export function CalendarScreen() {
       <FormMessage message={error ? 'Could not load the calendar. Check your connection.' : null} />
       {view === 'month' ? (
         <>
-          <MonthGrid anchor={anchor} selected={anchor} todayKey={todayKey} byDay={byDay} onSelect={setAnchor} />
+          <MonthGrid
+            anchor={anchor}
+            selected={anchor}
+            todayKey={todayKey}
+            byDay={byDay}
+            onSelect={(day) => {
+              setAnchor(day);
+              setTarget({ day });
+            }}
+          />
           <Card style={styles.agenda}>
             <View style={styles.agendaHead}>
               <AppText variant="h3" accessibilityRole="header" style={styles.flex}>
@@ -189,6 +203,7 @@ export function CalendarScreen() {
                   canToggle={false}
                   onPress={() => openItem(item)}
                   onToggleDone={() => undefined}
+                  onMenu={() => openMenu(item)}
                 />
               ))
             )}
@@ -205,10 +220,29 @@ export function CalendarScreen() {
           workEnd={workEnd}
           compact={view === 'week'}
           nameOf={nameOf}
-          onSlot={addAt}
-          onOpen={openItem}
+          onSlot={(day, time) => setTarget({ day, time })}
+          onOpen={openMenu}
         />
       )}
+      <DayPopup
+        target={target}
+        items={target ? (byDay.get(target.day) ?? []) : []}
+        findItem={(id) => [...byDay.values()].flat().find((i) => i.id === id)}
+        uid={uid}
+        timeZone={timeZone}
+        todayKey={todayKey}
+        now={now}
+        onClose={() => setTarget(null)}
+        onAdd={addAt}
+        onOpenDay={view === 'day' ? undefined : pickDay}
+        onOpen={openItem}
+        onEdit={(item) => router.push({ pathname: '/item/edit/[id]', params: { id: item.id } })}
+        onDelete={actions.remove}
+        onReschedule={async (item, schedule) => {
+          await actions.reschedule(item, schedule);
+          setAnchor(schedule.date);
+        }}
+      />
     </Screen>
   );
 }

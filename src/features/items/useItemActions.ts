@@ -3,7 +3,7 @@ import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 
 import { acceptItem, setMyDone, setMyRank, updateItem } from './api';
-import { describeChanges, itemFieldsOf, type Item, type ItemStatus } from './logic';
+import { describeChanges, hasChanges, itemFieldsOf, rescheduledFields, type Item, type ItemStatus, type Schedule } from './logic';
 import { sortOrderForMove } from './ranking';
 
 export function useItemActions(byUid: Map<string, Member>) {
@@ -18,6 +18,14 @@ export function useItemActions(byUid: Map<string, Member>) {
     const before = itemFieldsOf(item);
     const after = { ...before, status };
     await updateItem(org.id, item, after, uid, describeChanges(before, after, nameOf, org.timeZone));
+  };
+
+  const reschedule = async (item: Item, schedule: Schedule) => {
+    if (!org || !uid) return;
+    const before = itemFieldsOf(item);
+    const after = rescheduledFields(item, schedule, org.timeZone);
+    if (!hasChanges(before, after)) return;
+    await updateItem(org.id, item, after, uid, describeChanges(before, after, nameOf, org.timeZone), org.timeZone);
   };
 
   const move = async (list: Item[], from: number, to: number) => {
@@ -48,5 +56,5 @@ export function useItemActions(byUid: Map<string, Member>) {
     schedule({ item, orgId: org.id, actorUid: uid });
   };
 
-  return { setStatus, move, resetRank, accept, tickMine, remove };
+  return { setStatus, reschedule, move, resetRank, accept, tickMine, remove };
 }
