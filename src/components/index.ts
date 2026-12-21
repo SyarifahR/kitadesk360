@@ -10,6 +10,7 @@ export type { ButtonProps, IconName } from './Button';
 export { AccentCard, Card } from './Card';
 export { Chip } from './Chip';
 export type { ChipTone } from './Chip';
+export { Copyright } from './Copyright';
 export { DateField } from './DateField';
 export { DraggableList } from './DraggableList';
 export { DropdownPill } from './DropdownPill';

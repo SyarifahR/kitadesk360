@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 
-import { Avatar, Card, GradientHeader, HeaderIconButton, ListRow, Screen } from '@/components';
+import { Avatar, Card, Copyright, GradientHeader, HeaderIconButton, ListRow, Screen } from '@/components';
 import { SignOutButton } from '@/features/auth/components/SignOutButton';
 import { displayJobTitle } from '@/features/auth/logic';
 import { listenToMyNotices } from '@/features/items/api';
@@ -93,6 +93,7 @@ export function MoreScreen() {
         />
       </Card>
       <SignOutButton />
+      <Copyright />
     </Screen>
   );
 }

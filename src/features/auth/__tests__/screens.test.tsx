@@ -97,6 +97,13 @@ async function fillSignUp() {
   await fireEvent.press(screen.getByRole('button', { name: 'Sales Executive' }));
 }
 
+describe('SignInScreen footer', () => {
+  it('shows the copyright line', async () => {
+    await render(<SignInScreen />);
+    expect(screen.getByText('© 2026 Syarifah Radzi. All rights reserved.')).toBeTruthy();
+  });
+});
+
 describe('SignUpScreen', () => {
   it('validates every field before creating an account', async () => {
     await render(<SignUpScreen />);

@@ -6,6 +6,7 @@ import {
   AppText,
   BrandLockup,
   Card,
+  Copyright,
   FormMessage,
   GradientHeader,
   PrimaryButton,
@@ -122,6 +123,7 @@ export function SignInScreen() {
         </AppText>
         <TextButton label="Create an account" onPress={() => router.push('/sign-up')} />
       </View>
+      <Copyright />
     </Screen>
   );
 }
