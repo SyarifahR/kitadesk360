@@ -12,7 +12,7 @@ import { useSession } from '@/store/session';
 
 import { HomeScreen } from '../screens/HomeScreen';
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() } }));
+jest.mock('expo-router', () => ({ router: { push: jest.fn(), navigate: jest.fn() }, useIsFocused: jest.fn(() => true) }));
 jest.mock('@/features/auth/api', () => ({ sendVerification: jest.fn(), refreshEmailVerified: jest.fn() }));
 jest.mock('@/features/organisation/api', () => ({
   listenToMembers: jest.fn(() => jest.fn()),

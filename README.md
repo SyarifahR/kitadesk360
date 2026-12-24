@@ -1,6 +1,6 @@
 # KitaDesk360
 
-One shared workspace for a sales team. Everyone installs the app, joins their organisation with a code, and works from the same place: calendar, appointments, meetings, tasks, priorities, reminders and dashboards.
+One shared workspace for a sales team. Everyone installs the app, joins their organisation with a code, and works from the same place: calendar, appointments, meetings, tasks, priorities, reminders, dashboards, team chat and announcements.
 
 Built with React Native, Expo and Firebase for Android, the web (including iPhone Safari) and iOS from one TypeScript codebase.
 
@@ -14,13 +14,13 @@ No account needed for the demo: tap **Try as Head** to see the team as its Owner
 
 | Team dashboard | Calendar | Team tasks | Change history |
 | :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/web-head-team-dashboard.png" width="200" alt="Team dashboard with number tiles, open items per day this week and workload per person"> | <img src="docs/screenshots/web-head-calendar-week.png" width="200" alt="Week calendar with an hour grid and coloured appointments, meetings and tasks"> | <img src="docs/screenshots/web-head-team-tasks.png" width="200" alt="The whole team's open items grouped by person"> | <img src="docs/screenshots/web-head-history.png" width="200" alt="Change history showing who changed what and when"> |
+| <img src="docs/screenshots/web-head-team-dashboard.png" width="200" alt="Team dashboard with the latest announcement, number tiles, open items per day this week and workload per person"> | <img src="docs/screenshots/web-head-calendar-week.png" width="200" alt="Week calendar with an hour grid and coloured appointments, meetings and tasks"> | <img src="docs/screenshots/web-head-team-tasks.png" width="200" alt="The whole team's open items grouped by person"> | <img src="docs/screenshots/web-head-history.png" width="200" alt="Change history showing who changed what and when"> |
 
 **As a Sales Executive**
 
-| My Day | My tasks | An appointment |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/web-sales-my-day.png" width="200" alt="My Day with notices that need attention, number tiles and today's agenda"> | <img src="docs/screenshots/web-sales-my-tasks.png" width="200" alt="My tasks with items waiting to be accepted and a priority list with drag handles"> | <img src="docs/screenshots/web-sales-item.png" width="200" alt="Appointment page with people involved, status, reminders and call and WhatsApp buttons"> |
+| My Day | My tasks | An appointment | Team chat |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/web-sales-my-day.png" width="200" alt="My Day with the latest announcement and notices that need attention"> | <img src="docs/screenshots/web-sales-my-tasks.png" width="200" alt="My tasks with items waiting to be accepted and a priority list with drag handles"> | <img src="docs/screenshots/web-sales-item.png" width="200" alt="Appointment page with people involved, status, reminders and call and WhatsApp buttons"> | <img src="docs/screenshots/web-sales-chat.png" width="200" alt="Team channel with messages from four people, a new messages line and a mention"> |
 
 **Dark theme**
 
@@ -28,7 +28,7 @@ No account needed for the demo: tap **Try as Head** to see the team as its Owner
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/web-dark-sign-in.png" width="200" alt="Sign-in screen with two demo buttons in the dark theme"> | <img src="docs/screenshots/web-dark-my-day.png" width="200" alt="My Day in the dark theme"> | <img src="docs/screenshots/web-dark-calendar-month.png" width="200" alt="Month calendar in the dark theme with the chosen day's items below"> |
 
-## Features in v1.0.1
+## Features in v1.1.0
 
 ### Team
 - **Accounts.** Sign up with a unique username, email verification, password reset and an optional profile photo.
@@ -44,10 +44,15 @@ No account needed for the demo: tap **Try as Head** to see the team as its Owner
 - **Comments.** A small chat on each item for the people involved, with @mentions. A button beside the item's name shows new comments and jumps to them.
 - **Client shortcuts.** Tap to call or open WhatsApp from an appointment.
 
+### Talk
+- **Team channel.** One chat for the whole team, with @mentions and unread counts.
+- **Direct messages.** Private chats between two people, with "Seen". Nobody else can read them, not even the Owner.
+- **Announcements.** The Owner and Leaders post news. Home shows the latest ones in a card that flips by itself or by swiping.
+
 ### Time
 - **Calendar.** Day, week and month views. Tap a time to add something, or drag an item to move it, with undo.
 - **Reminders.** Personal phone notifications from the start time up to 1 day before. They follow every change to the item.
-- **Notifications.** Comments, mentions, requests, answers and time changes reach your phone. Each person chooses what they get, sets quiet hours, and can hide names and messages. Tapping a comment notification opens that exact message.
+- **Notifications.** Chat messages, announcements, comments, mentions, requests, answers and time changes reach your phone. Each person chooses what they get, sets quiet hours, and can hide names and messages. Tapping a notification opens the right chat, announcement or comment.
 
 ### Overview
 - **Dashboards.** "My Day" for your own work, and "Team" for workload, overdue items and what is coming up.
@@ -58,11 +63,10 @@ No account needed for the demo: tap **Try as Head** to see the team as its Owner
 
 | Version | Scope |
 | --- | --- |
-| v1.1 | Team chat and announcements, with their own notification choices |
 | v1.2 | KPIs, deal pipeline, commission estimate, expense claims and clients |
 | v1.3 | A read-only MCP server, so an AI assistant can answer questions about the team |
 
-Chat will be text only, so the app can stay on free services.
+Chat is text only, so the app can stay on free services.
 
 ## Tech stack
 
@@ -73,7 +77,7 @@ Chat will be text only, so the app can stay on free services.
 | Backend | Firebase Authentication and Cloud Firestore, on the free plan with no server code |
 | State | Zustand, with live Firestore listeners |
 | Dates | date-fns with time zone support |
-| Drag and animation | React Native Gesture Handler and Reanimated |
+| Drag and animation | React Native Gesture Handler, Reanimated and Keyboard Controller |
 | Notifications | expo-notifications (local and push) with the free Expo Push Service |
 | Design | Own design system: colour tokens, Barlow font, no UI kit |
 | Testing | Jest with React Native Testing Library, and Firestore rules tests on the Firebase emulator |
@@ -87,6 +91,7 @@ Chat will be text only, so the app can stay on free services.
 - **History is saved with the change.** The app writes both in one step, so they succeed or fail together. The database only accepts an entry from the person who made the change, and nobody can edit or delete it later.
 - **Reminders sync by comparison.** The app works out which reminders should exist, compares them with what the phone has scheduled, and fixes the difference.
 - **Personal order is cheap.** Dragging a row saves one number on one item, not the whole list.
+- **Unread counts without reading messages.** Each chat keeps a running total, and each person keeps the number they have read. The difference is the unread count.
 - **Few database reads.** Screens listen only to what they show, and history loads in pages.
 
 ### Firestore structure
@@ -103,6 +108,11 @@ kitadesk_orgs/{orgId}                    name, time zone, currency, working hour
     comments/{commentId}                 chat between the people involved
   notices/{noticeId}                     in-app notices for one person
   notifySettings/{uid}                   what each person wants on their phone
+  channels/{channelId}                   team channel and direct messages, with a running total
+    messages/{messageId}                 chat messages
+    reads/{uid}                          how far each person has read the team channel
+  announcements/{announcementId}         news from the Owner and Leaders
+  announcementReads/{uid}                when each person last opened the board
   activity/{activityId}                  change history, add only
 ```
 
@@ -130,7 +140,7 @@ Press **w** to open it in the browser, or scan the QR code with [Expo Go](https:
 npm run seed
 ```
 
-Creates the demo organisation, or resets it: one Owner, one Leader, three Members and about two weeks of work. It fills in any empty demo logins in `.env`, and only ever uses made-up email addresses. The two demo logins are part of the app on purpose, so anyone can try it.
+Creates the demo organisation, or resets it: one Owner, one Leader, three Members, about two weeks of work, and sample chats and announcements. It fills in any empty demo logins in `.env`, and only ever uses made-up email addresses. The two demo logins are part of the app on purpose, so anyone can try it.
 
 ### Tests and checks
 

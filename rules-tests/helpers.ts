@@ -150,7 +150,7 @@ export function stamp(uid: string) {
 }
 
 type Suite = {
-  as: (uid: string) => Firestore;
+  as: (uid: string, email?: string) => Firestore;
   anonymous: () => Firestore;
   put: (path: string, data: object) => Promise<void>;
 };
@@ -192,11 +192,11 @@ export function loadRules(name: string): Suite {
   });
 
   return {
-    as: (uid) => {
-      const known = signedIn.get(uid);
+    as: (uid, email = `${uid}@x.test`) => {
+      const known = signedIn.get(email);
       if (known) return known;
-      const db = env.authenticatedContext(uid, { email: `${uid}@x.test` }).firestore() as unknown as Firestore;
-      signedIn.set(uid, db);
+      const db = env.authenticatedContext(uid, { email }).firestore() as unknown as Firestore;
+      signedIn.set(email, db);
       return db;
     },
     anonymous: () => env.unauthenticatedContext().firestore() as unknown as Firestore,

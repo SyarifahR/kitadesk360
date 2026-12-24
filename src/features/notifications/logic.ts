@@ -1,4 +1,6 @@
-import { LATEST_COMMENT } from '@/features/items/logic';
+import type { Href } from 'expo-router';
+
+import { itemLink, LATEST_COMMENT } from '@/features/items/logic';
 import type { NoticeKind } from '@/features/items/model';
 
 export const NOTIFY_SCHEMA_VERSION = 1;
@@ -13,6 +15,9 @@ export type NotifySettings = {
   assignments: boolean;
   answers: boolean;
   timeChanges: boolean;
+  direct: CommentChoice;
+  teamChat: CommentChoice;
+  announcements: boolean;
   showText: boolean;
   quietOn: boolean;
   quietStart: string;
@@ -33,6 +38,17 @@ export type Outgoing = {
   commentId?: string;
 };
 
+export type BroadcastTopic = 'direct' | 'teamChat' | 'announcement';
+
+export type Broadcast = {
+  topic: BroadcastTopic;
+  toUids: string[];
+  mentions: string[];
+  title: string;
+  text: string;
+  chat?: string;
+};
+
 export type PushMessage = {
   to: string;
   title: string;
@@ -40,7 +56,7 @@ export type PushMessage = {
   sound: 'default';
   priority: 'high';
   channelId: string;
-  data: { itemId: string; topic: NotifyTopic; commentId?: string };
+  data: { itemId: string; topic: NotifyTopic; commentId?: string } | { topic: BroadcastTopic; chat?: string };
 };
 
 export const DEFAULT_SETTINGS: NotifySettings = {
@@ -48,6 +64,9 @@ export const DEFAULT_SETTINGS: NotifySettings = {
   assignments: true,
   answers: true,
   timeChanges: true,
+  direct: 'all',
+  teamChat: 'all',
+  announcements: true,
   showText: true,
   quietOn: false,
   quietStart: '22:00',
@@ -71,7 +90,12 @@ const hiddenBodies: Record<NotifyTopic, string> = {
   timeChange: 'The time of an item changed.',
 };
 
+const PREVIEW_LENGTH = 160;
+const CHAT_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
 export const COMMENTS_CHANNEL = 'comments';
+export const CHAT_CHANNEL = 'chat';
+export const NEWS_CHANNEL = 'announcements';
 export const UPDATES_CHANNEL = 'updates';
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -79,6 +103,10 @@ const TOKEN = /^ExponentPushToken\[[A-Za-z0-9_-]{1,100}\]$/;
 
 function flag(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback;
+}
+
+function choice(value: unknown): CommentChoice {
+  return COMMENT_CHOICES.find((c) => c === value) ?? 'all';
 }
 
 function time(value: unknown, fallback: string): string {
@@ -94,10 +122,13 @@ export function parseNotifyRecord(data: Record<string, unknown> | undefined): No
   const base = DEFAULT_SETTINGS;
   return {
     settings: {
-      comments: COMMENT_CHOICES.find((c) => c === d.comments) ?? base.comments,
+      comments: choice(d.comments),
       assignments: flag(d.assignments, base.assignments),
       answers: flag(d.answers, base.answers),
       timeChanges: flag(d.timeChanges, base.timeChanges),
+      direct: choice(d.direct),
+      teamChat: choice(d.teamChat),
+      announcements: flag(d.announcements, base.announcements),
       showText: flag(d.showText, base.showText),
       quietOn: flag(d.quietOn, base.quietOn),
       quietStart: time(d.quietStart, base.quietStart),
@@ -163,6 +194,52 @@ export function buildPushMessages(
   });
 }
 
+export function wantsBroadcast(settings: NotifySettings, topic: BroadcastTopic, mentioned: boolean): boolean {
+  if (topic === 'announcement') return settings.announcements;
+  return settings[topic] === 'all' || (settings[topic] === 'mentions' && mentioned);
+}
+
+function preview(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > PREVIEW_LENGTH ? `${line.slice(0, PREVIEW_LENGTH - 1).trimEnd()}…` : line;
+}
+
+function broadcastTitle({ topic, title }: Broadcast, sender: string, mentioned: boolean): string {
+  if (topic === 'announcement') return `Announcement: ${title}`;
+  if (topic === 'direct') return sender;
+  return mentioned ? `${sender} mentioned you in ${title}` : `${sender} in ${title}`;
+}
+
+function hiddenBroadcast(topic: BroadcastTopic, mentioned: boolean): string {
+  if (topic === 'announcement') return 'There is a new announcement.';
+  if (topic === 'direct') return 'You have a new message.';
+  return mentioned ? 'Someone mentioned you in the team channel.' : 'There is a new message in the team channel.';
+}
+
+export function buildBroadcast(
+  broadcast: Broadcast,
+  recordOf: (uid: string) => NotifyRecord | undefined,
+  sender: string,
+  clock: string,
+): PushMessage[] {
+  const { topic, chat } = broadcast;
+  return [...new Set(broadcast.toUids)].flatMap((uid) => {
+    const record = recordOf(uid);
+    const mentioned = broadcast.mentions.includes(uid);
+    if (!record || !wantsBroadcast(record.settings, topic, mentioned) || isQuiet(record.settings, clock)) return [];
+    const { showText } = record.settings;
+    return record.tokens.map((to) => ({
+      to,
+      title: showText ? broadcastTitle(broadcast, sender, mentioned) : 'KitaDesk360',
+      body: showText ? preview(broadcast.text) : hiddenBroadcast(topic, mentioned),
+      sound: 'default' as const,
+      priority: 'high' as const,
+      channelId: topic === 'announcement' ? NEWS_CHANNEL : CHAT_CHANNEL,
+      data: { topic, ...(chat ? { chat } : {}) },
+    }));
+  });
+}
+
 export function inBatches<T>(list: T[], size: number): T[][] {
   return Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 }
@@ -175,8 +252,20 @@ export function openedFrom(data: unknown): { itemId: string; comment: string | n
   return { itemId, comment: topic === 'comment' || topic === 'mention' ? LATEST_COMMENT : null };
 }
 
-export function staysSilent(data: unknown, openItemId: string | null): boolean {
-  if (!openItemId || !data || typeof data !== 'object') return false;
-  const { itemId, topic } = data as Record<string, unknown>;
-  return itemId === openItemId && (topic === 'comment' || topic === 'mention');
+export function linkFrom(data: unknown): Href | null {
+  if (!data || typeof data !== 'object') return null;
+  const { chat, topic } = data as Record<string, unknown>;
+  if (topic === 'announcement') return '/announcements';
+  if (topic === 'direct' || topic === 'teamChat') {
+    return typeof chat === 'string' && CHAT_ID.test(chat) ? { pathname: '/chat/[id]', params: { id: chat } } : '/chat';
+  }
+  const target = openedFrom(data);
+  return target ? itemLink(target.itemId, target.comment) : null;
+}
+
+export function staysSilent(data: unknown, openItemId: string | null, openChat: string | null = null): boolean {
+  if (!data || typeof data !== 'object') return false;
+  const { itemId, topic, chat } = data as Record<string, unknown>;
+  if (openChat && chat === openChat) return true;
+  return openItemId !== null && itemId === openItemId && (topic === 'comment' || topic === 'mention');
 }

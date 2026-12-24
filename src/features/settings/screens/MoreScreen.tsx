@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 
 import { Avatar, Card, Copyright, GradientHeader, HeaderIconButton, ListRow, Screen } from '@/components';
+import { isFeatureEnabled } from '@/config/features';
 import { SignOutButton } from '@/features/auth/components/SignOutButton';
 import { displayJobTitle } from '@/features/auth/logic';
 import { listenToMyNotices } from '@/features/items/api';
@@ -63,6 +64,14 @@ export function MoreScreen() {
           subtitle={canApproveRequests(member.permission) ? 'Join code, requests and roles' : 'Everyone in your team'}
           onPress={() => router.push('/members')}
         />
+        {isFeatureEnabled('announcements') ? (
+          <ListRow
+            icon="campaign"
+            title="Announcements"
+            subtitle="News for the whole team"
+            onPress={() => router.push('/announcements')}
+          />
+        ) : null}
         <ListRow
           icon="history"
           title="Change history"

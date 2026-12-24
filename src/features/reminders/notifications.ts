@@ -2,7 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance, IosAuthorizationStatus } from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { COMMENTS_CHANNEL, openedFrom, staysSilent, UPDATES_CHANNEL } from '@/features/notifications/logic';
+import { CHAT_CHANNEL, COMMENTS_CHANNEL, linkFrom, NEWS_CHANNEL, staysSilent, UPDATES_CHANNEL } from '@/features/notifications/logic';
 import { usePush } from '@/store/push';
 
 import { fireAtOf, type Reminder } from './logic';
@@ -27,7 +27,8 @@ export function ensureNotificationSetup(): Promise<void> {
     setup = (async () => {
       Notifications.setNotificationHandler({
         handleNotification: async (notification) => {
-          const show = !staysSilent(notification.request.content.data, usePush.getState().openItemId);
+          const { openItemId, openChat } = usePush.getState();
+          const show = !staysSilent(notification.request.content.data, openItemId, openChat);
           return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
         },
       });
@@ -39,6 +40,8 @@ export function ensureNotificationSetup(): Promise<void> {
         });
         await Notifications.setNotificationChannelAsync(COMMENTS_CHANNEL, { name: 'Comments', importance: AndroidImportance.HIGH });
         await Notifications.setNotificationChannelAsync(UPDATES_CHANNEL, { name: 'Work updates', importance: AndroidImportance.HIGH });
+        await Notifications.setNotificationChannelAsync(CHAT_CHANNEL, { name: 'Chat', importance: AndroidImportance.HIGH });
+        await Notifications.setNotificationChannelAsync(NEWS_CHANNEL, { name: 'Announcements', importance: AndroidImportance.HIGH });
       }
     })();
     setup.catch(() => {
@@ -155,8 +158,8 @@ export const reminderPlatform: ReminderPlatform = {
 
   subscribeToOpens(onOpen) {
     const open = (response: Notifications.NotificationResponse | null) => {
-      const target = openedFrom(response?.notification.request.content.data);
-      if (target) onOpen(target.itemId, target.comment);
+      const link = linkFrom(response?.notification.request.content.data);
+      if (link) onOpen(link);
     };
     Notifications.getLastNotificationResponseAsync()
       .then((response) => {

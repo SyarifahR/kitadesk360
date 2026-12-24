@@ -10,6 +10,7 @@ import { useSession } from '@/store/session';
 
 import { pushDevice } from './device';
 import {
+  buildBroadcast,
   buildPushMessages,
   inBatches,
   NOTIFY_SCHEMA_VERSION,
@@ -17,9 +18,11 @@ import {
   PUSH_BATCH,
   UPDATES_CHANNEL,
   withToken,
+  type Broadcast,
   type NotifyRecord,
   type NotifySettings,
   type Outgoing,
+  type PushMessage,
 } from './logic';
 
 const FRESH_MS = 60_000;
@@ -94,16 +97,27 @@ export async function forgetThisPhone(): Promise<void> {
   setDevice(null);
 }
 
-export async function pushNotices(orgId: string, outgoing: Outgoing[]): Promise<void> {
-  if (outgoing.length === 0 || !isFeatureEnabled('pushNotifications')) return;
-  const records = await loadNotifyRecords(
-    orgId,
-    outgoing.map((o) => o.toUid),
-  );
+type Build = (recordOf: (uid: string) => NotifyRecord | undefined, sender: string, clock: string) => PushMessage[];
+
+async function push(orgId: string, toUids: string[], build: Build): Promise<void> {
+  if (toUids.length === 0 || !isFeatureEnabled('pushNotifications')) return;
+  const records = await loadNotifyRecords(orgId, toUids);
   const { member, org } = useSession.getState();
   const clock = format(new TZDate(Date.now(), org?.timeZone ?? 'Asia/Kuala_Lumpur'), 'HH:mm');
-  const messages = buildPushMessages(outgoing, (uid) => records.get(uid), member?.fullName ?? 'A teammate', clock);
+  const messages = build((uid) => records.get(uid), member?.fullName ?? 'A teammate', clock);
   for (const batch of inBatches(messages, PUSH_BATCH)) await pushDevice.post(JSON.stringify(batch));
+}
+
+export async function pushNotices(orgId: string, outgoing: Outgoing[]): Promise<void> {
+  await push(
+    orgId,
+    outgoing.map((o) => o.toUid),
+    (recordOf, sender, clock) => buildPushMessages(outgoing, recordOf, sender, clock),
+  );
+}
+
+export async function pushBroadcast(orgId: string, broadcast: Broadcast): Promise<void> {
+  await push(orgId, broadcast.toUids, (recordOf, sender, clock) => buildBroadcast(broadcast, recordOf, sender, clock));
 }
 
 export async function sendTestPush(token: string): Promise<void> {

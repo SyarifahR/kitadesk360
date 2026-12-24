@@ -1,3 +1,5 @@
+import type { Href } from 'expo-router';
+
 import type { Reminder } from './logic';
 
 export type PermissionInfo = {
@@ -17,5 +19,5 @@ export type ReminderPlatform = {
   sendTest: () => Promise<void>;
   getExactAlarms: () => Promise<ExactAlarmStatus>;
   requestExactAlarms: () => Promise<ExactAlarmStatus>;
-  subscribeToOpens: (onOpen: (itemId: string, comment: string | null) => void) => () => void;
+  subscribeToOpens: (onOpen: (link: Href) => void) => () => void;
 };

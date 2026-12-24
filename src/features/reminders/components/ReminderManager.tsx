@@ -14,10 +14,6 @@ import { reminderPlatform } from '../notifications';
 import { useReminderPermission } from '../usePermission';
 import { ReminderBanner } from './ReminderBanner';
 
-function openItem(id: string, comment: string | null = null) {
-  router.push(itemLink(id, comment));
-}
-
 type Loaded<T> = { key: string; value: T } | null;
 
 export function ReminderManager() {
@@ -48,7 +44,7 @@ export function ReminderManager() {
   }, [orgId, uid, key]);
 
   useEffect(() => {
-    const stopOpens = reminderPlatform.subscribeToOpens(openItem);
+    const stopOpens = reminderPlatform.subscribeToOpens((link) => router.push(link));
     const appState = AppState.addEventListener('change', (state) => {
       if (state === 'active') requestSync();
     });
@@ -110,7 +106,7 @@ export function ReminderManager() {
       timeZone={timeZone}
       onOpen={(r) => {
         dismiss(r);
-        openItem(r.itemId);
+        router.push(itemLink(r.itemId));
       }}
       onDismiss={dismiss}
     />

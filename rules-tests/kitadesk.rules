@@ -364,13 +364,16 @@ service cloud.firestore {
 
     function kdNotifyKeys() {
       return ['comments', 'assignments', 'answers', 'timeChanges', 'showText', 'quietOn', 'quietStart',
-              'quietEnd', 'tokens', 'updatedAt', 'schemaVersion'];
+              'quietEnd', 'tokens', 'updatedAt', 'schemaVersion', 'teamChat', 'direct', 'announcements'];
     }
 
     function kdNotifyOk(d) {
       return d.keys().hasOnly(kdNotifyKeys())
         && d.keys().hasAll(['updatedAt', 'schemaVersion'])
         && d.get('comments', 'all') in ['all', 'mentions', 'off']
+        && d.get('teamChat', 'all') in ['all', 'mentions', 'off']
+        && d.get('direct', 'all') in ['all', 'mentions', 'off']
+        && d.get('announcements', true) is bool
         && d.get('assignments', true) is bool
         && d.get('answers', true) is bool
         && d.get('timeChanges', true) is bool
@@ -388,6 +391,73 @@ service cloud.firestore {
     function kdNoticeKeys() {
       return ['kind', 'toUid', 'fromUid', 'itemId', 'itemTitle', 'text', 'read', 'createdAt',
               'schemaVersion'];
+    }
+
+    function kdChannelDoc(orgId, channelId) {
+      return /databases/$(database)/documents/kitadesk_orgs/$(orgId)/channels/$(channelId);
+    }
+
+    function kdMessageDoc(orgId, channelId, messageId) {
+      return /databases/$(database)/documents/kitadesk_orgs/$(orgId)/channels/$(channelId)/messages/$(messageId);
+    }
+
+    function kdInChannel(channelId) {
+      return channelId == 'team'
+        || (channelId.matches('^dm_[^_]+_[^_]+$') && request.auth.uid in channelId.split('_'));
+    }
+
+    function kdChannelPeopleOk(orgId, channelId, d) {
+      return channelId == 'team'
+        ? (d.kind == 'team' && d.memberUids == [])
+        : (d.kind == 'dm'
+           && d.memberUids is list
+           && d.memberUids.size() == 2
+           && d.memberUids[0] < d.memberUids[1]
+           && channelId == 'dm_' + d.memberUids[0] + '_' + d.memberUids[1]
+           && exists(kdMemberDoc(orgId, d.memberUids[0]))
+           && exists(kdMemberDoc(orgId, d.memberUids[1])));
+    }
+
+    function kdNewMessageOk(orgId, channelId, d) {
+      return d.lastAuthorUid == request.auth.uid
+        && d.lastAt == request.time
+        && kdText(d.lastMessageId, 1, 40)
+        && !exists(kdMessageDoc(orgId, channelId, d.lastMessageId))
+        && existsAfter(kdMessageDoc(orgId, channelId, d.lastMessageId))
+        && getAfter(kdMessageDoc(orgId, channelId, d.lastMessageId)).data.text == d.lastText;
+    }
+
+    function kdReadOk(r, count) {
+      return r.keys().hasOnly(['count', 'at'])
+        && r.keys().hasAll(['count', 'at'])
+        && r.count is int
+        && r.count >= 0
+        && r.count <= count
+        && r.at == request.time;
+    }
+
+    function kdIsDemoAccount() {
+      return request.auth.token.email.matches('^[a-z0-9]+@kitadesk[.]example$');
+    }
+
+    function kdCanResetChat(orgId, channelId) {
+      return kdIsMember(orgId)
+        && kdInChannel(channelId)
+        && kdIsDemoAccount()
+        && (channelId != 'team' || kdIsOwner(orgId));
+    }
+
+    function kdMessageKeys() {
+      return ['authorUid', 'text', 'mentions', 'edited', 'deleted', 'createdAt', 'editedAt', 'schemaVersion'];
+    }
+
+    function kdAnnouncementOk(d) {
+      return d.keys().hasOnly(['authorUid', 'title', 'text', 'createdAt', 'editedAt', 'schemaVersion'])
+        && d.keys().hasAll(['authorUid', 'title', 'text', 'createdAt', 'editedAt', 'schemaVersion'])
+        && d.authorUid == request.auth.uid
+        && kdText(d.title, 1, 100)
+        && kdText(d.text, 1, 2000)
+        && d.schemaVersion == 1;
     }
 
     match /kitadesk_usernames/{username} {
@@ -664,6 +734,112 @@ service cloud.firestore {
           && uid == request.auth.uid
           && kdNotifyOk(request.resource.data);
         allow delete: if kdIsSelf(uid);
+      }
+
+      match /channels/{channelId} {
+        allow get: if kdIsMember(orgId) && kdInChannel(channelId);
+        allow list: if kdIsMember(orgId) && request.auth.uid in resource.data.memberUids;
+        allow create: if kdIsMember(orgId)
+          && kdInChannel(channelId)
+          && request.resource.data.keys().hasOnly(['kind', 'memberUids', 'count', 'lastText', 'lastAuthorUid',
+                                                   'lastAt', 'lastMessageId', 'createdAt', 'schemaVersion'])
+          && request.resource.data.keys().hasAll(['kind', 'memberUids', 'count', 'lastText', 'lastAuthorUid',
+                                                  'lastAt', 'lastMessageId', 'createdAt', 'schemaVersion'])
+          && request.resource.data.count == 1
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.schemaVersion == 1
+          && kdChannelPeopleOk(orgId, channelId, request.resource.data)
+          && kdNewMessageOk(orgId, channelId, request.resource.data);
+        allow update: if kdIsMember(orgId)
+          && kdInChannel(channelId)
+          && ((request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['count', 'lastText', 'lastAuthorUid', 'lastAt', 'lastMessageId'])
+               && request.resource.data.count == resource.data.count + 1
+               && kdChannelPeopleOk(orgId, channelId, request.resource.data)
+               && kdNewMessageOk(orgId, channelId, request.resource.data))
+              || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastText'])
+                  && resource.data.lastAuthorUid == request.auth.uid
+                  && getAfter(kdMessageDoc(orgId, channelId, resource.data.lastMessageId)).data.text
+                       == request.resource.data.lastText)
+              || (channelId != 'team'
+                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reads'])
+                  && request.resource.data.reads.diff(resource.data.get('reads', {})).affectedKeys()
+                       .hasOnly([request.auth.uid])
+                  && kdReadOk(request.resource.data.reads[request.auth.uid], resource.data.count)));
+        allow delete: if kdCanResetChat(orgId, channelId);
+
+        match /messages/{messageId} {
+          allow get, list: if kdIsMember(orgId) && kdInChannel(channelId);
+          allow create: if kdIsMember(orgId)
+            && kdInChannel(channelId)
+            && request.resource.data.keys().hasOnly(kdMessageKeys())
+            && request.resource.data.keys().hasAll(kdMessageKeys())
+            && request.resource.data.authorUid == request.auth.uid
+            && kdText(request.resource.data.text, 1, 1000)
+            && request.resource.data.mentions is list
+            && request.resource.data.mentions.size() <= 20
+            && request.resource.data.edited == false
+            && request.resource.data.deleted == false
+            && request.resource.data.editedAt == null
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.schemaVersion == 1
+            && getAfter(kdChannelDoc(orgId, channelId)).data.lastMessageId == messageId
+            && getAfter(kdChannelDoc(orgId, channelId)).data.lastAt == request.time;
+          allow update: if kdIsMember(orgId)
+            && kdInChannel(channelId)
+            && resource.data.authorUid == request.auth.uid
+            && resource.data.deleted == false
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['text', 'mentions', 'edited', 'deleted', 'editedAt'])
+            && request.resource.data.editedAt == request.time
+            && request.resource.data.mentions is list
+            && ((request.resource.data.deleted == false
+                 && request.resource.data.edited == true
+                 && kdText(request.resource.data.text, 1, 1000)
+                 && request.resource.data.mentions.size() <= 20)
+                || (request.resource.data.deleted == true
+                    && request.resource.data.text == ''
+                    && request.resource.data.mentions.size() == 0
+                    && request.resource.data.edited == resource.data.edited))
+            && (getAfter(kdChannelDoc(orgId, channelId)).data.lastMessageId != messageId
+                || getAfter(kdChannelDoc(orgId, channelId)).data.lastText == request.resource.data.text);
+          allow delete: if kdCanResetChat(orgId, channelId);
+        }
+
+        match /reads/{uid} {
+          allow get: if kdIsMember(orgId) && kdIsSelf(uid) && channelId == 'team';
+          allow list: if false;
+          allow create, update: if kdIsMember(orgId)
+            && kdIsSelf(uid)
+            && channelId == 'team'
+            && kdReadOk(request.resource.data, get(kdChannelDoc(orgId, channelId)).data.count);
+          allow delete: if kdIsMember(orgId) && kdIsSelf(uid) && kdIsDemoAccount();
+        }
+      }
+
+      match /announcements/{announcementId} {
+        allow get, list: if kdIsMember(orgId);
+        allow create: if kdIsManager(orgId)
+          && kdAnnouncementOk(request.resource.data)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.editedAt == null;
+        allow update: if kdIsManager(orgId)
+          && resource.data.authorUid == request.auth.uid
+          && kdAnnouncementOk(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.editedAt == request.time;
+        allow delete: if (kdIsManager(orgId) && resource.data.authorUid == request.auth.uid)
+          || (kdIsMember(orgId) && kdIsOwner(orgId));
+      }
+
+      match /announcementReads/{uid} {
+        allow get: if kdIsMember(orgId) && kdIsSelf(uid);
+        allow list: if false;
+        allow create, update: if kdIsMember(orgId)
+          && kdIsSelf(uid)
+          && request.resource.data.keys().hasOnly(['at'])
+          && request.resource.data.at == request.time;
+        allow delete: if false;
       }
 
       match /notices/{noticeId} {

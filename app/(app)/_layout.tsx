@@ -1,6 +1,8 @@
 import { Stack } from 'expo-router';
 import { View } from 'react-native';
 
+import { AnnouncementManager } from '@/features/announcements/components/AnnouncementManager';
+import { ChatManager } from '@/features/chat/components/ChatManager';
 import { UndoDeleteBar } from '@/features/items/components/UndoDeleteBar';
 import { PushManager } from '@/features/notifications/components/PushManager';
 import { ReminderManager } from '@/features/reminders/components/ReminderManager';
@@ -15,6 +17,8 @@ export default function AppLayout() {
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
       <UndoDeleteBar />
       <ReminderManager />
+      <ChatManager />
+      <AnnouncementManager />
       <PushManager />
     </View>
   );

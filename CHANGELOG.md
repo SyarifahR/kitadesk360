@@ -2,6 +2,28 @@
 
 All notable changes to KitaDesk360 are listed here.
 
+## 1.1.0
+
+### Team chat
+- A Chat tab with a team channel for everyone and private direct messages between two people. Text only.
+- @mentions, unread counts, and "Seen" in direct messages.
+- Edit or delete your own messages. The chat shows that a message was edited or deleted.
+- Direct messages can be read only by the two people in them, not even by the Owner.
+
+### Announcements
+- The Owner and Leaders post news for the whole team.
+- Home shows the latest announcements one at a time. The card flips by itself, or you can swipe, drag or press the dots.
+- A "New" label and a count on the Home tab until you open the board.
+
+### Notifications
+- Android notifications for direct messages, the team channel and announcements. Tapping one opens the right page, and the chat you have open stays silent.
+- Direct messages and the team channel each have their own choice: all messages (the default), only mentions, or none. Announcements have a switch.
+
+### Improvements
+- The message box moves smoothly together with the phone keyboard.
+- The labels in the bottom bar no longer overlap the icons on tablets and wide screens.
+- The demo team now has sample chats and announcements.
+
 ## 1.0.1
 
 ### Notifications

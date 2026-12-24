@@ -1,5 +1,7 @@
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 
+jest.mock('react-native-keyboard-controller', () => require('react-native-keyboard-controller/jest'));
+
 jest.mock('expo-font', () => ({
   isLoaded: jest.fn(() => true),
   isLoading: jest.fn(() => false),

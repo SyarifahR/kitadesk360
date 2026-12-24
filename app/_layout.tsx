@@ -13,6 +13,7 @@ import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { KeyboardProvider } from '@/components/keyboard';
 import { LoadingScreen } from '@/features/auth/components/LoadingScreen';
 import { ProfileErrorScreen } from '@/features/auth/components/ProfileErrorScreen';
 import { useGate, useSessionListener } from '@/features/auth/useSessionListener';
@@ -50,12 +51,14 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
-        <StatusBar style="light" />
-        {firebaseConfigStatus.configured ? (
-          <AppNavigator />
-        ) : (
-          <NotConfiguredScreen missing={firebaseConfigStatus.missing} />
-        )}
+        <KeyboardProvider>
+          <StatusBar style="light" />
+          {firebaseConfigStatus.configured ? (
+            <AppNavigator />
+          ) : (
+            <NotConfiguredScreen missing={firebaseConfigStatus.missing} />
+          )}
+        </KeyboardProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

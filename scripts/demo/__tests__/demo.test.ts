@@ -3,7 +3,7 @@ import { ITEM_LIMITS } from '@/features/items/logic';
 import { sortByRank } from '@/features/items/ranking';
 
 import { acceptersOf, assigneesOf, fillDemoLogins, isSafeDemoEmail, newItemFields, rankValue, workdayKey, type Uids } from '../build';
-import { DEMO_CHANGES, DEMO_COMMENTS, DEMO_ITEMS, DEMO_ORG_NAME, DEMO_PEOPLE, DEMO_RANKS, DEMO_REMINDERS, type PersonKey } from '../data';
+import { DEMO_ANNOUNCEMENTS, DEMO_CHANGES, DEMO_CHATS, DEMO_COMMENTS, DEMO_ITEMS, DEMO_ORG_NAME, DEMO_PEOPLE, DEMO_RANKS, DEMO_REMINDERS, type PersonKey } from '../data';
 
 const KL = 'Asia/Kuala_Lumpur';
 const NOW = new Date('2026-12-23T08:00:00+08:00').getTime();
@@ -103,5 +103,24 @@ describe('demo logins', () => {
     expect(isSafeDemoEmail('head@kitadesk.example')).toBe(true);
     expect(isSafeDemoEmail('head@demo.test')).toBe(true);
     for (const email of ['someone@gmail.com', 'a@example.com.my', 'a@myexample', 'a@notexample']) expect(isSafeDemoEmail(email)).toBe(false);
+  });
+});
+
+describe('demo chat and announcements', () => {
+  it('only has announcements from the Owner and Leaders, within the limits', () => {
+    for (const { by, title, text } of DEMO_ANNOUNCEMENTS) {
+      expect(role(by)).not.toBe('member');
+      expect(title.length).toBeLessThanOrEqual(100);
+      expect(text.length).toBeLessThanOrEqual(2000);
+    }
+  });
+
+  it('only has messages from people in the conversation, and mentions that match', () => {
+    for (const { between, messages } of DEMO_CHATS) {
+      for (const { by, text, mentions = [] } of messages) {
+        if (between !== 'team') expect(between).toContain(by);
+        for (const key of mentions) expect(text).toContain(`@${DEMO_PEOPLE.find((p) => p.key === key)!.username}`);
+      }
+    }
   });
 });

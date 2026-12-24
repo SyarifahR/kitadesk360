@@ -150,7 +150,9 @@ describe('parsers', () => {
       ...person,
       permission: 'manager',
       photo: null,
+      joinedAt: null,
     });
+    expect(parseMember('u2', { ...person, permission: 'member', joinedAt: { toMillis: () => 5 } })?.joinedAt).toBe(5);
     expect(parseMember('u2', { ...person, permission: 'member', photo: 'data:image/jpeg;base64,QUJD' })?.photo).toBe(
       'data:image/jpeg;base64,QUJD',
     );

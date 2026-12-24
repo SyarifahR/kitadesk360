@@ -1,7 +1,6 @@
-import { MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, View } from 'react-native';
+import { ActivityIndicator, Linking, View } from 'react-native';
 
 import {
   AppText,
@@ -19,23 +18,37 @@ import {
   type IconName,
 } from '@/components';
 import { isDemoAccount } from '@/config/demo';
+import { isFeatureEnabled } from '@/config/features';
 import { friendlyError } from '@/features/auth/logic';
 import type { PermissionInfo } from '@/features/reminders/notifications.types';
 import { useReminderPermission } from '@/features/reminders/usePermission';
 import { goBack } from '@/lib/navigation';
 import { usePush } from '@/store/push';
 import { useSession } from '@/store/session';
-import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
+import { makeStyles, spacing, useColors } from '@/theme';
 
 import { listenToMyNotifySettings, saveMyNotifySettings, sendTestPush } from '../api';
+import { ChoiceCard } from '../components/ChoiceCard';
 import { pushDevice } from '../device';
 import type { PushToken } from '../device.types';
-import { COMMENT_CHOICES, type CommentChoice, type NotifySettings } from '../logic';
+import type { CommentChoice, NotifySettings } from '../logic';
 
 const commentLabels: Record<CommentChoice, { title: string; detail: string }> = {
   all: { title: 'All comments', detail: 'Every new comment on items you are involved in.' },
   mentions: { title: 'Only when someone mentions me', detail: 'Only comments with your @username.' },
   off: { title: 'None', detail: 'No comments on your phone. Mentions still show in the bell.' },
+};
+
+const directLabels: typeof commentLabels = {
+  all: { title: 'All direct messages', detail: 'Every message someone sends only to you.' },
+  mentions: { title: 'Only when they mention me', detail: 'Only direct messages with your @username.' },
+  off: { title: 'None', detail: 'The Chat tab still shows how many are new.' },
+};
+
+const teamLabels: typeof commentLabels = {
+  all: { title: 'All team messages', detail: 'Every new message in the team channel.' },
+  mentions: { title: 'Only when someone mentions me', detail: 'Only team messages with your @username.' },
+  off: { title: 'None', detail: 'The Chat tab still shows how many are new.' },
 };
 
 type Status = { icon: IconName; title: string; detail: string; action?: 'ask' | 'settings' | 'test' };
@@ -58,7 +71,7 @@ export function describePhone(permission: PermissionInfo | null, device: PushTok
   if (permission == null) return { icon: 'notifications-none', title: 'Checking notifications…', detail: '' };
   if (permission.status !== 'granted') {
     return permission.canAskAgain
-      ? { icon: 'notifications-off', title: 'Notifications are off', detail: 'Allow them to hear about comments and changes on this phone.', action: 'ask' }
+      ? { icon: 'notifications-off', title: 'Notifications are off', detail: 'Allow them to hear about messages and changes on this phone.', action: 'ask' }
       : { icon: 'notifications-off', title: 'Notifications are blocked', detail: 'Turn them on in your phone settings.', action: 'settings' };
   }
   if (device === 'ready') {
@@ -158,40 +171,26 @@ export function NotificationsScreen() {
 
       {settings ? (
         <>
-          <Card style={styles.card}>
-            <AppText variant="h3" accessibilityRole="header">
-              Comments
-            </AppText>
-            <View style={styles.options} accessibilityRole="radiogroup" accessibilityLabel="Comments">
-              {COMMENT_CHOICES.map((choice) => {
-                const selected = settings.comments === choice;
-                const { title, detail } = commentLabels[choice];
-                return (
-                  <Pressable
-                    key={choice}
-                    onPress={() => void change({ comments: choice })}
-                    accessibilityRole="radio"
-                    aria-checked={selected}
-                    accessibilityLabel={`${title}. ${detail}`}
-                    style={[styles.option, selected && styles.selected]}
-                  >
-                    <MaterialIcons
-                      name={selected ? 'radio-button-checked' : 'radio-button-unchecked'}
-                      size={22}
-                      color={selected ? colors.primary : colors.textSecondary}
-                      aria-hidden
-                    />
-                    <View style={styles.text}>
-                      <AppText variant="label">{title}</AppText>
-                      <AppText variant="caption" color={colors.textSecondary}>
-                        {detail}
-                      </AppText>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </Card>
+          <ChoiceCard title="Comments" value={settings.comments} labels={commentLabels} onChange={(comments) => void change({ comments })} />
+          {isFeatureEnabled('teamChat') ? (
+            <>
+              <ChoiceCard title="Direct messages" value={settings.direct} labels={directLabels} onChange={(direct) => void change({ direct })} />
+              <ChoiceCard title="Team channel" value={settings.teamChat} labels={teamLabels} onChange={(teamChat) => void change({ teamChat })} />
+            </>
+          ) : null}
+          {isFeatureEnabled('announcements') ? (
+            <Card style={styles.card}>
+              <AppText variant="h3" accessibilityRole="header">
+                Announcements
+              </AppText>
+              <SwitchRow
+                title="New announcements"
+                subtitle="Your Owner or a Leader posts news for the team. It always shows on Home."
+                value={settings.announcements}
+                onChange={(announcements) => void change({ announcements })}
+              />
+            </Card>
+          ) : null}
 
           <Card style={styles.card}>
             <AppText variant="h3" accessibilityRole="header">
@@ -270,7 +269,7 @@ export function NotificationsScreen() {
   );
 }
 
-const useStyles = makeStyles((colors) => ({
+const useStyles = makeStyles(() => ({
   card: {
     gap: spacing.md,
   },
@@ -285,23 +284,6 @@ const useStyles = makeStyles((colors) => ({
   },
   text: {
     flex: 1,
-  },
-  options: {
-    gap: spacing.sm,
-  },
-  option: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: layout.minTouchTarget + spacing.sm,
-    padding: spacing.md,
-    borderRadius: radius.control,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-  },
-  selected: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryLight,
   },
   times: {
     flexDirection: 'row',

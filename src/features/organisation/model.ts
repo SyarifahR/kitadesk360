@@ -24,6 +24,7 @@ export type Member = {
   jobTitleOther: string | null;
   permission: Permission;
   photo: string | null;
+  joinedAt?: number | null;
 };
 
 export type JoinRequestStatus = 'pending' | 'approved' | 'rejected';
@@ -42,6 +43,11 @@ type Data = Record<string, unknown> | undefined;
 
 function isString(value: unknown): value is string {
   return typeof value === 'string';
+}
+
+function millis(value: unknown): number | null {
+  if (value && typeof value === 'object' && 'toMillis' in value && typeof value.toMillis === 'function') return value.toMillis() as number;
+  return null;
 }
 
 function isJobTitle(value: unknown): value is JobTitle {
@@ -88,7 +94,13 @@ function parsePerson(data: Data) {
 export function parseMember(uid: string, data: Data): Member | null {
   const person = parsePerson(data);
   if (!person || !isPermission(data?.permission)) return null;
-  return { uid, ...person, permission: data.permission, photo: isValidPhoto(data.photo) ? data.photo : null };
+  return {
+    uid,
+    ...person,
+    permission: data.permission,
+    photo: isValidPhoto(data.photo) ? data.photo : null,
+    joinedAt: millis(data.joinedAt),
+  };
 }
 
 export function parseJoinRequest(uid: string, data: Data): JoinRequest | null {

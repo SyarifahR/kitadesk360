@@ -102,6 +102,52 @@ export const DEMO_COMMENTS: readonly DemoComment[] = [
   { item: 'samples', by: 'sales', text: 'Is the warehouse open during lunch?' },
 ];
 
+export type DemoPost = { by: PersonKey; title: string; text: string };
+
+export const DEMO_ANNOUNCEMENTS: readonly DemoPost[] = [
+  {
+    by: 'lead',
+    title: 'Update your items by 5 PM',
+    text: 'Mark finished work as done and move anything that changed. It keeps the team dashboard correct for the Friday review.',
+  },
+  {
+    by: 'head',
+    title: 'New chair catalogue is ready',
+    text: 'The new ergonomic range is in the showroom. Ask Daniel for the price list before you quote a client.',
+  },
+];
+
+export type DemoMessage = { by: PersonKey; text: string; mentions?: PersonKey[] };
+
+export type DemoChat = { between: readonly [PersonKey, PersonKey] | 'team'; messages: readonly DemoMessage[]; readBy: readonly PersonKey[] };
+
+export const DEMO_CHATS: readonly DemoChat[] = [
+  {
+    between: 'team',
+    messages: [
+      { by: 'head', text: 'Good morning everyone. Great work closing the last few quotations.' },
+      { by: 'growth', text: 'Thank you! Two new cafe leads came in through Instagram.' },
+      { by: 'account', text: 'I can take the one in Subang. It is close to my client visit.' },
+      { by: 'lead', text: 'Perfect. @aisyah_demo can you take the other one?', mentions: ['sales'] },
+    ],
+    readBy: ['account', 'growth'],
+  },
+  {
+    between: ['head', 'sales'],
+    messages: [
+      { by: 'sales', text: 'Hi Nadia, the clinic asked if we can deliver before the end of the month.' },
+      { by: 'head', text: 'Yes, if they confirm this week.' },
+      { by: 'sales', text: 'Noted, I will let them know today.' },
+    ],
+    readBy: [],
+  },
+  {
+    between: ['lead', 'sales'],
+    messages: [{ by: 'lead', text: 'Do you need the van for your client visit?' }],
+    readBy: [],
+  },
+];
+
 export const DEMO_REMINDERS: Partial<Record<PersonKey, readonly { item: string; offsets: ReminderOffset[] }[]>> = {
   head: [
     { item: 'delima', offsets: [60] },

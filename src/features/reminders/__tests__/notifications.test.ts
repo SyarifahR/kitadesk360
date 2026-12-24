@@ -75,17 +75,18 @@ describe('phone reminders', () => {
   it('opens the item from a tapped reminder, also when the tap started the app', async () => {
     const tap = (itemId: string) => ({ notification: { request: { content: { data: { itemId } } } } }) as unknown as Notifications.NotificationResponse;
     mocked.getLastNotificationResponseAsync.mockResolvedValueOnce(tap('first'));
-    const opened: string[] = [];
-    reminderPlatform.subscribeToOpens((id) => opened.push(id));
+    const opened: unknown[] = [];
+    reminderPlatform.subscribeToOpens((link) => void opened.push(link));
     await new Promise((resolve) => setImmediate(resolve));
     mocked.addNotificationResponseReceivedListener.mock.calls[0][0](tap('second'));
-    expect(opened).toEqual(['first', 'second']);
-    const comments: (string | null)[] = [];
-    reminderPlatform.subscribeToOpens((_id, comment) => comments.push(comment));
+    const page = (params: object) => ({ pathname: '/item/[id]', params });
+    expect(opened).toEqual([page({ id: 'first' }), page({ id: 'second' })]);
+    const links: unknown[] = [];
+    reminderPlatform.subscribeToOpens((link) => void links.push(link));
     const open = mocked.addNotificationResponseReceivedListener.mock.calls[1][0];
     open(tap('third'));
     open({ notification: { request: { content: { data: { itemId: 'third', topic: 'comment', commentId: 'c9' } } } } } as never);
-    expect(comments).toEqual([null, 'c9']);
+    expect(links).toEqual([page({ id: 'third' }), page({ id: 'third', comment: 'c9' })]);
     expect(mocked.clearLastNotificationResponseAsync).toHaveBeenCalledTimes(4);
   });
 });

@@ -1,14 +1,17 @@
 import {
+  buildBroadcast,
   buildPushMessages,
   commentRecipients,
   DEFAULT_SETTINGS,
   inBatches,
   isPushToken,
   isQuiet,
+  linkFrom,
   parseNotifyRecord,
   staysSilent,
   wantsPush,
   withToken,
+  type Broadcast,
   type CommentChoice,
   type NotifySettings,
   type Outgoing,
@@ -117,5 +120,54 @@ describe('push messages', () => {
     expect(staysSilent({ itemId: 'i2', topic: 'comment' }, 'i1')).toBe(false);
     expect(staysSilent({ itemId: 'i1' }, 'i1')).toBe(false);
     expect(staysSilent(undefined, null)).toBe(false);
+  });
+});
+
+describe('chat and announcements on the phone', () => {
+  const people: Record<string, Partial<NotifySettings>> = {
+    all: {},
+    mentions: { teamChat: 'mentions', direct: 'mentions' },
+    off: { teamChat: 'off', direct: 'off', announcements: false },
+    hidden: { showText: false },
+    asleep: { quietOn: true, quietStart: '22:00', quietEnd: '07:00' },
+  };
+  const send = (patch: Partial<Broadcast>, clock = '10:00') =>
+    buildBroadcast(
+      { topic: 'teamChat', toUids: Object.keys(people), mentions: [], title: 'Team channel', text: 'Lunch?', chat: 'team', ...patch },
+      (uid) => ({ settings: settings(people[uid]), tokens: [token(uid)] }),
+      'Aisha',
+      clock,
+    );
+  const reached = (patch: Partial<Broadcast>, clock?: string) => send(patch, clock).map((m) => m.to);
+
+  it('follows each person’s own choice', () => {
+    expect(reached({})).toEqual(['all', 'hidden', 'asleep'].map(token));
+    expect(reached({ mentions: ['mentions', 'off'] })).toEqual(['all', 'mentions', 'hidden', 'asleep'].map(token));
+    expect(reached({ topic: 'announcement' })).toEqual(['all', 'mentions', 'hidden', 'asleep'].map(token));
+    expect(reached({}, '23:00')).toEqual(['all', 'hidden'].map(token));
+  });
+
+  it('says who and where, and hides names and words when asked to', () => {
+    const [plain] = send({ mentions: [] });
+    expect(plain).toMatchObject({ title: 'Aisha in Team channel', body: 'Lunch?', channelId: 'chat', data: { topic: 'teamChat', chat: 'team' } });
+    expect(send({ mentions: ['all'] })[0].title).toBe('Aisha mentioned you in Team channel');
+    expect(send({ topic: 'direct', chat: 'u1' })[0].title).toBe('Aisha');
+    expect(send({ topic: 'announcement', title: 'Closed Friday' })[0]).toMatchObject({ title: 'Announcement: Closed Friday', channelId: 'announcements' });
+    const secret = send({ toUids: ['hidden'] })[0];
+    expect(JSON.stringify([secret.title, secret.body])).not.toMatch(/Aisha|Lunch/);
+  });
+
+  it('keeps long messages short', () => {
+    expect(send({ text: 'a'.repeat(1000) })[0].body).toHaveLength(160);
+  });
+
+  it('opens the right page, and stays silent in the chat that is open', () => {
+    expect(linkFrom({ topic: 'teamChat', chat: 'team' })).toEqual({ pathname: '/chat/[id]', params: { id: 'team' } });
+    expect(linkFrom({ topic: 'direct', chat: '../more' })).toBe('/chat');
+    expect(linkFrom({ topic: 'announcement' })).toBe('/announcements');
+    expect(linkFrom({ itemId: 'i1' })).toEqual({ pathname: '/item/[id]', params: { id: 'i1' } });
+    expect(linkFrom({})).toBeNull();
+    expect(staysSilent({ topic: 'direct', chat: 'u1' }, null, 'u1')).toBe(true);
+    expect(staysSilent({ topic: 'direct', chat: 'u2' }, null, 'u1')).toBe(false);
   });
 });

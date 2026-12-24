@@ -55,9 +55,22 @@ describe('NotificationsScreen', () => {
     await render(<NotificationsScreen />);
     await load();
     expect(screen.getByRole('radio', { name: /^All comments/ })).toBeChecked();
-    await fireEvent.press(screen.getByRole('radio', { name: /^Only when someone mentions me/ }));
+    await fireEvent.press(screen.getByRole('radio', { name: /^Only when someone mentions me\. Only comments/ }));
     expect(saveMyNotifySettings).toHaveBeenCalledWith('org1', 'u1', { comments: 'mentions' });
-    expect(screen.getByRole('radio', { name: /^Only when someone mentions me/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /^Only when someone mentions me\. Only comments/ })).toBeChecked();
+  });
+
+  it('has the same choice for direct messages and the team channel, and a switch for announcements', async () => {
+    await render(<NotificationsScreen />);
+    await load({ teamChat: 'mentions' });
+    expect(screen.getByRole('radio', { name: /^All direct messages/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Only team messages with/ })).toBeChecked();
+    await fireEvent.press(screen.getByRole('radio', { name: /^Only when they mention me/ }));
+    expect(saveMyNotifySettings).toHaveBeenLastCalledWith('org1', 'u1', { direct: 'mentions' });
+    await fireEvent.press(screen.getByRole('radio', { name: /^All team messages/ }));
+    expect(saveMyNotifySettings).toHaveBeenLastCalledWith('org1', 'u1', { teamChat: 'all' });
+    await fireEvent.press(screen.getByRole('switch', { name: 'New announcements' }));
+    expect(saveMyNotifySettings).toHaveBeenLastCalledWith('org1', 'u1', { announcements: false });
   });
 
   it('saves one switch at a time and shows the times only with quiet hours on', async () => {

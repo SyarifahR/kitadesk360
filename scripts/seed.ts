@@ -23,6 +23,9 @@ import {
 } from 'firebase/firestore';
 
 import { USER_SCHEMA_VERSION } from '@/features/auth/profile';
+import { ANNOUNCEMENT_SCHEMA_VERSION } from '@/features/announcements/model';
+import { directId, TEAM } from '@/features/chat/logic';
+import { CHAT_SCHEMA_VERSION } from '@/features/chat/model';
 import { activityDocId } from '@/features/history/logic';
 import { assignedText, describeChanges, typeLabels, type ActivityAction, type ItemFields } from '@/features/items/logic';
 import {
@@ -37,14 +40,18 @@ import { generateJoinCode, ORG_DEFAULTS } from '@/features/organisation/logic';
 import { ORG_SCHEMA_VERSION } from '@/features/organisation/model';
 import {
   ACTIVITY,
+  ANNOUNCEMENTS,
+  CHANNELS,
   COMMENTS,
   ITEMS,
   JOIN_CODES,
   JOIN_REQUESTS,
   MEMBERS,
+  MESSAGES,
   NOTICES,
   NOTIFY_SETTINGS,
   ORGS,
+  READS,
   REMINDERS,
   USERNAMES,
   USERS,
@@ -52,7 +59,9 @@ import {
 
 import { acceptersOf, DEMO_EMAIL_DOMAIN, fillDemoLogins, isSafeDemoEmail, newItemFields, rankValue, type Uids } from './demo/build';
 import {
+  DEMO_ANNOUNCEMENTS,
   DEMO_CHANGES,
+  DEMO_CHATS,
   DEMO_COMMENTS,
   DEMO_ITEMS,
   DEMO_ORG_NAME,
@@ -498,6 +507,91 @@ async function clearLeftBehind(head: Session, orgId: string, team: Set<string>):
   }
 }
 
+async function clearChat(sessions: Sessions, orgId: string): Promise<void> {
+  const channelsOf = ({ db }: Session) => collection(db, ORGS, orgId, CHANNELS);
+  await Promise.all(Object.values(sessions).map((s) => deleteAll(s.db, [doc(channelsOf(s), TEAM, READS, s.uid)])));
+  for (const session of Object.values(sessions)) {
+    const mine = await getDocs(query(channelsOf(session), where('memberUids', 'array-contains', session.uid)));
+    for (const channel of mine.docs) {
+      await deleteAll(session.db, (await getDocs(collection(channel.ref, MESSAGES))).docs.map((d) => d.ref));
+      await deleteAll(session.db, [channel.ref]);
+    }
+  }
+  const team = doc(channelsOf(sessions.head), TEAM);
+  await deleteAll(sessions.head.db, (await getDocs(collection(team, MESSAGES))).docs.map((d) => d.ref));
+  if ((await getDoc(team)).exists()) await deleteAll(sessions.head.db, [team]);
+}
+
+async function readChat({ db, uid }: Session, orgId: string, channelId: string, count: number): Promise<void> {
+  const channel = doc(db, ORGS, orgId, CHANNELS, channelId);
+  const read = { count, at: serverTimestamp() };
+  const batch = writeBatch(db);
+  if (channelId === TEAM) batch.set(doc(channel, READS, uid), read);
+  else batch.update(channel, { [`reads.${uid}`]: read });
+  await batch.commit();
+}
+
+async function addChat(sessions: Sessions, orgId: string, uids: Uids): Promise<void> {
+  for (const { between, messages, readBy } of DEMO_CHATS) {
+    const team = between === 'team';
+    const channelId = team ? TEAM : directId(uids[between[0]], uids[between[1]]);
+    let count = 0;
+    for (const { by, text, mentions = [] } of messages) {
+      const { db, uid } = sessions[by];
+      const channel = doc(db, ORGS, orgId, CHANNELS, channelId);
+      const message = doc(collection(channel, MESSAGES));
+      const batch = writeBatch(db);
+      batch.set(message, {
+        authorUid: uid,
+        text,
+        mentions: mentions.map((key) => uids[key]),
+        edited: false,
+        deleted: false,
+        createdAt: serverTimestamp(),
+        editedAt: null,
+        schemaVersion: CHAT_SCHEMA_VERSION,
+      });
+      count += 1;
+      batch.set(
+        channel,
+        {
+          kind: team ? 'team' : 'dm',
+          memberUids: team ? [] : [uids[between[0]], uids[between[1]]].sort(),
+          count,
+          lastText: text,
+          lastAuthorUid: uid,
+          lastAt: serverTimestamp(),
+          lastMessageId: message.id,
+          schemaVersion: CHAT_SCHEMA_VERSION,
+          ...(count === 1 ? { createdAt: serverTimestamp() } : {}),
+        },
+        { merge: true },
+      );
+      await batch.commit();
+      await readChat(sessions[by], orgId, channelId, count);
+    }
+    for (const key of readBy) await readChat(sessions[key], orgId, channelId, count);
+  }
+}
+
+async function restoreAnnouncements(sessions: Sessions, orgId: string): Promise<void> {
+  const old = await getDocs(collection(sessions.head.db, ORGS, orgId, ANNOUNCEMENTS));
+  await deleteAll(sessions.head.db, old.docs.map((d) => d.ref));
+  for (const { by, title, text } of DEMO_ANNOUNCEMENTS) {
+    const { db, uid } = sessions[by];
+    await writeBatch(db)
+      .set(doc(collection(db, ORGS, orgId, ANNOUNCEMENTS)), {
+        authorUid: uid,
+        title,
+        text,
+        createdAt: serverTimestamp(),
+        editedAt: null,
+        schemaVersion: ANNOUNCEMENT_SCHEMA_VERSION,
+      })
+      .commit();
+  }
+}
+
 async function main(): Promise<void> {
   const emulated = Boolean(process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST);
   if (!emulated && (process.env.FIRESTORE_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST)) {
@@ -530,6 +624,9 @@ async function main(): Promise<void> {
     await changeItems(sessions, orgId, saved);
     await addComments(sessions, orgId, uids, saved);
     await addReminders(sessions, orgId, saved);
+    await clearChat(sessions, orgId);
+    await addChat(sessions, orgId, uids);
+    await restoreAnnouncements(sessions, orgId);
     say(`Added ${saved.size} items for ${opened.length} people.`);
 
     say('Done. The demo is ready.');

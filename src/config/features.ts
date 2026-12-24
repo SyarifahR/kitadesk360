@@ -2,7 +2,7 @@ export type Release = 'v1.0' | 'v1.1' | 'v1.2' | 'v1.3';
 
 export const releaseEnabled: Record<Release, boolean> = {
   'v1.0': true,
-  'v1.1': false,
+  'v1.1': true,
   'v1.2': false,
   'v1.3': false,
 };
