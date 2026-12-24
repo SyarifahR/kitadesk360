@@ -42,6 +42,7 @@ jest.mock('expo-notifications', () => ({
   requestExactAlarmPermissionsAsync: jest.fn(() => Promise.resolve({ granted: true })),
   getLastNotificationResponseAsync: jest.fn(() => Promise.resolve(null)),
   clearLastNotificationResponseAsync: jest.fn(() => Promise.resolve()),
+  getExpoPushTokenAsync: jest.fn(() => Promise.resolve({ type: 'expo', data: 'ExponentPushToken[test]' })),
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
 
@@ -90,6 +91,7 @@ jest.mock('react-native-reanimated', () => {
     default: { View, ScrollView, createAnimatedComponent: (component) => component },
     createAnimatedComponent: (component) => component,
     useSharedValue,
+    useAnimatedReaction: () => undefined,
     useAnimatedStyle: () => ({}),
     useAnimatedScrollHandler: (handler) => (event) => handler.onScroll?.(event.nativeEvent),
     interpolate: (value) => value,

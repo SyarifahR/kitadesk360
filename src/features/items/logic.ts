@@ -579,6 +579,12 @@ export function whatsappUrl(phone: string): string | null {
   return number ? `https://wa.me/${number}` : null;
 }
 
+export const LATEST_COMMENT = 'latest';
+
+export function itemLink(id: string, comment?: string | null) {
+  return { pathname: '/item/[id]' as const, params: comment ? { id, comment } : { id } };
+}
+
 export function telUrl(phone: string): string | null {
   const cleaned = phone.trim().replace(/[^\d+]/g, '');
   return cleaned.replace(/\D/g, '').length >= 6 ? `tel:${cleaned}` : null;

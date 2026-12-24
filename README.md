@@ -28,7 +28,7 @@ No account needed for the demo: tap **Try as Head** to see the team as its Owner
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/web-dark-sign-in.png" width="200" alt="Sign-in screen with two demo buttons in the dark theme"> | <img src="docs/screenshots/web-dark-my-day.png" width="200" alt="My Day in the dark theme"> | <img src="docs/screenshots/web-dark-calendar-month.png" width="200" alt="Month calendar in the dark theme with the chosen day's items below"> |
 
-## Features in v1.0
+## Features in v1.0.1
 
 ### Team
 - **Accounts.** Sign up with a unique username, email verification, password reset and an optional profile photo.
@@ -41,12 +41,13 @@ No account needed for the demo: tap **Try as Head** to see the team as its Owner
 - **Who can see it.** The whole team, chosen people, or only you.
 - **My tasks.** A personal priority list you drag into order. Nobody else's order changes.
 - **Team tasks.** Everyone's visible work, grouped by person.
-- **Comments.** A small chat on each item for the people involved, with @mentions.
+- **Comments.** A small chat on each item for the people involved, with @mentions. A button beside the item's name shows new comments and jumps to them.
 - **Client shortcuts.** Tap to call or open WhatsApp from an appointment.
 
 ### Time
 - **Calendar.** Day, week and month views. Tap a time to add something, or drag an item to move it, with undo.
 - **Reminders.** Personal phone notifications from the start time up to 1 day before. They follow every change to the item.
+- **Notifications.** Comments, mentions, requests, answers and time changes reach your phone. Each person chooses what they get, sets quiet hours, and can hide names and messages. Tapping a comment notification opens that exact message.
 
 ### Overview
 - **Dashboards.** "My Day" for your own work, and "Team" for workload, overdue items and what is coming up.
@@ -57,7 +58,7 @@ No account needed for the demo: tap **Try as Head** to see the team as its Owner
 
 | Version | Scope |
 | --- | --- |
-| v1.1 | Team chat, announcements and push notifications |
+| v1.1 | Team chat and announcements, with their own notification choices |
 | v1.2 | KPIs, deal pipeline, commission estimate, expense claims and clients |
 | v1.3 | A read-only MCP server, so an AI assistant can answer questions about the team |
 
@@ -73,7 +74,7 @@ Chat will be text only, so the app can stay on free services.
 | State | Zustand, with live Firestore listeners |
 | Dates | date-fns with time zone support |
 | Drag and animation | React Native Gesture Handler and Reanimated |
-| Notifications | expo-notifications (local) |
+| Notifications | expo-notifications (local and push) with the free Expo Push Service |
 | Design | Own design system: colour tokens, Barlow font, no UI kit |
 | Testing | Jest with React Native Testing Library, and Firestore rules tests on the Firebase emulator |
 | Quality | ESLint (Expo config) and `tsc --noEmit`, both with no errors |
@@ -101,6 +102,7 @@ kitadesk_orgs/{orgId}                    name, time zone, currency, working hour
   items/{itemId}                         appointments, meetings and tasks
     comments/{commentId}                 chat between the people involved
   notices/{noticeId}                     in-app notices for one person
+  notifySettings/{uid}                   what each person wants on their phone
   activity/{activityId}                  change history, add only
 ```
 
@@ -161,7 +163,7 @@ npx eas-cli build --platform android --profile preview
 
 - **iOS** is supported in the code but untested: building it needs a Mac and an Apple Developer account.
 - **Web reminders** show as a banner while the app is open. Browsers can't schedule them for closed tabs.
-- **Phone reminders** pick up a change made by a teammate the next time you open the app, until push notifications arrive in v1.1.
+- **Phone reminders** pick up a change made by a teammate the next time you open the app, even though the notification about the change arrives straight away.
 - **One organisation per person** in this version.
 
 ## Project structure

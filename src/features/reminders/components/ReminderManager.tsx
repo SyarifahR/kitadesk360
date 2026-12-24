@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { listenToAllMyReminders, listenToSyncedOpenItems } from '@/features/items/api';
-import type { Item } from '@/features/items/logic';
+import { itemLink, type Item } from '@/features/items/logic';
 import { useNow } from '@/lib/useNow';
 import { usePendingDelete } from '@/store/pendingDelete';
 import { remindersLoaded, useReminders } from '@/store/reminders';
@@ -14,8 +14,8 @@ import { reminderPlatform } from '../notifications';
 import { useReminderPermission } from '../usePermission';
 import { ReminderBanner } from './ReminderBanner';
 
-function openItem(id: string) {
-  router.push({ pathname: '/item/[id]', params: { id } });
+function openItem(id: string, comment: string | null = null) {
+  router.push(itemLink(id, comment));
 }
 
 type Loaded<T> = { key: string; value: T } | null;

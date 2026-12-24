@@ -9,6 +9,7 @@ const publicDir = path.join(root, 'public');
 const NAVY = { r: 11, g: 31, b: 77 };
 const SOFT_EDGE_START = 22;
 const SOFT_EDGE_END = 80;
+const INSIDE_RING = 0.86;
 
 async function readRaw(file) {
   const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -85,6 +86,15 @@ async function silhouette(buffer) {
   return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toBuffer();
 }
 
+async function withoutRing(mark) {
+  const { width, height } = await sharp(mark).metadata();
+  const radius = (Math.min(width, height) / 2) * INSIDE_RING;
+  const inside = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><circle cx="${width / 2}" cy="${height / 2}" r="${radius}" fill="#fff"/></svg>`,
+  );
+  return trimmed(await sharp(mark).composite([{ input: inside, blend: 'dest-in' }]).png().toBuffer());
+}
+
 async function main() {
   const mark = await trimmed(await removeBackground(path.join(brandDir, 'kitadesk-mark-source.png')));
   const lockup = await trimmed(await removeBackground(path.join(brandDir, 'kitadesk-lockup-source.png')));
@@ -98,6 +108,11 @@ async function main() {
   const foreground = await onCanvas(mark, { size: 1024, markSize: 620 });
   await sharp(foreground).toFile(path.join(imagesDir, 'android-icon-foreground.png'));
   await sharp(await silhouette(foreground)).toFile(path.join(imagesDir, 'android-icon-monochrome.png'));
+  const letters = await silhouette(await withoutRing(mark));
+  await sharp(await onCanvas(letters, { size: 192, markSize: 160 })).toFile(path.join(imagesDir, 'notification-icon.png'));
+  await sharp(await onCanvas(mark, { size: 512, markSize: 440, background: NAVY })).toFile(
+    path.join(imagesDir, 'notification-logo.png'),
+  );
   await sharp(await fit(mark, 512)).toFile(path.join(imagesDir, 'splash-icon.png'));
   await sharp(await onCanvas(mark, { size: 196, markSize: 172, background: NAVY, radius: 40 })).toFile(
     path.join(imagesDir, 'favicon.png'),

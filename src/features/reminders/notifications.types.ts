@@ -17,5 +17,5 @@ export type ReminderPlatform = {
   sendTest: () => Promise<void>;
   getExactAlarms: () => Promise<ExactAlarmStatus>;
   requestExactAlarms: () => Promise<ExactAlarmStatus>;
-  subscribeToOpens: (onOpen: (itemId: string) => void) => () => void;
+  subscribeToOpens: (onOpen: (itemId: string, comment: string | null) => void) => () => void;
 };

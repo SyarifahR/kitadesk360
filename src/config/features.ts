@@ -19,7 +19,7 @@ export const featureRelease = {
   demoOrganisation: 'v1.0',
   teamChat: 'v1.1',
   announcements: 'v1.1',
-  pushNotifications: 'v1.1',
+  pushNotifications: 'v1.0',
   kpis: 'v1.2',
   money: 'v1.2',
   clients: 'v1.2',

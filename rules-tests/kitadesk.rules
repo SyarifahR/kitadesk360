@@ -362,6 +362,29 @@ service cloud.firestore {
               'schemaVersion'];
     }
 
+    function kdNotifyKeys() {
+      return ['comments', 'assignments', 'answers', 'timeChanges', 'showText', 'quietOn', 'quietStart',
+              'quietEnd', 'tokens', 'updatedAt', 'schemaVersion'];
+    }
+
+    function kdNotifyOk(d) {
+      return d.keys().hasOnly(kdNotifyKeys())
+        && d.keys().hasAll(['updatedAt', 'schemaVersion'])
+        && d.get('comments', 'all') in ['all', 'mentions', 'off']
+        && d.get('assignments', true) is bool
+        && d.get('answers', true) is bool
+        && d.get('timeChanges', true) is bool
+        && d.get('showText', true) is bool
+        && d.get('quietOn', false) is bool
+        && kdTimeOk(d.get('quietStart', '22:00'))
+        && kdTimeOk(d.get('quietEnd', '07:00'))
+        && d.get('tokens', []) is list
+        && d.get('tokens', []).size() <= 5
+        && d.get('tokens', []).join(',').matches('^(ExponentPushToken\\[[A-Za-z0-9_-]{1,100}\\](,|$)){0,5}$')
+        && d.updatedAt == request.time
+        && d.schemaVersion == 1;
+    }
+
     function kdNoticeKeys() {
       return ['kind', 'toUid', 'fromUid', 'itemId', 'itemTitle', 'text', 'read', 'createdAt',
               'schemaVersion'];
@@ -632,6 +655,15 @@ service cloud.firestore {
                  && getAfter(kdItemDoc(orgId, request.resource.data.itemId)).data.visibility == request.resource.data.visibility
                  && getAfter(kdItemDoc(orgId, request.resource.data.itemId)).data.viewerUids == request.resource.data.viewerUids));
         allow update, delete: if false;
+      }
+
+      match /notifySettings/{uid} {
+        allow get: if kdIsMember(orgId) && (uid == request.auth.uid || exists(kdMemberDoc(orgId, uid)));
+        allow list: if false;
+        allow create, update: if kdIsMember(orgId)
+          && uid == request.auth.uid
+          && kdNotifyOk(request.resource.data);
+        allow delete: if kdIsSelf(uid);
       }
 
       match /notices/{noticeId} {

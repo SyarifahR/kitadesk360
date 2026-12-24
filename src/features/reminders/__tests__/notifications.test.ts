@@ -80,6 +80,12 @@ describe('phone reminders', () => {
     await new Promise((resolve) => setImmediate(resolve));
     mocked.addNotificationResponseReceivedListener.mock.calls[0][0](tap('second'));
     expect(opened).toEqual(['first', 'second']);
-    expect(mocked.clearLastNotificationResponseAsync).toHaveBeenCalledTimes(2);
+    const comments: (string | null)[] = [];
+    reminderPlatform.subscribeToOpens((_id, comment) => comments.push(comment));
+    const open = mocked.addNotificationResponseReceivedListener.mock.calls[1][0];
+    open(tap('third'));
+    open({ notification: { request: { content: { data: { itemId: 'third', topic: 'comment', commentId: 'c9' } } } } } as never);
+    expect(comments).toEqual([null, 'c9']);
+    expect(mocked.clearLastNotificationResponseAsync).toHaveBeenCalledTimes(4);
   });
 });

@@ -4,20 +4,13 @@ import { Fragment, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText, Avatar, Card, TextButton } from '@/components';
+import { noticeVerbs } from '@/features/notifications/logic';
 import { useMembers } from '@/features/organisation/useMembers';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { listenToMyNotices, markNoticesRead } from '../api';
+import { itemLink } from '../logic';
 import type { Notice, NoticeKind } from '../model';
-
-export const noticeVerbs: Record<NoticeKind, string> = {
-  assigned: 'asked you to take on',
-  accepted: 'accepted',
-  declined: 'declined',
-  comment: 'commented on',
-  rescheduled: 'changed the time of',
-  mention: 'mentioned you in',
-};
 
 export const noticeQuoted: Record<NoticeKind, boolean> = {
   assigned: false,
@@ -51,7 +44,7 @@ export function NoticesCard({ orgId, uid }: Props) {
 
   const open = (notice: Notice) => {
     markNoticesRead(orgId, [notice.id]).catch(() => undefined);
-    router.push({ pathname: '/item/[id]', params: { id: notice.itemId } });
+    router.push(itemLink(notice.itemId, notice.commentId));
   };
 
   return (

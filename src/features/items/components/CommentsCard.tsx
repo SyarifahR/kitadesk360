@@ -1,7 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { format } from 'date-fns';
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, TextInput, useWindowDimensions, View, type ScrollViewInstance, type TextInputInstance } from 'react-native';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Pressable, ScrollView, TextInput, useWindowDimensions, View, type LayoutChangeEvent, type ScrollViewInstance, type TextInputInstance, type ViewInstance } from 'react-native';
 
 import { AppText, Avatar, Card, FormMessage } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
@@ -14,6 +14,7 @@ import {
   insertMention,
   involvedUids,
   ITEM_LIMITS,
+  LATEST_COMMENT,
   mentionedUids,
   mentionSuggestions,
   validateText,
@@ -23,6 +24,10 @@ import {
 } from '../logic';
 import type { ItemComment } from '../model';
 
+const HIGHLIGHT_MS = 2500;
+
+export type CommentJump = { to: string; key: number };
+
 type Props = {
   orgId: string;
   item: Item;
@@ -30,9 +35,13 @@ type Props = {
   byUid: Map<string, Member>;
   timeZone: string;
   now: number;
+  jump?: CommentJump | null;
+  onJump?: (card: ViewInstance) => void;
+  onJumpEnd?: () => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
 };
 
-export function CommentsCard({ orgId, item, uid, byUid, timeZone, now }: Props) {
+export function CommentsCard({ orgId, item, uid, byUid, timeZone, now, jump = null, onJump, onJumpEnd, onLayout }: Props) {
   const colors = useColors();
   const { height } = useWindowDimensions();
   const styles = useStyles();
@@ -44,6 +53,9 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now }: Props) 
   const [selected, setSelected] = useState<ItemComment | null>(null);
   const [editing, setEditing] = useState<ItemComment | null>(null);
   const inputRef = useRef<TextInputInstance>(null);
+  const cardRef = useRef<ViewInstance>(null);
+  const threadRef = useRef<ViewInstance>(null);
+  const rows = useRef(new Map<string, ViewInstance>());
 
   useEffect(
     () => listenToComments(orgId, item.id, setComments, () => setError('Could not load comments.')),
@@ -101,9 +113,34 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now }: Props) 
   };
 
   const list = comments ?? [];
+  const loaded = comments !== null;
+  const highlighted = jump?.to === LATEST_COMMENT ? list.at(-1)?.id : jump?.to;
+
+  const settle = () => {
+    const row = highlighted ? rows.current.get(highlighted) : undefined;
+    if (!row || !threadRef.current) {
+      scrollRef.current?.scrollToEnd({ animated: false });
+      return;
+    }
+    row.measureLayout(threadRef.current, (_x, y) => scrollRef.current?.scrollTo({ y: Math.max(0, y - spacing.xl), animated: false }));
+  };
+
+  const startJump = useEffectEvent(() => {
+    settle();
+    if (cardRef.current) onJump?.(cardRef.current);
+  });
+  const endJump = useEffectEvent(() => onJumpEnd?.());
+  const jumpKey = jump?.key ?? null;
+
+  useEffect(() => {
+    if (jumpKey === null || !loaded) return undefined;
+    startJump();
+    const timer = setTimeout(() => endJump(), HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [jumpKey, loaded]);
 
   return (
-    <Card style={[styles.card, { maxHeight: Math.round(height * 0.6) }]}>
+    <Card ref={cardRef} onLayout={onLayout} style={[styles.card, { maxHeight: Math.round(height * 0.6) }]}>
       <View style={styles.head}>
         <AppText variant="h3" accessibilityRole="header" style={styles.flex}>
           Comments
@@ -113,16 +150,16 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now }: Props) 
         </AppText>
       </View>
       <AppText variant="caption" color={colors.textSecondary}>
-        Only the people involved see these. Type @ to notify someone.
+        Only the people involved see these. Type @ to mention someone.
       </AppText>
       <ScrollView
         ref={scrollRef}
         style={styles.thread}
-        contentContainerStyle={styles.threadContent}
         nestedScrollEnabled
-        onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+        onContentSizeChange={settle}
         accessibilityLabel="Comments"
       >
+        <View ref={threadRef} style={styles.threadContent}>
         {comments && list.length === 0 ? (
           <AppText variant="caption" color={colors.textSecondary} style={styles.empty}>
             No comments yet.
@@ -138,7 +175,14 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now }: Props) 
           const canChange = mine && c.kind === 'comment' && !c.deleted;
           const body = c.deleted ? 'Message deleted' : c.kind === 'decline' ? `Declined: ${c.text}` : c.text;
           return (
-            <View key={c.id} style={[styles.row, mine && styles.rowMine]}>
+            <View
+              key={c.id}
+              ref={(view) => {
+                if (view) rows.current.set(c.id, view);
+                else rows.current.delete(c.id);
+              }}
+              style={[styles.row, mine && styles.rowMine]}
+            >
               <Avatar name={author?.fullName ?? '?'} photo={author?.photo} size={24} />
               <Pressable
                 onPress={canChange ? () => setSelected(selected?.id === c.id ? null : c) : undefined}
@@ -151,7 +195,7 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now }: Props) 
                   styles.bubble,
                   mine ? styles.bubbleMine : styles.bubbleOther,
                   c.kind === 'decline' && styles.bubbleDecline,
-                  selected?.id === c.id && styles.bubbleSelected,
+                  (selected?.id === c.id || highlighted === c.id) && styles.bubbleSelected,
                 ]}
               >
                 <View style={styles.meta}>
@@ -185,6 +229,7 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now }: Props) 
             </View>
           );
         })}
+        </View>
       </ScrollView>
       {selected ? (
         <View style={styles.actions}>
@@ -338,7 +383,7 @@ const useStyles = makeStyles((colors) => ({
   },
   bubbleSelected: {
     borderColor: colors.primary,
-    borderWidth: 2,
+    boxShadow: `0 0 0 1px ${colors.primary}`,
   },
   meta: {
     flexDirection: 'row',

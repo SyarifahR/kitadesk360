@@ -1,8 +1,9 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { Extrapolation, interpolate, useAnimatedReaction, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import {
   AppText,
@@ -22,18 +23,20 @@ import {
   TextButton,
   TextField,
 } from '@/components';
-import type { IconName } from '@/components';
+import type { IconName, ScreenHandle } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
 import { useMembers } from '@/features/organisation/useMembers';
 import { goBack } from '@/lib/navigation';
 import { useNow } from '@/lib/useNow';
 import { usePendingDelete } from '@/store/pendingDelete';
+import { usePush } from '@/store/push';
 import { useSession } from '@/store/session';
 import { layout, radius, spacing, typeTone, useColors } from '@/theme';
 
 import {
   acceptItem,
   addComment,
+  keepItemNoticesRead,
   listenToItem,
   listenToMyReminders,
   setMyDone,
@@ -41,7 +44,7 @@ import {
   updateItem,
 } from '../api';
 import { ReminderHint } from '@/features/reminders/components/ReminderHint';
-import { CommentsCard } from '../components/CommentsCard';
+import { CommentsCard, type CommentJump } from '../components/CommentsCard';
 import {
   awaitingUids,
   canComment,
@@ -59,6 +62,7 @@ import {
   isOverdue,
   itemFieldsOf,
   ITEM_LIMITS,
+  LATEST_COMMENT,
   priorityLabels,
   reminderLabels,
   STATUSES,
@@ -77,8 +81,9 @@ type Message = { text: string; tone: 'error' | 'success' } | null;
 
 export function ItemDetailScreen() {
   const colors = useColors();
-  const params = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id: string; comment?: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
+  const linked = Array.isArray(params.comment) ? params.comment[0] : params.comment;
   const org = useSession((s) => s.org);
   const uid = useSession((s) => s.user?.uid ?? null);
   const schedule = usePendingDelete((s) => s.schedule);
@@ -96,7 +101,13 @@ export function ItemDetailScreen() {
   const [feedback, setFeedback] = useState('');
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [sendingFeedback, setSendingFeedback] = useState(false);
+  const [jump, setJump] = useState<CommentJump | null>(linked ? { to: linked, key: 0 } : null);
+  const [fresh, setFresh] = useState<string[]>([]);
+  const [reading, setReading] = useState(false);
+  const screenRef = useRef<ScreenHandle>(null);
+  const { height: windowHeight } = useWindowDimensions();
   const scrollY = useSharedValue(0);
+  const commentsY = useSharedValue(Number.MAX_SAFE_INTEGER);
   const [detailsHeight, setDetailsHeight] = useState(0);
   const titleStyle = useAnimatedStyle(() => {
     const end = Math.max(detailsHeight, 1);
@@ -107,6 +118,18 @@ export function ItemDetailScreen() {
     const end = Math.max(detailsHeight, 1);
     return { opacity: interpolate(scrollY.get(), [Math.max(0, end - radius.card), end], [0, 1], Extrapolation.CLAMP) };
   }, [detailsHeight]);
+
+  const onReading = (next: boolean) => {
+    setReading(next);
+    setFresh([]);
+  };
+  useAnimatedReaction(
+    () => scrollY.get() > 0 && scrollY.get() + windowHeight / 2 >= commentsY.get(),
+    (next, before) => {
+      if (before !== null && next !== before) scheduleOnRN(onReading, next);
+    },
+    [windowHeight],
+  );
 
   useEffect(() => {
     if (!org || !id) return undefined;
@@ -125,6 +148,19 @@ export function ItemDetailScreen() {
     if (!uid || !id) return undefined;
     return listenToMyReminders(uid, id, setReminders, () => setReminders([]));
   }, [uid, id]);
+
+  const orgId = org?.id ?? null;
+  useFocusEffect(
+    useCallback(() => {
+      if (!orgId || !uid || !id) return undefined;
+      usePush.getState().setOpenItem(id);
+      const stop = keepItemNoticesRead(orgId, uid, id, (ids) => setFresh((known) => [...new Set([...known, ...ids])]));
+      return () => {
+        usePush.getState().setOpenItem(null);
+        stop();
+      };
+    }, [orgId, uid, id]),
+  );
 
   if (!org || !uid) return null;
 
@@ -287,6 +323,12 @@ export function ItemDetailScreen() {
     Linking.openURL(url).catch(() => setMessage({ text: 'Could not open that on this device.', tone: 'error' }));
   };
 
+  const newComments = reading ? 0 : fresh.length;
+  const goToComments = () => {
+    setJump({ to: fresh[0] ?? LATEST_COMMENT, key: (jump?.key ?? 0) + 1 });
+    setFresh([]);
+  };
+
   const pinned = (
     <>
       {awaitingMe ? (
@@ -324,6 +366,7 @@ export function ItemDetailScreen() {
             <AppText variant="h3" accessibilityRole="header" numberOfLines={2} style={styles.flex}>
               {item.title}
             </AppText>
+            {canComment(item, uid) ? <CommentsButton count={newComments} onPress={goToComments} /> : null}
           </View>
         </Animated.View>
         <Animated.View style={[styles.tileGap, { backgroundColor: colors.background }, gapStyle]} />
@@ -360,7 +403,7 @@ export function ItemDetailScreen() {
   const showReminders = item.assigneeUids.includes(uid) && !item.legacy;
 
   return (
-    <Screen header={header} pinned={pinned} pinnedFlush scrollY={scrollY}>
+    <Screen ref={screenRef} header={header} pinned={pinned} pinnedFlush scrollY={scrollY}>
       {details}
       {feedbackOpen ? (
         <Card style={styles.card}>
@@ -511,7 +554,20 @@ export function ItemDetailScreen() {
         </Card>
       ) : null}
 
-      {!canComment(item, uid) ? null : <CommentsCard orgId={org.id} item={item} uid={uid} byUid={byUid} timeZone={org.timeZone} now={now} />}
+      {!canComment(item, uid) ? null : (
+        <CommentsCard
+          orgId={org.id}
+          item={item}
+          uid={uid}
+          byUid={byUid}
+          timeZone={org.timeZone}
+          now={now}
+          jump={jump}
+          onJump={(card) => screenRef.current?.reveal(card)}
+          onJumpEnd={() => setJump(null)}
+          onLayout={(e) => commentsY.set(e.nativeEvent.layout.y)}
+        />
+      )}
 
       {org.ownerUid === uid && !item.legacy && isLeftBehind(item, byUid) ? (
         <AppText variant="caption" color={colors.textSecondary}>
@@ -542,6 +598,27 @@ function DetailLine({ icon, text, color }: { icon: IconName; text: string; color
         {text}
       </AppText>
     </View>
+  );
+}
+
+function CommentsButton({ count, onPress }: { count: number; onPress: () => void }) {
+  const colors = useColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={count > 0 ? `Go to comments, ${count} new` : 'Go to comments'}
+      style={({ pressed }) => [styles.commentsButton, { backgroundColor: pressed ? colors.primaryLight : 'transparent' }]}
+    >
+      <MaterialIcons name="chat-bubble-outline" size={22} color={colors.primary} aria-hidden />
+      {count > 0 ? (
+        <View style={[styles.commentsBadge, { backgroundColor: colors.primary, borderColor: colors.surface }]}>
+          <AppText variant="caption" color={colors.textOnPrimary} maxFontSizeMultiplier={1} style={styles.commentsCount}>
+            {count > 99 ? '99+' : count}
+          </AppText>
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -598,6 +675,31 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  commentsButton: {
+    width: layout.minTouchTarget,
+    height: layout.minTouchTarget,
+    marginVertical: -6,
+    marginRight: -spacing.sm,
+    borderRadius: layout.minTouchTarget / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  commentsBadge: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 4,
+    borderRadius: 10,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  commentsCount: {
+    fontSize: 11,
+    lineHeight: 14,
   },
   titleRow: {
     flexDirection: 'row',

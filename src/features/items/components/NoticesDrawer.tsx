@@ -7,13 +7,14 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText, Avatar, TextButton } from '@/components';
+import { noticeVerbs } from '@/features/notifications/logic';
 import { useMembers } from '@/features/organisation/useMembers';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { deleteNotices, listenToAllMyNotices, markNoticesRead } from '../api';
-import { dayLabel, zoned } from '../logic';
+import { dayLabel, itemLink, zoned } from '../logic';
 import type { Notice } from '../model';
-import { noticeIcons, noticeQuoted, noticeVerbs } from './NoticesCard';
+import { noticeIcons, noticeQuoted } from './NoticesCard';
 
 type Props = {
   visible: boolean;
@@ -80,7 +81,7 @@ export function NoticesDrawer({ visible, orgId, uid, timeZone, now, onClose }: P
   };
 
   const goTo = (notice: Notice) =>
-    close(() => router.push({ pathname: '/item/[id]', params: { id: notice.itemId } }));
+    close(() => router.push(itemLink(notice.itemId, notice.commentId)));
 
   if (!mounted) return null;
 

@@ -13,6 +13,7 @@ import {
   createItem,
   deleteComment,
   editComment,
+  keepItemNoticesRead,
   listenToComments,
   setMyDone,
   setMyReminders,
@@ -31,6 +32,7 @@ import { ItemsScreen } from '../screens/ItemsScreen';
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: jest.fn(() => true) },
   useLocalSearchParams: jest.fn(() => ({})),
+  useFocusEffect: (effect: () => void) => jest.requireActual('react').useEffect(effect, [effect]),
 }));
 
 jest.mock('@/features/organisation/api', () => ({
@@ -41,6 +43,7 @@ jest.mock('../api', () => ({
   createItem: jest.fn(() => Promise.resolve('new1')),
   updateItem: jest.fn(() => Promise.resolve()),
   deleteItem: jest.fn(() => Promise.resolve()),
+  keepItemNoticesRead: jest.fn(() => jest.fn()),
   listenToItem: jest.fn(() => jest.fn()),
   listenToOpenItems: jest.fn(() => jest.fn()),
   listenToClosedItems: jest.fn(() => jest.fn()),
@@ -339,6 +342,25 @@ describe('ItemDetailScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: /^You, .*: First draft$/ }));
     await fireEvent.press(screen.getByRole('button', { name: 'Delete message' }));
     expect(deleteComment).toHaveBeenCalledWith('org1', 'i2', mine);
+  });
+
+  it('counts new comments beside the title and jumps to them', async () => {
+    signInAs('u1', 'member');
+    showItem({ ...assigned, acceptedUids: ['u1', 'u2'] });
+    jest.mocked(keepItemNoticesRead).mockImplementationOnce((_o, _u, _i, onNew) => {
+      onNew(['c1', 'c2']);
+      return jest.fn();
+    });
+    await render(<ItemDetailScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Go to comments, 2 new' }));
+    expect(screen.getByRole('button', { name: 'Go to comments' })).toBeTruthy();
+  });
+
+  it('hides the comments button from people who are not involved', async () => {
+    signInAs('u1', 'member');
+    showItem({ ...assigned, createdBy: 'u0', picUid: 'u2', assigneeUids: ['u2'], acceptedUids: ['u2'], visibility: 'team' });
+    await render(<ItemDetailScreen />);
+    expect(screen.queryByRole('button', { name: /Go to comments/ })).toBeNull();
   });
 
   it('lets the assignee accept or send feedback first', async () => {

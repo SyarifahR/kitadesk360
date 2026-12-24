@@ -11,6 +11,7 @@ import {
 } from 'firebase/auth';
 import { doc, runTransaction, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
 
+import { forgetThisPhone } from '@/features/notifications/api';
 import { MEMBERS, ORGS, USERNAMES, USERS } from '@/lib/collections';
 import { getFirebase } from '@/lib/firebase';
 
@@ -77,6 +78,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
 }
 
 export async function signOut(): Promise<void> {
+  await forgetThisPhone();
   await firebaseSignOut(getFirebase().auth);
 }
 

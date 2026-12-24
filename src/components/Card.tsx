@@ -1,8 +1,9 @@
-import { View, type ViewProps } from 'react-native';
+import type { Ref } from 'react';
+import { View, type ViewInstance, type ViewProps } from 'react-native';
 
 import { makeStyles, radius, spacing } from '@/theme';
 
-export function Card({ style, ...rest }: ViewProps) {
+export function Card({ style, ...rest }: ViewProps & { ref?: Ref<ViewInstance> }) {
   const styles = useStyles();
   return <View {...rest} style={[styles.card, style]} />;
 }

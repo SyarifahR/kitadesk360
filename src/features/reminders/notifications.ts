@@ -2,6 +2,9 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance, IosAuthorizationStatus } from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { COMMENTS_CHANNEL, openedFrom, staysSilent, UPDATES_CHANNEL } from '@/features/notifications/logic';
+import { usePush } from '@/store/push';
+
 import { fireAtOf, type Reminder } from './logic';
 import type { ExactAlarmStatus, PermissionInfo, ReminderPlatform } from './notifications.types';
 
@@ -19,16 +22,14 @@ function toInfo(response: Notifications.NotificationPermissionsStatus): Permissi
 
 let setup: Promise<void> | null = null;
 
-function ensureSetup(): Promise<void> {
+export function ensureNotificationSetup(): Promise<void> {
   if (!setup) {
     setup = (async () => {
       Notifications.setNotificationHandler({
-        handleNotification: async () => ({
-          shouldShowBanner: true,
-          shouldShowList: true,
-          shouldPlaySound: true,
-          shouldSetBadge: false,
-        }),
+        handleNotification: async (notification) => {
+          const show = !staysSilent(notification.request.content.data, usePush.getState().openItemId);
+          return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
+        },
       });
       if (Platform.OS === 'android') {
         await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
@@ -36,6 +37,8 @@ function ensureSetup(): Promise<void> {
           importance: AndroidImportance.HIGH,
           vibrationPattern: [0, 200, 120, 200],
         });
+        await Notifications.setNotificationChannelAsync(COMMENTS_CHANNEL, { name: 'Comments', importance: AndroidImportance.HIGH });
+        await Notifications.setNotificationChannelAsync(UPDATES_CHANNEL, { name: 'Work updates', importance: AndroidImportance.HIGH });
       }
     })();
     setup.catch(() => {
@@ -46,7 +49,7 @@ function ensureSetup(): Promise<void> {
 }
 
 async function ready<T>(run: () => Promise<T>): Promise<T> {
-  await ensureSetup().catch(() => undefined);
+  await ensureNotificationSetup().catch(() => undefined);
   return run();
 }
 
@@ -152,8 +155,8 @@ export const reminderPlatform: ReminderPlatform = {
 
   subscribeToOpens(onOpen) {
     const open = (response: Notifications.NotificationResponse | null) => {
-      const itemId = response?.notification.request.content.data?.itemId;
-      if (typeof itemId === 'string') onOpen(itemId);
+      const target = openedFrom(response?.notification.request.content.data);
+      if (target) onOpen(target.itemId, target.comment);
     };
     Notifications.getLastNotificationResponseAsync()
       .then((response) => {

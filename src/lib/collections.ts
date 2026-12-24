@@ -9,3 +9,4 @@ export const ACTIVITY = 'activity';
 export const COMMENTS = 'comments';
 export const NOTICES = 'notices';
 export const REMINDERS = 'reminders';
+export const NOTIFY_SETTINGS = 'notifySettings';

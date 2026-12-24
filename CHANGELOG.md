@@ -2,6 +2,16 @@
 
 All notable changes to KitaDesk360 are listed here.
 
+## 1.0.1
+
+### Notifications
+- Android notifications for comments, mentions, new requests, answers, and date or time changes, even when the app is closed.
+- A Notifications page under More. Choose all comments (the default), only mentions, or none, and switch each kind of work update on or off.
+- Quiet hours, and an option to hide names and messages in notifications.
+- Every new comment now also shows under the bell, unless you choose only mentions or none. Opening an item marks its notices as read.
+- Opening a comment notification takes you straight to that message and outlines it for a moment.
+- A comments button beside an item's name shows how many comments are new and jumps to the first of them.
+
 ## 1.0.0
 
 The first release: accounts, organisations, shared work, calendar, dashboards, history, reminders and a demo team.

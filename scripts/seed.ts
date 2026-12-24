@@ -43,6 +43,7 @@ import {
   JOIN_REQUESTS,
   MEMBERS,
   NOTICES,
+  NOTIFY_SETTINGS,
   ORGS,
   REMINDERS,
   USERNAMES,
@@ -325,7 +326,7 @@ async function clearMine({ db, uid }: Session, orgId: string): Promise<number> {
     getDocs(collection(db, USERS, uid, REMINDERS)),
   ]);
   const mine = items.docs.filter((d) => d.data().createdBy === uid);
-  await deleteAll(db, [...mine, ...notices.docs, ...reminders.docs].map((d) => d.ref));
+  await deleteAll(db, [...mine, ...notices.docs, ...reminders.docs].map((d) => d.ref).concat(doc(org, NOTIFY_SETTINGS, uid)));
   return mine.length;
 }
 

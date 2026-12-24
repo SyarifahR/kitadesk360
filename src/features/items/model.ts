@@ -1,6 +1,7 @@
 import {
   ITEM_LIMITS,
   ITEM_TYPES,
+  LATEST_COMMENT,
   PRIORITIES,
   REMINDER_OFFSETS,
   STATUSES,
@@ -145,10 +146,24 @@ export type Notice = {
   fromUid: string;
   itemId: string;
   itemTitle: string;
+  commentId: string | null;
   text: string;
   read: boolean;
   createdAt: number | null;
 };
+
+const NOTICE_SEPARATOR = '~';
+const COMMENT_NOTICES: readonly NoticeKind[] = ['comment', 'mention', 'declined'];
+
+export function commentNoticeId(commentId: string, unique: string): string {
+  return `${commentId}${NOTICE_SEPARATOR}${unique}`;
+}
+
+function commentOfNotice(id: string, kind: NoticeKind): string | null {
+  if (!COMMENT_NOTICES.includes(kind)) return null;
+  const end = id.indexOf(NOTICE_SEPARATOR);
+  return end > 0 ? id.slice(0, end) : LATEST_COMMENT;
+}
 
 export function parseNotice(id: string, data: Data): Notice | null {
   if (!data) return null;
@@ -161,6 +176,7 @@ export function parseNotice(id: string, data: Data): Notice | null {
     fromUid,
     itemId,
     itemTitle: typeof data.itemTitle === 'string' ? data.itemTitle : '',
+    commentId: commentOfNotice(id, data.kind),
     text: typeof data.text === 'string' ? data.text : '',
     read: data.read === true,
     createdAt: millis(data.createdAt),

@@ -21,12 +21,15 @@ import {
 } from 'firebase/firestore';
 
 import { activityDocId } from '@/features/history/logic';
+import { loadNotifyRecords, pushNotices } from '@/features/notifications/api';
+import { commentRecipients, type NotifyTopic, type Outgoing } from '@/features/notifications/logic';
 import { ACTIVITY, COMMENTS, ITEMS, NOTICES, ORGS, REMINDERS, USERS } from '@/lib/collections';
 import { getFirebase } from '@/lib/firebase';
 
 import {
   assignedText,
   declineFields,
+  involvedUids,
   isInvolved,
   itemFieldsOf,
   rescheduleText,
@@ -42,6 +45,7 @@ import {
   ACTIVITY_SCHEMA_VERSION,
   COMMENT_SCHEMA_VERSION,
   ITEM_SCHEMA_VERSION,
+  commentNoticeId,
   NOTICE_SCHEMA_VERSION,
   parseComment,
   parseItem,
@@ -110,11 +114,13 @@ function addActivity(
 function addNotices(
   batch: WriteBatch,
   orgId: string,
-  notice: { kind: NoticeKind; fromUid: string; toUids: string[]; itemId: string; itemTitle: string; text: string },
-) {
+  notice: { kind: NoticeKind; topic: NotifyTopic; fromUid: string; toUids: string[]; itemId: string; itemTitle: string; text: string; commentId?: string },
+): Outgoing[] {
   const recipients = [...new Set(notice.toUids)].filter((u) => u !== notice.fromUid).slice(0, NOTICE_FANOUT);
+  const notices = collection(db(), ORGS, orgId, NOTICES);
   for (const toUid of recipients) {
-    batch.set(doc(collection(db(), ORGS, orgId, NOTICES)), {
+    const ref = doc(notices);
+    batch.set(notice.commentId ? doc(notices, commentNoticeId(notice.commentId, ref.id)) : ref, {
       kind: notice.kind,
       toUid,
       fromUid: notice.fromUid,
@@ -126,6 +132,13 @@ function addNotices(
       schemaVersion: NOTICE_SCHEMA_VERSION,
     });
   }
+  const { kind, topic, itemId, itemTitle, text, commentId } = notice;
+  return recipients.map((toUid) => ({ kind, topic, toUid, itemId, itemTitle, text, commentId }));
+}
+
+async function commitAndPush(batch: WriteBatch, orgId: string, outgoing: Outgoing[]): Promise<void> {
+  await batch.commit();
+  pushNotices(orgId, outgoing).catch(() => undefined);
 }
 
 function parseList(docs: { id: string; data: () => Record<string, unknown> }[]): Item[] {
@@ -299,30 +312,39 @@ export async function createItem(orgId: string, fields: ItemFields, actorUid: st
     fields,
     summary: `Created ${typeLabels[fields.type].toLowerCase()}`,
   });
-  addAssignedNotices(batch, orgId, fields, ref.id, actorUid, fields.assigneeUids);
-  await batch.commit();
+  await commitAndPush(batch, orgId, addAssignedNotices(batch, orgId, fields, ref.id, actorUid, fields.assigneeUids));
   return ref.id;
 }
 
-function addAssignedNotices(batch: WriteBatch, orgId: string, fields: ItemFields, itemId: string, fromUid: string, toUids: string[]) {
+function addAssignedNotices(
+  batch: WriteBatch,
+  orgId: string,
+  fields: ItemFields,
+  itemId: string,
+  fromUid: string,
+  toUids: string[],
+): Outgoing[] {
   const pic = toUids.filter((u) => u === fields.picUid);
   const others = toUids.filter((u) => u !== fields.picUid);
-  addNotices(batch, orgId, {
+  const toPic = addNotices(batch, orgId, {
     kind: 'assigned',
+    topic: 'assignment',
     fromUid,
     toUids: pic,
     itemId,
     itemTitle: fields.title,
     text: assignedText(fields.type, true),
   });
-  addNotices(batch, orgId, {
+  const toOthers = addNotices(batch, orgId, {
     kind: 'assigned',
+    topic: 'assignment',
     fromUid,
     toUids: others,
     itemId,
     itemTitle: fields.title,
     text: assignedText(fields.type, false),
   });
+  return [...toPic, ...toOthers];
 }
 
 export async function updateItem(
@@ -346,19 +368,22 @@ export async function updateItem(
   });
   addActivity(batch, orgId, { actorUid, action: change.action, itemId: before.id, fields, summary: change.summary });
   const added = fields.assigneeUids.filter((u) => !before.assigneeUids.includes(u) || (u === fields.picUid && u !== before.picUid));
-  addAssignedNotices(batch, orgId, fields, before.id, actorUid, added);
+  const outgoing = addAssignedNotices(batch, orgId, fields, before.id, actorUid, added);
   const moved = timeZone ? rescheduleText(before, fields, timeZone) : null;
   if (moved) {
-    addNotices(batch, orgId, {
-      kind: 'rescheduled',
-      fromUid: actorUid,
-      toUids: [before.createdBy, ...fields.assigneeUids].filter((u) => !added.includes(u)),
-      itemId: before.id,
-      itemTitle: fields.title,
-      text: moved,
-    });
+    outgoing.push(
+      ...addNotices(batch, orgId, {
+        kind: 'rescheduled',
+        topic: 'timeChange',
+        fromUid: actorUid,
+        toUids: [before.createdBy, ...fields.assigneeUids].filter((u) => !added.includes(u)),
+        itemId: before.id,
+        itemTitle: fields.title,
+        text: moved,
+      }),
+    );
   }
-  await batch.commit();
+  await commitAndPush(batch, orgId, outgoing);
 }
 
 export async function acceptItem(orgId: string, item: Item, actorUid: string): Promise<void> {
@@ -371,15 +396,16 @@ export async function acceptItem(orgId: string, item: Item, actorUid: string): P
     updatedAt: serverTimestamp(),
   });
   addActivity(batch, orgId, { actorUid, action: 'accept', itemId: item.id, fields, summary: 'Accepted the assignment' });
-  addNotices(batch, orgId, {
+  const outgoing = addNotices(batch, orgId, {
     kind: 'accepted',
+    topic: 'answer',
     fromUid: actorUid,
     toUids: [item.createdBy, item.picUid],
     itemId: item.id,
     itemTitle: item.title,
     text: `Accepted your ${typeLabels[item.type].toLowerCase()}`,
   });
-  await batch.commit();
+  await commitAndPush(batch, orgId, outgoing);
 }
 
 export async function setMyRank(
@@ -435,7 +461,8 @@ export async function declineItem(orgId: string, item: Item, actorUid: string, r
     updatedAt: serverTimestamp(),
   });
   addActivity(batch, orgId, { actorUid, action: 'decline', itemId: item.id, fields: after, summary: `Declined: ${text}` });
-  batch.set(doc(collection(itemRef, COMMENTS)), {
+  const commentRef = doc(collection(itemRef, COMMENTS));
+  batch.set(commentRef, {
     authorUid: actorUid,
     text,
     kind: 'decline',
@@ -446,15 +473,17 @@ export async function declineItem(orgId: string, item: Item, actorUid: string, r
     editedAt: null,
     schemaVersion: COMMENT_SCHEMA_VERSION,
   });
-  addNotices(batch, orgId, {
+  const outgoing = addNotices(batch, orgId, {
     kind: 'declined',
+    topic: 'answer',
     fromUid: actorUid,
     toUids: [item.createdBy],
     itemId: item.id,
     itemTitle: item.title,
     text,
+    commentId: commentRef.id,
   });
-  await batch.commit();
+  await commitAndPush(batch, orgId, outgoing);
 }
 
 export async function addComment(
@@ -463,11 +492,19 @@ export async function addComment(
   actorUid: string,
   text: string,
   mentions: string[] = [],
-  notify: string[] = [],
+  answers: string[] = [],
 ): Promise<void> {
+  await ensureCurrent(orgId, item, actorUid);
   const body = text.trim();
+  const involved = involvedUids(item);
+  const records = await loadNotifyRecords(
+    orgId,
+    involved.filter((u) => u !== actorUid),
+  );
+  const to = commentRecipients(involved, actorUid, mentions, answers, (u) => records.get(u)?.settings.comments ?? 'all');
   const batch = writeBatch(db());
-  batch.set(doc(collection(db(), ORGS, orgId, ITEMS, item.id, COMMENTS)), {
+  const commentRef = doc(collection(db(), ORGS, orgId, ITEMS, item.id, COMMENTS));
+  batch.set(commentRef, {
     authorUid: actorUid,
     text: body,
     kind: 'comment',
@@ -478,23 +515,12 @@ export async function addComment(
     editedAt: null,
     schemaVersion: COMMENT_SCHEMA_VERSION,
   });
-  addNotices(batch, orgId, {
-    kind: 'mention',
-    fromUid: actorUid,
-    toUids: mentions,
-    itemId: item.id,
-    itemTitle: item.title,
-    text: body,
-  });
-  addNotices(batch, orgId, {
-    kind: 'comment',
-    fromUid: actorUid,
-    toUids: notify.filter((u) => !mentions.includes(u)),
-    itemId: item.id,
-    itemTitle: item.title,
-    text: body,
-  });
-  await batch.commit();
+  const notice = { fromUid: actorUid, itemId: item.id, itemTitle: item.title, text: body, commentId: commentRef.id };
+  await commitAndPush(batch, orgId, [
+    ...addNotices(batch, orgId, { ...notice, kind: 'mention', topic: 'mention', toUids: mentions }),
+    ...addNotices(batch, orgId, { ...notice, kind: 'comment', topic: 'answer', toUids: to.answers }),
+    ...addNotices(batch, orgId, { ...notice, kind: 'comment', topic: 'comment', toUids: to.comments }),
+  ]);
 }
 
 export async function editComment(
@@ -515,15 +541,17 @@ export async function editComment(
     editedAt: serverTimestamp(),
     schemaVersion: COMMENT_SCHEMA_VERSION,
   });
-  addNotices(batch, orgId, {
+  const outgoing = addNotices(batch, orgId, {
     kind: 'mention',
+    topic: 'mention',
     fromUid: actorUid,
     toUids: mentions.filter((u) => !comment.mentions.includes(u)),
     itemId: item.id,
     itemTitle: item.title,
     text: body,
+    commentId: comment.id,
   });
-  await batch.commit();
+  await commitAndPush(batch, orgId, outgoing);
 }
 
 export async function deleteComment(orgId: string, itemId: string, comment: ItemComment): Promise<void> {
@@ -630,6 +658,36 @@ export function listenToAllMyNotices(
           .sort((a, b) => (b.createdAt ?? Infinity) - (a.createdAt ?? Infinity)),
       ),
     onError,
+  );
+}
+
+export function keepItemNoticesRead(
+  orgId: string,
+  uid: string,
+  itemId: string,
+  onNewComments: (commentIds: string[]) => void,
+): Unsubscribe {
+  return onSnapshot(
+    query(
+      collection(db(), ORGS, orgId, NOTICES),
+      where('toUid', '==', uid),
+      where('itemId', '==', itemId),
+      where('read', '==', false),
+      limit(NOTICE_HISTORY_LIMIT),
+    ),
+    (snap) => {
+      const fresh = snap.docs
+        .map((d) => parseNotice(d.id, d.data()))
+        .filter((n): n is Notice => n !== null)
+        .sort((a, b) => (a.createdAt ?? Infinity) - (b.createdAt ?? Infinity))
+        .flatMap((n) => (n.commentId ? [n.commentId] : []));
+      if (fresh.length > 0) onNewComments(fresh);
+      markNoticesRead(
+        orgId,
+        snap.docs.map((d) => d.id),
+      ).catch(() => undefined);
+    },
+    () => undefined,
   );
 }
 

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Dimensions, Keyboard, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Dimensions, Keyboard, TextInput, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -7,7 +7,12 @@ import { layout, makeStyles, spacing } from '@/theme';
 
 import { Backdrop } from './Backdrop';
 
+export type ScreenHandle = { reveal: (view: ViewInstance) => void };
+
+const SETTLE_MS = 1500;
+
 type Props = {
+  ref?: Ref<ScreenHandle>;
   header?: ReactNode;
   pinned?: ReactNode;
   pinnedFlush?: boolean;
@@ -20,7 +25,7 @@ type Props = {
   bottomInset?: boolean;
 };
 
-export function Screen({ header, pinned, pinnedFlush = false, scrollY, scrollToY, scrollKey = '', children, scroll = true, wide = false, bottomInset = true }: Props) {
+export function Screen({ ref, header, pinned, pinnedFlush = false, scrollY, scrollToY, scrollKey = '', children, scroll = true, wide = false, bottomInset = true }: Props) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const ownScrollY = useSharedValue(0);
@@ -29,6 +34,25 @@ export function Screen({ header, pinned, pinnedFlush = false, scrollY, scrollToY
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const pendingScroll = useRef<number | null>(null);
+  const frameRef = useRef<ViewInstance>(null);
+  const revealing = useRef<{ view: ViewInstance; until: number } | null>(null);
+
+  const scrollToRevealed = () => {
+    const target = revealing.current;
+    if (!target || Date.now() > target.until) return;
+    target.view.measureInWindow((_x, y) => {
+      frameRef.current?.measureInWindow((_left, top) => {
+        scrollRef.current?.scrollTo({ y: Math.max(0, offset.get() + y - top - pinnedHeight - spacing.sm), animated: true });
+      });
+    });
+  };
+
+  useImperativeHandle(ref, () => ({
+    reveal: (view) => {
+      revealing.current = { view, until: Date.now() + SETTLE_MS };
+      scrollToRevealed();
+    },
+  }));
 
   useEffect(() => {
     pendingScroll.current = scrollToY ?? null;
@@ -81,7 +105,7 @@ export function Screen({ header, pinned, pinnedFlush = false, scrollY, scrollToY
       <Backdrop />
       {header}
       {scroll ? (
-        <View style={styles.flex}>
+        <View ref={frameRef} style={styles.flex}>
           <Animated.ScrollView
             testID="screen-scroll"
             ref={scrollRef}
@@ -90,7 +114,11 @@ export function Screen({ header, pinned, pinnedFlush = false, scrollY, scrollToY
             keyboardShouldPersistTaps="handled"
             scrollEventThrottle={16}
             onScroll={onScroll}
+            onScrollBeginDrag={() => {
+              revealing.current = null;
+            }}
             onContentSizeChange={(_w, h) => {
+              scrollToRevealed();
               const y = pendingScroll.current;
               if (y != null && h > y) {
                 pendingScroll.current = null;

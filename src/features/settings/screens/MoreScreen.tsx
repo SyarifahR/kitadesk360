@@ -80,9 +80,15 @@ export function MoreScreen() {
           onPress={() => router.push('/organisation')}
         />
         <ListRow
+          icon="notifications-none"
+          title="Notifications"
+          subtitle="Choose what reaches your phone, and when"
+          onPress={() => router.push('/notifications')}
+        />
+        <ListRow
           icon="alarm"
           title="Reminders"
-          subtitle="Notifications on this device and what is coming up"
+          subtitle="Alerts before your own items, and what is coming up"
           onPress={() => router.push('/reminders')}
         />
         <ListRow

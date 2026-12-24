@@ -17,8 +17,8 @@ jest.mock('../api', () => ({
 
 const NOW = Date.parse('2026-12-20T02:00:00Z');
 const notices: Notice[] = [
-  { id: 'n1', kind: 'mention', fromUid: 'u2', itemId: 'i1', itemTitle: 'Visit ABC', text: 'Can you check?', read: false, createdAt: NOW - 60000 },
-  { id: 'n2', kind: 'accepted', fromUid: 'u2', itemId: 'i2', itemTitle: 'Quote', text: '', read: true, createdAt: NOW - 86400000 },
+  { id: 'n1', kind: 'mention', fromUid: 'u2', itemId: 'i1', itemTitle: 'Visit ABC', commentId: 'c1', text: 'Can you check?', read: false, createdAt: NOW - 60000 },
+  { id: 'n2', kind: 'accepted', fromUid: 'u2', itemId: 'i2', itemTitle: 'Quote', commentId: null, text: '', read: true, createdAt: NOW - 86400000 },
 ];
 
 beforeEach(() => {
@@ -56,13 +56,22 @@ describe('NoticesDrawer', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('opens the task from the arrow', async () => {
+  it('opens a comment notice at that comment', async () => {
     await show();
     await fireEvent.press(screen.getByRole('button', { name: 'Open Visit ABC' }));
     await act(async () => {
       jest.advanceTimersByTime(300);
     });
-    expect(router.push).toHaveBeenCalledWith({ pathname: '/item/[id]', params: { id: 'i1' } });
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/item/[id]', params: { id: 'i1', comment: 'c1' } });
+  });
+
+  it('opens other notices at the top of the item', async () => {
+    await show();
+    await fireEvent.press(screen.getByRole('button', { name: 'Open Quote' }));
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/item/[id]', params: { id: 'i2' } });
   });
 
   it('clears every notice', async () => {
