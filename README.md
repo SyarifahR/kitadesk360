@@ -250,7 +250,7 @@ npx eas-cli build --platform android --profile preview
 
 ## Known limits
 
-- **iOS** is supported in the code but untested: building it needs a Mac and an Apple Developer account.
+- **iOS** is supported in the code but untested: installing it on an iPhone needs a paid Apple Developer account.
 - **Web reminders** show as a banner while the app is open. Browsers can't schedule them for closed tabs.
 - **Phone reminders** pick up a change made by a teammate the next time you open the app, even though the notification about the change arrives straight away.
 - **Receipt reading** needs the internet the first time, to download the reader. Faded or creased receipts may need correcting by hand.
