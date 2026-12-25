@@ -53,6 +53,7 @@ export function DraggableList<T>({ data, keyOf, gap, canDrag, dragLabel, onMove,
   };
 
   const setHeight = (index: number, height: number) => {
+    if (height <= 0) return;
     const next = [...heights.get()];
     next[index] = height;
     next.length = ordered.length;

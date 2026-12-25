@@ -1,7 +1,6 @@
-import { TZDate } from '@date-fns/tz';
-import { addDays, format } from 'date-fns';
 
-import { dateKey, dayLabel, zoned, type ActivityAction, type ItemType, type Visibility } from '@/features/items/logic';
+import { dateKey, dayLabel, type ActivityAction, type ItemType, type Visibility } from '@/features/items/logic';
+import { dayStartIn, formatIn } from '@/lib/zone';
 
 export type Activity = {
   id: string;
@@ -47,9 +46,9 @@ export function agoLabel(ms: number | null, now: number, timeZone: string): stri
   const minutes = Math.floor((now - ms) / 60_000);
   if (minutes < 1) return 'Just now';
   if (minutes < 60) return `${minutes} min ago`;
-  const time = format(zoned(ms, timeZone), 'h:mm a');
+  const time = formatIn(ms, timeZone, 'h:mm a');
   if (dateKey(ms, timeZone) === dateKey(now, timeZone)) return `Today, ${time}`;
-  return `${format(zoned(ms, timeZone), 'd MMM')}, ${time}`;
+  return `${formatIn(ms, timeZone, 'd MMM')}, ${time}`;
 }
 
 export type HistoryScope = 'team' | 'mine';
@@ -79,10 +78,8 @@ export function historySources(scope: HistoryScope, uid: string, seesAll: boolea
 
 export function historyFrom(when: HistoryWhen, now: number, timeZone: string): number | null {
   if (when === 'any') return null;
-  const local = zoned(now, timeZone);
-  const today = new TZDate(local.getFullYear(), local.getMonth(), local.getDate(), 0, 0, 0, timeZone);
   const back = when === 'today' ? 0 : when === 'days7' ? 6 : 29;
-  return addDays(today, -back).getTime();
+  return dayStartIn(now, timeZone, -back);
 }
 
 export function timeOfActivityId(id: string): number | null {

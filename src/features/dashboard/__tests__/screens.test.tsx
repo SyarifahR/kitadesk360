@@ -38,6 +38,8 @@ const org: Organisation = {
   timeZone: KL,
   currency: 'MYR',
   workingHours: { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5] },
+  salesVisibility: 'team',
+  commissionRate: 0, leaderboard: false,
 };
 
 function person(uid: string, fullName: string): Member {
@@ -66,6 +68,7 @@ function item(id: string, startAt: number, patch: Partial<Item> = {}): Item {
     picUid: 'u1',
     doneUids: [],
     clientName: null,
+    clientId: null,
     clientPhone: null,
     location: null,
     sortOrder: 0,
@@ -131,7 +134,7 @@ describe('Home dashboards', () => {
     expect(screen.queryByText('Client visit', { exact: true })).toBeTruthy();
     expect(listenToActivity).toHaveBeenCalledWith('org1', 'u1', expect.any(Function), expect.any(Function));
     await fireEvent.press(screen.getByRole('button', { name: 'Overdue: 1' }));
-    expect(router.navigate).toHaveBeenCalledWith({ pathname: '/items', params: { when: 'overdue', at: String(NOW) } });
+    expect(router.navigate).toHaveBeenCalledWith({ pathname: '/items', params: { scope: 'mine', when: 'overdue', at: String(NOW) } });
   });
 
   it('ticks an item done from my day', async () => {

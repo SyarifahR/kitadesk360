@@ -1,11 +1,11 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import { format } from 'date-fns';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Pressable, ScrollView, TextInput, useWindowDimensions, View, type LayoutChangeEvent, type ScrollViewInstance, type TextInputInstance, type ViewInstance } from 'react-native';
 
 import { AppText, Avatar, Card, FormMessage } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
 import type { Member } from '@/features/organisation/model';
+import { formatIn } from '@/lib/zone';
 import { layout, makeStyles, maxFontScale, radius, spacing, typography, useColors } from '@/theme';
 
 import { addComment, deleteComment, editComment, listenToComments } from '../api';
@@ -18,7 +18,6 @@ import {
   mentionedUids,
   mentionSuggestions,
   validateText,
-  zoned,
   type Item,
   type Mentionable,
 } from '../logic';
@@ -170,7 +169,7 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now, jump = nu
           const mine = c.authorUid === uid;
           const handle = author ? `@${author.username}` : 'Former member';
           const when = c.createdAt
-            ? `${dayLabel(c.createdAt, timeZone, now)}, ${format(zoned(c.createdAt, timeZone), 'h:mm a')}`
+            ? `${dayLabel(c.createdAt, timeZone, now)}, ${formatIn(c.createdAt, timeZone, 'h:mm a')}`
             : 'Sending…';
           const canChange = mine && c.kind === 'comment' && !c.deleted;
           const body = c.deleted ? 'Message deleted' : c.kind === 'decline' ? `Declined: ${c.text}` : c.text;

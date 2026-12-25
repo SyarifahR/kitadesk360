@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { router, useLocalSearchParams } from 'expo-router';
 
+import { createClient, listenToClient, listenToClients, loadClient } from '@/features/clients/api';
+import type { Client } from '@/features/clients/logic';
 import { listenToMembers } from '@/features/organisation/api';
 import type { Member, Organisation } from '@/features/organisation/model';
 import { usePendingDelete } from '@/store/pendingDelete';
@@ -39,6 +41,13 @@ jest.mock('@/features/organisation/api', () => ({
   listenToMembers: jest.fn(() => jest.fn()),
 }));
 
+jest.mock('@/features/clients/api', () => ({
+  listenToClients: jest.fn(),
+  listenToClient: jest.fn(() => jest.fn()),
+  loadClient: jest.fn(),
+  createClient: jest.fn(() => Promise.resolve('c9')),
+}));
+
 jest.mock('../api', () => ({
   createItem: jest.fn(() => Promise.resolve('new1')),
   updateItem: jest.fn(() => Promise.resolve()),
@@ -72,6 +81,8 @@ const org: Organisation = {
   timeZone: KL,
   currency: 'MYR',
   workingHours: { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5] },
+  salesVisibility: 'team',
+  commissionRate: 0, leaderboard: false,
 };
 
 function person(uid: string, fullName: string, permission: Member['permission']): Member {
@@ -99,6 +110,7 @@ const item: Item = {
   picUid: 'u1',
   doneUids: [],
   clientName: 'Encik Ali',
+  clientId: null,
   clientPhone: '012-345 6789',
   location: 'PJ',
   sortOrder: 0,
@@ -210,14 +222,16 @@ describe('ItemFormScreen', () => {
     );
   });
 
-  it('shows client fields for appointments only', async () => {
+  it('offers a client for tasks and appointments, not for meetings', async () => {
     signInAs('u0', 'owner');
     await render(<ItemFormScreen mode="new" />);
-    expect(screen.queryByLabelText('Client phone')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Client: none chosen' })).toBeTruthy();
+    expect(screen.queryByLabelText('Location')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Type: Appointment' }));
-    expect(screen.getByLabelText('Client phone')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Client: none chosen' })).toBeTruthy();
+    expect(screen.getByLabelText('Location')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Type: Meeting' }));
-    expect(screen.queryByLabelText('Client phone')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Client: none chosen' })).toBeNull();
     expect(screen.getByRole('button', { name: /^People involved: / })).toBeTruthy();
   });
 
@@ -488,7 +502,7 @@ describe('ItemsScreen', () => {
     usePendingDelete.setState({ pending: { item: { ...item, id: 'i3' }, orgId: 'org1', actorUid: 'u1' } });
     await render(
       <GestureHandlerRootView>
-        <ItemsScreen scope="mine" />
+        <ItemsScreen />
       </GestureHandlerRootView>,
     );
     expect(listenToOpenItems).toHaveBeenCalledWith('org1', 'u1', expect.any(Function), expect.any(Function));
@@ -506,7 +520,7 @@ describe('ItemsScreen', () => {
     });
     await render(
       <GestureHandlerRootView>
-        <ItemsScreen scope="mine" />
+        <ItemsScreen />
       </GestureHandlerRootView>,
     );
     const row = screen.getByRole('button', { name: /Appointment: Demo with ABC/ });
@@ -516,13 +530,14 @@ describe('ItemsScreen', () => {
 
   it('groups the team view by person', async () => {
     signInAs('u1', 'member');
+    jest.mocked(useLocalSearchParams).mockReturnValue({ scope: 'team' });
     jest.mocked(listenToOpenItems).mockImplementation((_o, _u, onChange) => {
       onChange([item, assigned]);
       return jest.fn();
     });
     await render(
       <GestureHandlerRootView>
-        <ItemsScreen scope="team" />
+        <ItemsScreen />
       </GestureHandlerRootView>,
     );
     expect(screen.getByText('Team tasks')).toBeTruthy();
@@ -542,7 +557,7 @@ describe('ItemsScreen', () => {
       onChange([item, late]);
       return jest.fn();
     });
-    await render(<ItemsScreen scope="mine" />);
+    await render(<ItemsScreen />);
     expect(screen.getByRole('button', { name: 'When: Overdue' })).toBeTruthy();
     expect(screen.getByLabelText('Reorder Late visit')).toBeTruthy();
     expect(screen.queryByLabelText('Reorder Demo with ABC')).toBeNull();
@@ -556,7 +571,7 @@ describe('ItemsScreen', () => {
     });
     await render(
       <GestureHandlerRootView>
-        <ItemsScreen scope="mine" />
+        <ItemsScreen />
       </GestureHandlerRootView>,
     );
     await fireEvent.press(screen.getByRole('checkbox', { name: 'Mark Demo with ABC done' }));
@@ -570,7 +585,7 @@ describe('ItemsScreen', () => {
       onChange([later, item]);
       return jest.fn();
     });
-    await render(<ItemsScreen scope="mine" />);
+    await render(<ItemsScreen />);
     const rows = screen.getAllByRole('button', { name: /^Appointment: / });
     expect(rows.map((r) => r.props.accessibilityLabel.split('.')[0])).toEqual([
       'Appointment: Demo with ABC',
@@ -597,7 +612,7 @@ describe('ItemsScreen', () => {
       onChange([item, meeting]);
       return jest.fn();
     });
-    await render(<ItemsScreen scope="mine" />);
+    await render(<ItemsScreen />);
     expect(screen.queryByRole('radio', { name: 'Board view' })).toBeNull();
     expect(screen.getByLabelText('Reorder Team huddle')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Type: All types' }));
@@ -611,11 +626,12 @@ describe('ItemsScreen', () => {
 
   it('only offers actions the person is allowed to take', async () => {
     signInAs('u2', 'member');
+    jest.mocked(useLocalSearchParams).mockReturnValue({ scope: 'team' });
     jest.mocked(listenToOpenItems).mockImplementation((_o, _u, onChange) => {
       onChange([item]);
       return jest.fn();
     });
-    await render(<ItemsScreen scope="team" />);
+    await render(<ItemsScreen />);
     await fireEvent.press(screen.getByRole('button', { name: 'More actions for Demo with ABC' }));
     expect(screen.getByRole('button', { name: 'Open' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
@@ -628,7 +644,7 @@ describe('ItemsScreen', () => {
       onChange([assigned, { ...item, id: 'i5', title: 'My own call', createdBy: 'u2', assigneeUids: ['u2'], acceptedUids: ['u2'] }]);
       return jest.fn();
     });
-    await render(<ItemsScreen scope="mine" />);
+    await render(<ItemsScreen />);
     expect(screen.getByText('Waiting for you (1)')).toBeTruthy();
     expect(screen.getByText('From Hana Ismail')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /^Appointment: / }).map((r) => r.props.accessibilityLabel.split('.')[0])).toEqual([
@@ -649,7 +665,7 @@ describe('ItemsScreen', () => {
       onChange([assigned]);
       return jest.fn();
     });
-    await render(<ItemsScreen scope="mine" />);
+    await render(<ItemsScreen />);
     expect(screen.getByText('Sent by you, not yet accepted (1)')).toBeTruthy();
     expect(screen.getByText('Waiting for Ben Lim to accept')).toBeTruthy();
   });
@@ -662,10 +678,94 @@ describe('ItemsScreen', () => {
     });
     await render(
       <GestureHandlerRootView>
-        <ItemsScreen scope="mine" />
+        <ItemsScreen />
       </GestureHandlerRootView>,
     );
     await fireEvent.press(screen.getAllByRole('button', { name: 'New item' })[0]);
     expect(router.push).toHaveBeenCalledWith('/item/new');
+  });
+});
+
+describe('clients in items', () => {
+  const melati: Client = { id: 'c1', name: 'Dr Melati', company: 'Melati Clinic', phone: '012-000 0102', email: null, notes: '', createdBy: 'u0', createdAt: NOW };
+
+  beforeEach(() => {
+    signInAs('u1', 'member');
+    jest.mocked(listenToClients).mockImplementation((_o, onChange) => {
+      onChange([melati]);
+      return jest.fn();
+    });
+  });
+
+  const saveNew = async () => {
+    await fireEvent.changeText(screen.getByLabelText('Title'), 'Follow up');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+    return jest.mocked(createItem).mock.calls[0][1];
+  };
+
+  it('picks a client from the list for a task', async () => {
+    await render(<ItemFormScreen mode="new" />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Client: none chosen' }));
+    await fireEvent.changeText(screen.getByLabelText('Search or type a name'), 'clinic');
+    await fireEvent.press(screen.getByRole('button', { name: /^Dr Melati, / }));
+    expect(await saveNew()).toMatchObject({ clientId: 'c1', clientName: 'Dr Melati', clientPhone: '012-000 0102' });
+  });
+
+  it('adds a new client without leaving the form', async () => {
+    await render(<ItemFormScreen mode="new" />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Client: none chosen' }));
+    await fireEvent.changeText(screen.getByLabelText('Search or type a name'), 'Encik Bayu');
+    await fireEvent.press(screen.getByRole('button', { name: 'Add “Encik Bayu” to Clients' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Add client' }));
+    expect(createClient).toHaveBeenCalledWith('org1', 'u1', { name: 'Encik Bayu', company: null, phone: null, email: null, notes: '' });
+    expect(await saveNew()).toMatchObject({ clientId: 'c9', clientName: 'Encik Bayu' });
+  });
+
+  it('can keep a name on one item only', async () => {
+    await render(<ItemFormScreen mode="new" />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Client: none chosen' }));
+    await fireEvent.changeText(screen.getByLabelText('Search or type a name'), 'Secret');
+    await fireEvent.press(screen.getByRole('button', { name: 'Use “Secret” on this item only' }));
+    await fireEvent.changeText(screen.getByLabelText('Client phone'), '012-000 0000');
+    expect(await saveNew()).toMatchObject({ clientId: null, clientName: 'Secret', clientPhone: '012-000 0000' });
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it('starts with the client when opened from their page', async () => {
+    jest.mocked(useLocalSearchParams).mockReturnValue({ type: 'appointment', client: 'c1' });
+    jest.mocked(loadClient).mockResolvedValue(melati);
+    await render(<ItemFormScreen mode="new" />);
+    expect(await screen.findByRole('button', { name: 'Client: Dr Melati' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Remove client' }));
+    expect(screen.getByRole('button', { name: 'Client: none chosen' })).toBeTruthy();
+  });
+
+  it('shows the latest client details on the item page', async () => {
+    showItem({ ...item, clientId: 'c1', clientName: 'Old name' });
+    jest.mocked(listenToClient).mockImplementation((_o, _i, onChange) => {
+      onChange(melati);
+      return jest.fn();
+    });
+    await render(<ItemDetailScreen />);
+    expect(screen.getByText('012-000 0102')).toBeTruthy();
+    expect(screen.queryByText('Old name')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Open client' }));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/client/[id]', params: { id: 'c1' } });
+  });
+
+  it('switches between my tasks and team tasks on one page', async () => {
+    jest.mocked(listenToOpenItems).mockImplementation((_o, _u, onChange) => {
+      onChange([item, assigned]);
+      return jest.fn();
+    });
+    await render(
+      <GestureHandlerRootView>
+        <ItemsScreen />
+      </GestureHandlerRootView>,
+    );
+    expect(screen.getByText('Tasks')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ben Lim, 1 item' })).toBeNull();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Team tasks' }));
+    expect(screen.getByRole('button', { name: 'Ben Lim, 1 item' })).toBeTruthy();
   });
 });

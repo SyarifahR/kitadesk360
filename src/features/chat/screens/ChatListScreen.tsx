@@ -1,12 +1,12 @@
-import { format } from 'date-fns';
 import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { AppText, Avatar, Card, FormMessage, GradientHeader, IconCircle, Screen } from '@/components';
 import { displayJobTitle } from '@/features/auth/logic';
-import { dayLabel, zoned } from '@/features/items/logic';
+import { dayLabel } from '@/features/items/logic';
 import { useMembers } from '@/features/organisation/useMembers';
 import { useNow } from '@/lib/useNow';
+import { formatIn } from '@/lib/zone';
 import { useChat } from '@/store/chat';
 import { useSession } from '@/store/session';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
@@ -74,7 +74,7 @@ export function ChatListScreen() {
   const whenOf = (channel: ChatChannel) => {
     if (channel.lastAt === null) return 'Now';
     const day = dayLabel(channel.lastAt, org.timeZone, now);
-    return day === 'Today' ? format(zoned(channel.lastAt, org.timeZone), 'h:mm a') : day;
+    return day === 'Today' ? formatIn(channel.lastAt, org.timeZone, 'h:mm a') : day;
   };
   const conversations = directConversations(direct ?? [], uid);
   const others = members && direct ? peopleToMessage(members, direct, uid) : [];

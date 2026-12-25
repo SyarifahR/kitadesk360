@@ -25,17 +25,21 @@ type Options = {
   timeZone: string;
 };
 
-type State = { key: string; streams: HistoryStream[]; error: boolean };
+type Loaded = { streams: HistoryStream[]; error: boolean };
+
+const NOTHING: Loaded = { streams: [], error: false };
 
 export function useHistory({ orgId, uid, scope, seesAll, filters, timeZone }: Options) {
   const { person, type, when } = filters;
   const [reload, setReload] = useState(0);
   const key = [orgId, uid, scope, seesAll, person, type, when, reload].join('|');
-  const [state, setState] = useState<State>({ key: '', streams: [], error: false });
+  const [state, setState] = useState<Record<string, Loaded>>({});
   const [loadingMore, setLoadingMore] = useState(false);
   const [openedAt] = useState(() => Date.now());
   const from = historyFrom(when, openedAt, timeZone);
   const liveKey = useRef('');
+  const current = key in state;
+  const { streams: loaded, error } = state[key] ?? NOTHING;
 
   const advance = useCallback(
     async (start: HistoryStream[]): Promise<HistoryStream[]> => {
@@ -64,33 +68,33 @@ export function useHistory({ orgId, uid, scope, seesAll, filters, timeZone }: Op
   useEffect(() => {
     if (!orgId || !uid) return undefined;
     liveKey.current = key;
+    if (current) return undefined;
     const empty = historySources(scope, uid, seesAll).map((source) => ({ source, list: [], lastId: null, done: false }));
     advance(empty)
       .then((streams) => {
-        if (liveKey.current === key) setState({ key, streams, error: false });
+        setState((all) => ({ ...all, [key]: { streams, error: false } }));
       })
       .catch(() => {
-        if (liveKey.current === key) setState({ key, streams: [], error: true });
+        if (liveKey.current === key) setState((all) => ({ ...all, [key]: { streams: [], error: true } }));
       });
     return () => {
       liveKey.current = '';
     };
-  }, [key, orgId, uid, scope, seesAll, advance]);
+  }, [key, current, orgId, uid, scope, seesAll, advance]);
 
-  const current = state.key === key;
   const entries = useMemo<Activity[] | null>(
-    () => (current && uid && state.streams.length > 0 ? visibleHistory(state.streams, scope, uid, { person, type, when }, from) : null),
-    [current, state, uid, scope, person, type, when, from],
+    () => (uid && loaded.length > 0 ? visibleHistory(loaded, scope, uid, { person, type, when }, from) : null),
+    [loaded, uid, scope, person, type, when, from],
   );
 
   const loadMore = async () => {
     if (!current || loadingMore) return;
     setLoadingMore(true);
     try {
-      const streams = await advance(state.streams);
-      if (liveKey.current === key) setState({ key, streams, error: false });
+      const streams = await advance(loaded);
+      setState((all) => ({ ...all, [key]: { streams, error: false } }));
     } catch {
-      if (liveKey.current === key) setState({ ...state, error: true });
+      setState((all) => ({ ...all, [key]: { streams: loaded, error: true } }));
     } finally {
       setLoadingMore(false);
     }
@@ -98,8 +102,8 @@ export function useHistory({ orgId, uid, scope, seesAll, filters, timeZone }: Op
 
   return {
     entries,
-    error: current && state.error,
-    hasMore: current && state.streams.some((s) => !s.done),
+    error,
+    hasMore: loaded.some((s) => !s.done),
     loadingMore,
     loadMore,
     refresh: () => setReload((n) => n + 1),

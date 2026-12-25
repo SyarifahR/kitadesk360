@@ -1,5 +1,5 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import type { ComponentProps } from 'react';
+import { startTransition, useOptimistic, type ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText, DropdownPill } from '@/components';
@@ -7,8 +7,8 @@ import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { WHEN_FILTERS, whenLabels, type ItemFilters, type TypeFilter } from '../filters';
 import { ITEM_TYPES, typeLabels } from '../logic';
+import type { Scope } from '../taskList';
 
-export type Scope = 'mine' | 'team';
 export type ListView = 'open' | 'closed';
 
 export const TYPE_OPTIONS: readonly { value: TypeFilter; label: string }[] = [
@@ -29,16 +29,24 @@ type SegmentProps<T extends string> = {
 export function Segmented<T extends string>({ label, value, options, onChange, small, stretch }: SegmentProps<T>) {
   const colors = useColors();
   const styles = useStyles();
+  const [shown, setShown] = useOptimistic(value);
+  const pick = (next: T) => {
+    if (next === shown) return;
+    startTransition(() => {
+      setShown(next);
+      onChange(next);
+    });
+  };
   return (
     <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel={label}>
       {options.map((o) => {
-        const selected = o.value === value;
+        const selected = o.value === shown;
         return (
           <Pressable
             key={o.value}
-            onPress={() => onChange(o.value)}
+            onPress={() => pick(o.value)}
             accessibilityRole="radio"
-            accessibilityState={{ checked: selected }}
+            aria-checked={selected}
             accessibilityLabel={o.label}
             hitSlop={3}
             style={[styles.segmentItem, small && styles.segmentSmall, stretch && styles.segmentStretch, o.icon && styles.segmentIcon, selected && styles.segmentSelected]}
@@ -57,18 +65,26 @@ export function Segmented<T extends string>({ label, value, options, onChange, s
   );
 }
 
+const SCOPES: readonly { value: Scope; label: string }[] = [
+  { value: 'mine', label: 'My tasks' },
+  { value: 'team', label: 'Team tasks' },
+];
+
 type BarProps = {
+  scope: Scope;
+  onScope: (scope: Scope) => void;
   view: ListView;
   filters: ItemFilters;
   onView: (view: ListView) => void;
   onFilters: (filters: ItemFilters) => void;
 };
 
-export function FilterBar({ view, filters, onView, onFilters }: BarProps) {
+export function FilterBar({ scope, onScope, view, filters, onView, onFilters }: BarProps) {
   const styles = useStyles();
   return (
     <View style={styles.bar}>
       <View style={styles.barInner}>
+        <Segmented stretch label="Whose tasks" value={scope} options={SCOPES} onChange={onScope} />
         <View style={styles.row}>
           <Segmented
             small
@@ -114,6 +130,7 @@ const useStyles = makeStyles((colors) => ({
     alignSelf: 'center',
     paddingHorizontal: layout.screenPadding,
     paddingVertical: spacing.sm,
+    gap: spacing.sm,
   },
   row: {
     flexDirection: 'row',

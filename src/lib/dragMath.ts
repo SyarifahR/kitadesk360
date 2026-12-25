@@ -27,3 +27,20 @@ export function indexAfterDrag(from: number, translation: number, heights: numbe
   }
   return index;
 }
+
+export function boardColumnAt(x: number, scrollX: number, step: number, count: number): number {
+  'worklet';
+  if (step <= 0) return -1;
+  return Math.max(0, Math.min(count - 1, Math.floor((x + scrollX) / step)));
+}
+
+const EDGE = 48;
+const MAX_SPEED = 12;
+
+export function edgeSpeed(x: number, width: number): number {
+  'worklet';
+  if (width <= 0) return 0;
+  if (x < EDGE) return -MAX_SPEED * Math.min(1, (EDGE - x) / EDGE);
+  if (x > width - EDGE) return MAX_SPEED * Math.min(1, (x - width + EDGE) / EDGE);
+  return 0;
+}

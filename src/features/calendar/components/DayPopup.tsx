@@ -125,7 +125,7 @@ function PopupCard({
     return (
       <View style={styles.card} accessibilityViewIsModal>
         {head('Reschedule', item.title, true)}
-        <ScrollView contentContainerStyle={styles.form}>
+        <ScrollView style={styles.items} contentContainerStyle={styles.form}>
           <DateField
             label={item.type === 'task' ? 'Due date' : 'Date'}
             value={schedule.date}
@@ -159,9 +159,11 @@ function PopupCard({
               </View>
             ) : null}
           </View>
+        </ScrollView>
+        <View style={styles.form}>
           <FormMessage message={message} />
           <PrimaryButton compact label="Save new time" icon="check" onPress={save} loading={saving} />
-        </ScrollView>
+        </View>
       </View>
     );
   }

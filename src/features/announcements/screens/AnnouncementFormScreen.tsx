@@ -2,7 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
-import { AppText, Card, EmptyState, FormMessage, GradientHeader, HeaderIconButton, PrimaryButton, Screen, TextField } from '@/components';
+import { AppText, Card, EmptyState, FormMessage, GradientHeader, HeaderIconButton, PrimaryButton, SaveBar, Screen, TextField } from '@/components';
 import { friendlyError, hasErrors } from '@/features/auth/logic';
 import { pushBroadcast } from '@/features/notifications/api';
 import { useMembers } from '@/features/organisation/useMembers';
@@ -79,7 +79,10 @@ function AnnouncementForm({ orgId, uid, post }: { orgId: string; uid: string; po
   const save = async () => {
     const found = validatePost(title, text);
     setErrors(found);
-    if (hasErrors(found)) return;
+    if (hasErrors(found)) {
+      setProblem('Please fix the highlighted fields.');
+      return;
+    }
     setSaving(true);
     setProblem(null);
     try {
@@ -117,8 +120,10 @@ function AnnouncementForm({ orgId, uid, post }: { orgId: string; uid: string; po
         placeholder="What should everyone know?"
         error={errors.text}
       />
-      <FormMessage message={problem} />
-      <PrimaryButton label={post ? 'Save changes' : 'Post to the team'} icon={post ? 'check' : 'campaign'} onPress={() => void save()} loading={saving} />
+      <SaveBar>
+        <FormMessage message={problem} />
+        <PrimaryButton label={post ? 'Save changes' : 'Post to the team'} icon={post ? 'check' : 'campaign'} onPress={() => void save()} loading={saving} />
+      </SaveBar>
       <AppText variant="caption" color={colors.textSecondary}>
         {post ? 'People are not notified again when you edit.' : 'It shows on everyone’s Home page, and on the phones of people who want announcements.'}
       </AppText>

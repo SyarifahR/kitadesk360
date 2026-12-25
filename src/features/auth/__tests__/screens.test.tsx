@@ -207,7 +207,7 @@ describe('ProfileScreen', () => {
     await render(<ProfileScreen />);
     expect(screen.getByText('aina@example.com')).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText('Full name'), 'Aina Binti Rahman');
-    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save details' }));
     expect(updateProfile).toHaveBeenCalledWith(profile, {
       fullName: 'Aina Binti Rahman',
       username: 'aina',
@@ -221,7 +221,7 @@ describe('ProfileScreen', () => {
     jest.mocked(updateProfile).mockRejectedValueOnce(new UsernameTakenError());
     await render(<ProfileScreen />);
     await fireEvent.changeText(screen.getByLabelText('Username'), 'mei');
-    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save details' }));
     expect(await screen.findByText('That username is already taken.')).toBeTruthy();
   });
 

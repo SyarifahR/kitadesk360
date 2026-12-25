@@ -24,6 +24,10 @@ import {
 
 import { USER_SCHEMA_VERSION } from '@/features/auth/profile';
 import { ANNOUNCEMENT_SCHEMA_VERSION } from '@/features/announcements/model';
+import { CLAIM_SCHEMA_VERSION } from '@/features/claims/model';
+import { CLIENT_SCHEMA_VERSION } from '@/features/clients/model';
+import { DEAL_SCHEMA_VERSION } from '@/features/deals/model';
+import { TARGET_SCHEMA_VERSION, targetId } from '@/features/kpi/model';
 import { directId, TEAM } from '@/features/chat/logic';
 import { CHAT_SCHEMA_VERSION } from '@/features/chat/model';
 import { activityDocId } from '@/features/history/logic';
@@ -42,10 +46,14 @@ import {
   ACTIVITY,
   ANNOUNCEMENTS,
   CHANNELS,
+  CLAIMS,
+  CLIENTS,
   COMMENTS,
+  DEALS,
   ITEMS,
   JOIN_CODES,
   JOIN_REQUESTS,
+  KPI_TARGETS,
   MEMBERS,
   MESSAGES,
   NOTICES,
@@ -56,16 +64,22 @@ import {
   USERNAMES,
   USERS,
 } from '@/lib/collections';
+import { monthOf, shiftMonth } from '@/lib/month';
 
-import { acceptersOf, DEMO_EMAIL_DOMAIN, fillDemoLogins, isSafeDemoEmail, newItemFields, rankValue, type Uids } from './demo/build';
+import { acceptersOf, DEMO_EMAIL_DOMAIN, fillDemoLogins, isSafeDemoEmail, newClaimFields, newDealFields, newGoals, newItemFields, rankValue, type Uids } from './demo/build';
 import {
   DEMO_ANNOUNCEMENTS,
   DEMO_CHANGES,
   DEMO_CHATS,
+  DEMO_CLAIMS,
+  DEMO_CLIENTS,
   DEMO_COMMENTS,
+  DEMO_COMMISSION_RATE,
+  DEMO_DEALS,
   DEMO_ITEMS,
   DEMO_ORG_NAME,
   DEMO_PEOPLE,
+  DEMO_TARGETS,
   DEMO_RANKS,
   DEMO_REMINDERS,
   type DemoPerson,
@@ -224,6 +238,9 @@ function orgFields() {
     timeZone: ORG_DEFAULTS.timeZone,
     currency: ORG_DEFAULTS.currency,
     workingHours: { ...ORG_DEFAULTS.workingHours, days: [...ORG_DEFAULTS.workingHours.days] },
+    salesVisibility: 'team',
+    commissionRate: DEMO_COMMISSION_RATE,
+    leaderboard: false,
     updatedAt: serverTimestamp(),
   };
 }
@@ -375,11 +392,88 @@ function addNotice(
   });
 }
 
-async function addItems(sessions: Sessions, orgId: string, uids: Uids, now: number): Promise<Map<string, Saved>> {
+async function restoreSales(sessions: Sessions, orgId: string, uids: Uids, now: number): Promise<Map<string, string>> {
+  const { db: headDb } = sessions.head;
+  const old = await Promise.all([CLIENTS, DEALS, KPI_TARGETS, CLAIMS].map((name) => getDocs(collection(headDb, ORGS, orgId, name))));
+  await deleteAll(headDb, old.flatMap((snap) => snap.docs.map((d) => d.ref)));
+  const stampOf = (uid: string) => ({ createdBy: uid, updatedBy: uid, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), demo: true });
+  const ids = new Map<string, string>();
+  for (const { by, name, company, phone, email, notes } of DEMO_CLIENTS) {
+    const { db, uid } = sessions[by];
+    const ref = doc(collection(db, ORGS, orgId, CLIENTS));
+    ids.set(phone, ref.id);
+    await writeBatch(db)
+      .set(ref, { name, company, phone, email: email ?? null, notes: notes ?? '', ...stampOf(uid), schemaVersion: CLIENT_SCHEMA_VERSION })
+      .commit();
+  }
+  for (const deal of DEMO_DEALS) {
+    const { db, uid } = sessions[deal.by];
+    const fields = newDealFields(deal, uids, now, TIME_ZONE, ids.get(deal.phone) ?? null);
+    await writeBatch(db)
+      .set(doc(collection(db, ORGS, orgId, DEALS)), {
+        ...fields,
+        closedAt: typeof fields.closedAt === 'number' ? Timestamp.fromMillis(fields.closedAt) : null,
+        sortOrder: 0,
+        ...stampOf(uid),
+        schemaVersion: DEAL_SCHEMA_VERSION,
+      })
+      .commit();
+  }
+  for (const { who, month: offset, goals, proposed } of DEMO_TARGETS) {
+    const { db, uid } = proposed ? sessions[who] : sessions.head;
+    const month = shiftMonth(monthOf(now, TIME_ZONE), offset);
+    const numbers = newGoals(goals);
+    await writeBatch(db)
+      .set(doc(db, ORGS, orgId, KPI_TARGETS, targetId(uids[who], month)), {
+        uid: uids[who],
+        month,
+        targets: proposed ? null : numbers,
+        proposal: proposed ? numbers : null,
+        updatedBy: uid,
+        updatedAt: serverTimestamp(),
+        schemaVersion: TARGET_SCHEMA_VERSION,
+      })
+      .commit();
+  }
+  for (const claim of DEMO_CLAIMS) {
+    const { db, uid } = sessions[claim.by];
+    const ref = doc(collection(db, ORGS, orgId, CLAIMS));
+    await writeBatch(db)
+      .set(ref, {
+        ...newClaimFields(claim, now, TIME_ZONE, ids.get(claim.phone ?? '') ?? null),
+        uid,
+        status: 'submitted',
+        decidedBy: null,
+        decidedAt: null,
+        reason: null,
+        updatedBy: uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        demo: true,
+        schemaVersion: CLAIM_SCHEMA_VERSION,
+      })
+      .commit();
+    if (claim.status === 'submitted') continue;
+    const boss = sessions.head.uid;
+    await writeBatch(headDb)
+      .update(doc(headDb, ORGS, orgId, CLAIMS, ref.id), {
+        status: claim.status,
+        reason: claim.reason ?? null,
+        decidedBy: boss,
+        decidedAt: serverTimestamp(),
+        updatedBy: boss,
+        updatedAt: serverTimestamp(),
+      })
+      .commit();
+  }
+  return ids;
+}
+
+async function addItems(sessions: Sessions, orgId: string, uids: Uids, now: number, clientIds: Map<string, string>): Promise<Map<string, Saved>> {
   const saved = new Map<string, Saved>();
   for (const item of DEMO_ITEMS) {
     const { db, uid } = sessions[item.by];
-    const fields = newItemFields(item, uids, now, TIME_ZONE);
+    const fields = newItemFields(item, uids, now, TIME_ZONE, clientIds.get(item.phone ?? '') ?? null);
     const ref = doc(collection(db, ORGS, orgId, ITEMS));
     const entry = { ref: ref.id, fields, by: item.by };
     const batch = writeBatch(db);
@@ -618,7 +712,8 @@ async function main(): Promise<void> {
     say(`Cleared ${cleared} old demo items.`);
     await clearLeftBehind(sessions.head, orgId, team);
 
-    const saved = await addItems(sessions, orgId, uids, Date.now());
+    const clientIds = await restoreSales(sessions, orgId, uids, Date.now());
+    const saved = await addItems(sessions, orgId, uids, Date.now(), clientIds);
     await acceptItems(sessions, orgId, saved);
     await rankItems(sessions, orgId, saved);
     await changeItems(sessions, orgId, saved);

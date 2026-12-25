@@ -233,7 +233,7 @@ export function listenToMembers(
   );
 }
 
-export type OrganisationSettings = Pick<Organisation, 'name' | 'timeZone' | 'currency' | 'workingHours'>;
+export type OrganisationSettings = Pick<Organisation, 'name' | 'timeZone' | 'currency' | 'workingHours' | 'salesVisibility' | 'commissionRate' | 'leaderboard'>;
 
 export async function updateOrganisation(org: Organisation, settings: OrganisationSettings): Promise<void> {
   const { db } = getFirebase();
@@ -248,6 +248,9 @@ export async function updateOrganisation(org: Organisation, settings: Organisati
       end: settings.workingHours.end,
       days: [...settings.workingHours.days],
     },
+    salesVisibility: settings.salesVisibility,
+    commissionRate: settings.commissionRate,
+    leaderboard: settings.leaderboard,
     updatedAt: serverTimestamp(),
   });
   if (name !== org.name) {

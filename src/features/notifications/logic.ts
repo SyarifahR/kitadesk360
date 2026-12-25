@@ -38,7 +38,7 @@ export type Outgoing = {
   commentId?: string;
 };
 
-export type BroadcastTopic = 'direct' | 'teamChat' | 'announcement';
+export type BroadcastTopic = 'direct' | 'teamChat' | 'announcement' | 'claimSent' | 'claimAnswer';
 
 export type Broadcast = {
   topic: BroadcastTopic;
@@ -47,6 +47,7 @@ export type Broadcast = {
   title: string;
   text: string;
   chat?: string;
+  claim?: string;
 };
 
 export type PushMessage = {
@@ -56,7 +57,7 @@ export type PushMessage = {
   sound: 'default';
   priority: 'high';
   channelId: string;
-  data: { itemId: string; topic: NotifyTopic; commentId?: string } | { topic: BroadcastTopic; chat?: string };
+  data: { itemId: string; topic: NotifyTopic; commentId?: string } | { topic: BroadcastTopic; chat?: string; claim?: string };
 };
 
 export const DEFAULT_SETTINGS: NotifySettings = {
@@ -91,7 +92,7 @@ const hiddenBodies: Record<NotifyTopic, string> = {
 };
 
 const PREVIEW_LENGTH = 160;
-const CHAT_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const DOC_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 export const COMMENTS_CHANNEL = 'comments';
 export const CHAT_CHANNEL = 'chat';
@@ -196,6 +197,8 @@ export function buildPushMessages(
 
 export function wantsBroadcast(settings: NotifySettings, topic: BroadcastTopic, mentioned: boolean): boolean {
   if (topic === 'announcement') return settings.announcements;
+  if (topic === 'claimSent') return settings.assignments;
+  if (topic === 'claimAnswer') return settings.answers;
   return settings[topic] === 'all' || (settings[topic] === 'mentions' && mentioned);
 }
 
@@ -206,15 +209,26 @@ function preview(text: string): string {
 
 function broadcastTitle({ topic, title }: Broadcast, sender: string, mentioned: boolean): string {
   if (topic === 'announcement') return `Announcement: ${title}`;
+  if (topic === 'claimSent' || topic === 'claimAnswer') return `${sender} ${title}`;
   if (topic === 'direct') return sender;
   return mentioned ? `${sender} mentioned you in ${title}` : `${sender} in ${title}`;
 }
 
 function hiddenBroadcast(topic: BroadcastTopic, mentioned: boolean): string {
   if (topic === 'announcement') return 'There is a new announcement.';
+  if (topic === 'claimSent') return 'There is a new claim to approve.';
+  if (topic === 'claimAnswer') return 'Someone answered your claim.';
   if (topic === 'direct') return 'You have a new message.';
   return mentioned ? 'Someone mentioned you in the team channel.' : 'There is a new message in the team channel.';
 }
+
+const broadcastChannels: Record<BroadcastTopic, string> = {
+  direct: CHAT_CHANNEL,
+  teamChat: CHAT_CHANNEL,
+  announcement: NEWS_CHANNEL,
+  claimSent: UPDATES_CHANNEL,
+  claimAnswer: UPDATES_CHANNEL,
+};
 
 export function buildBroadcast(
   broadcast: Broadcast,
@@ -222,7 +236,7 @@ export function buildBroadcast(
   sender: string,
   clock: string,
 ): PushMessage[] {
-  const { topic, chat } = broadcast;
+  const { topic, chat, claim } = broadcast;
   return [...new Set(broadcast.toUids)].flatMap((uid) => {
     const record = recordOf(uid);
     const mentioned = broadcast.mentions.includes(uid);
@@ -234,8 +248,8 @@ export function buildBroadcast(
       body: showText ? preview(broadcast.text) : hiddenBroadcast(topic, mentioned),
       sound: 'default' as const,
       priority: 'high' as const,
-      channelId: topic === 'announcement' ? NEWS_CHANNEL : CHAT_CHANNEL,
-      data: { topic, ...(chat ? { chat } : {}) },
+      channelId: broadcastChannels[topic],
+      data: { topic, ...(chat ? { chat } : {}), ...(claim ? { claim } : {}) },
     }));
   });
 }
@@ -254,10 +268,13 @@ export function openedFrom(data: unknown): { itemId: string; comment: string | n
 
 export function linkFrom(data: unknown): Href | null {
   if (!data || typeof data !== 'object') return null;
-  const { chat, topic } = data as Record<string, unknown>;
+  const { chat, claim, topic } = data as Record<string, unknown>;
   if (topic === 'announcement') return '/announcements';
   if (topic === 'direct' || topic === 'teamChat') {
-    return typeof chat === 'string' && CHAT_ID.test(chat) ? { pathname: '/chat/[id]', params: { id: chat } } : '/chat';
+    return typeof chat === 'string' && DOC_ID.test(chat) ? { pathname: '/chat/[id]', params: { id: chat } } : '/chat';
+  }
+  if (topic === 'claimSent' || topic === 'claimAnswer') {
+    return typeof claim === 'string' && DOC_ID.test(claim) ? { pathname: '/claim/[id]', params: { id: claim } } : { pathname: '/sales', params: { section: 'claims' } };
   }
   const target = openedFrom(data);
   return target ? itemLink(target.itemId, target.comment) : null;

@@ -80,6 +80,7 @@ export function parseItem(id: string, data: Data): Item | null {
     doneUids: current ? strings(data.doneUids).filter((u) => acceptedUids.includes(u)) : [],
     rankBy: ranks(data.rankBy, acceptedUids),
     createdBy,
+    clientId: text(data.clientId),
     clientName: text(data.clientName),
     clientPhone: text(data.clientPhone),
     location: text(data.location),

@@ -136,8 +136,13 @@ service cloud.firestore {
     }
 
     function kdOrgOk(d) {
-      return d.keys().hasOnly(kdOrgKeys())
+      return d.keys().hasOnly(kdOrgKeys().concat(['salesVisibility', 'commissionRate', 'leaderboard']))
         && d.keys().hasAll(kdOrgKeys())
+        && d.get('salesVisibility', 'team') in ['team', 'leaders']
+        && d.get('commissionRate', 0) is number
+        && d.get('commissionRate', 0) >= 0
+        && d.get('commissionRate', 0) <= 100
+        && d.get('leaderboard', false) is bool
         && kdText(d.name, 2, 60)
         && d.ownerUid is string
         && kdJoinCodeOk(d.joinCode)
@@ -181,7 +186,7 @@ service cloud.firestore {
     }
 
     function kdItemOk(d) {
-      return d.keys().hasOnly(kdItemKeys().concat(['demo']))
+      return d.keys().hasOnly(kdItemKeys().concat(['demo', 'clientId']))
         && d.keys().hasAll(kdItemKeys())
         && d.type in ['appointment', 'meeting', 'task']
         && kdText(d.title, 1, 100)
@@ -207,6 +212,7 @@ service cloud.firestore {
         && d.rankBy.get(request.auth.uid, 0) is number
         && kdOptionalText(d.clientName, 100)
         && kdOptionalText(d.clientPhone, 30)
+        && kdOptionalText(d.get('clientId', null), 40)
         && kdOptionalText(d.location, 200)
         && d.sortOrder is number
         && d.get('demo', false) is bool
@@ -458,6 +464,122 @@ service cloud.firestore {
         && kdText(d.title, 1, 100)
         && kdText(d.text, 1, 2000)
         && d.schemaVersion == 1;
+    }
+
+    function kdSeesSales(orgId, uid) {
+      return kdIsMember(orgId)
+        && (get(kdOrgDoc(orgId)).data.get('salesVisibility', 'team') == 'team'
+            || uid == request.auth.uid
+            || kdIsManager(orgId));
+    }
+
+    function kdWholeNumber(value, low, high) {
+      return value is int && value >= low && value <= high;
+    }
+
+    function kdMonthOk(month) {
+      return month is string && month.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$');
+    }
+
+    function kdDayOk(day) {
+      return day is string && day.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    function kdSavedByMe(d) {
+      return d.updatedBy == request.auth.uid && d.updatedAt == request.time;
+    }
+
+    function kdClientKeys() {
+      return ['name', 'company', 'phone', 'email', 'notes', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt',
+              'schemaVersion'];
+    }
+
+    function kdClientOk(d) {
+      return d.keys().hasOnly(kdClientKeys().concat(['demo']))
+        && d.keys().hasAll(kdClientKeys())
+        && kdText(d.name, 1, 100)
+        && kdOptionalText(d.company, 100)
+        && kdOptionalText(d.phone, 30)
+        && kdOptionalText(d.email, 120)
+        && d.notes is string && d.notes.size() <= 1000
+        && d.get('demo', false) is bool
+        && kdSavedByMe(d)
+        && d.schemaVersion == 1;
+    }
+
+    function kdDealKeys() {
+      return ['name', 'clientId', 'clientName', 'value', 'stage', 'expectedOn', 'ownerUid', 'notes', 'sortOrder',
+              'closedAt', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'schemaVersion'];
+    }
+
+    function kdDealOk(d) {
+      return d.keys().hasOnly(kdDealKeys().concat(['demo']))
+        && d.keys().hasAll(kdDealKeys())
+        && kdText(d.name, 1, 100)
+        && kdOptionalText(d.clientId, 40)
+        && kdOptionalText(d.clientName, 100)
+        && kdWholeNumber(d.value, 0, 1000000000000)
+        && d.stage in ['lead', 'contacted', 'proposal', 'negotiation', 'won', 'lost']
+        && (d.expectedOn == null || kdDayOk(d.expectedOn))
+        && (d.stage in ['won', 'lost']
+            ? (d.closedAt is timestamp && d.closedAt <= request.time)
+            : d.closedAt == null)
+        && d.ownerUid is string
+        && d.notes is string && d.notes.size() <= 2000
+        && d.sortOrder is number
+        && d.get('demo', false) is bool
+        && kdSavedByMe(d)
+        && d.schemaVersion == 1;
+    }
+
+    function kdTargetsOk(t) {
+      return t == null
+        || (t is map
+            && t.keys().hasOnly(['revenue', 'leads', 'meetings', 'followUps', 'deals'])
+            && t.keys().hasAll(['revenue', 'leads', 'meetings', 'followUps', 'deals'])
+            && kdWholeNumber(t.revenue, 0, 1000000000000)
+            && kdWholeNumber(t.leads, 0, 10000)
+            && kdWholeNumber(t.meetings, 0, 10000)
+            && kdWholeNumber(t.followUps, 0, 10000)
+            && kdWholeNumber(t.deals, 0, 10000));
+    }
+
+    function kdTargetDocOk(targetId, d) {
+      return d.keys().hasOnly(['uid', 'month', 'targets', 'proposal', 'updatedBy', 'updatedAt', 'schemaVersion'])
+        && d.keys().hasAll(['uid', 'month', 'targets', 'proposal', 'updatedBy', 'updatedAt', 'schemaVersion'])
+        && d.uid is string
+        && kdMonthOk(d.month)
+        && targetId == d.uid + '_' + d.month
+        && kdTargetsOk(d.targets)
+        && kdTargetsOk(d.proposal)
+        && kdSavedByMe(d)
+        && d.schemaVersion == 1;
+    }
+
+    function kdClaimKeys() {
+      return ['uid', 'category', 'amount', 'day', 'clientId', 'clientName', 'notes', 'status', 'decidedBy',
+              'decidedAt', 'reason', 'updatedBy', 'createdAt', 'updatedAt', 'schemaVersion'];
+    }
+
+    function kdClaimOk(d) {
+      return d.keys().hasOnly(kdClaimKeys().concat(['demo']))
+        && d.keys().hasAll(kdClaimKeys())
+        && d.uid is string
+        && d.category in ['petrol', 'toll', 'parking', 'meals', 'other']
+        && kdWholeNumber(d.amount, 1, 10000000000)
+        && kdDayOk(d.day)
+        && kdOptionalText(d.clientId, 40)
+        && kdOptionalText(d.clientName, 100)
+        && d.notes is string && d.notes.size() <= 500
+        && d.status in ['submitted', 'approved', 'rejected']
+        && kdOptionalText(d.reason, 300)
+        && d.get('demo', false) is bool
+        && kdSavedByMe(d)
+        && d.schemaVersion == 1;
+    }
+
+    function kdClaimWaiting(d) {
+      return d.status == 'submitted' && d.decidedBy == null && d.decidedAt == null && d.reason == null;
     }
 
     match /kitadesk_usernames/{username} {
@@ -840,6 +962,86 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['at'])
           && request.resource.data.at == request.time;
         allow delete: if false;
+      }
+
+      match /clients/{clientId} {
+        allow get, list: if kdIsMember(orgId);
+        allow create: if kdIsMember(orgId)
+          && kdClientOk(request.resource.data)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        allow update: if kdIsMember(orgId)
+          && kdClientOk(request.resource.data)
+          && (resource.data.createdBy == request.auth.uid || kdIsManager(orgId))
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.get('demo', false) == resource.data.get('demo', false);
+        allow delete: if kdIsMember(orgId)
+          && (resource.data.createdBy == request.auth.uid || kdIsManager(orgId));
+      }
+
+      match /deals/{dealId} {
+        allow get, list: if kdSeesSales(orgId, resource.data.ownerUid);
+        allow create: if kdIsMember(orgId)
+          && kdDealOk(request.resource.data)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && (request.resource.data.ownerUid == request.auth.uid
+              || (kdIsManager(orgId) && exists(kdMemberDoc(orgId, request.resource.data.ownerUid))));
+        allow update: if kdIsMember(orgId)
+          && kdDealOk(request.resource.data)
+          && (resource.data.ownerUid == request.auth.uid || kdIsManager(orgId))
+          && (request.resource.data.ownerUid == resource.data.ownerUid
+              || (kdIsManager(orgId) && exists(kdMemberDoc(orgId, request.resource.data.ownerUid))))
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.get('demo', false) == resource.data.get('demo', false);
+        allow delete: if kdIsMember(orgId)
+          && (resource.data.ownerUid == request.auth.uid || kdIsManager(orgId));
+      }
+
+      match /kpiTargets/{targetId} {
+        allow get: if kdIsMember(orgId)
+          && (resource == null || kdSeesSales(orgId, resource.data.uid));
+        allow list: if kdSeesSales(orgId, resource.data.uid);
+        allow create: if kdIsMember(orgId)
+          && kdTargetDocOk(targetId, request.resource.data)
+          && ((kdIsManager(orgId) && exists(kdMemberDoc(orgId, request.resource.data.uid)))
+              || (request.resource.data.uid == request.auth.uid && request.resource.data.targets == null));
+        allow update: if kdIsMember(orgId)
+          && kdTargetDocOk(targetId, request.resource.data)
+          && (kdIsManager(orgId)
+              || (resource.data.uid == request.auth.uid
+                  && request.resource.data.targets == resource.data.targets));
+        allow delete: if kdIsManager(orgId);
+      }
+
+      match /claims/{claimId} {
+        allow get, list: if kdIsMember(orgId)
+          && (resource.data.uid == request.auth.uid || kdIsManager(orgId));
+        allow create: if kdIsMember(orgId)
+          && kdClaimOk(request.resource.data)
+          && request.resource.data.uid == request.auth.uid
+          && kdClaimWaiting(request.resource.data)
+          && request.resource.data.createdAt == request.time;
+        allow update: if kdIsMember(orgId)
+          && kdClaimOk(request.resource.data)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.get('demo', false) == resource.data.get('demo', false)
+          && ((resource.data.uid == request.auth.uid
+               && resource.data.status != 'approved'
+               && kdClaimWaiting(request.resource.data))
+              || (kdIsManager(orgId)
+                  && (resource.data.uid != request.auth.uid || kdIsOwner(orgId))
+                  && request.resource.data.status in ['approved', 'rejected']
+                  && request.resource.data.decidedBy == request.auth.uid
+                  && request.resource.data.decidedAt == request.time
+                  && request.resource.data.diff(resource.data).affectedKeys()
+                       .hasOnly(['status', 'decidedBy', 'decidedAt', 'reason', 'updatedBy', 'updatedAt'])));
+        allow delete: if kdIsMember(orgId)
+          && ((resource.data.uid == request.auth.uid && resource.data.status != 'approved')
+              || (kdIsManager(orgId) && kdIsDemoAccount()));
       }
 
       match /notices/{noticeId} {

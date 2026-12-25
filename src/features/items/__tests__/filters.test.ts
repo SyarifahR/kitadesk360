@@ -26,6 +26,7 @@ function item(id: string, patch: Partial<Item> = {}): Item {
     picUid: 'u1',
     doneUids: [],
     clientName: null,
+    clientId: null,
     clientPhone: null,
     location: null,
     sortOrder: 0,

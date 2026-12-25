@@ -9,6 +9,7 @@ import {
   GradientHeader,
   HeaderIconButton,
   PrimaryButton,
+  SaveBar,
   Screen,
   SecondaryButton,
   TextButton,
@@ -60,21 +61,27 @@ function ProfileForm({ profile }: { profile: UserProfile }) {
   const colors = useColors();
   const [draft, setDraft] = useState<ProfileDraft>(() => draftFrom(profile));
   const [errors, setErrors] = useState<ProfileErrors>({});
-  const [message, setMessage] = useState<Message>(null);
+  const [message, setMessage] = useState<(NonNullable<Message> & { form: string }) | null>(null);
   const [busy, setBusy] = useState(false);
+  const form = JSON.stringify(draft);
+  const shown = message?.form === form ? message : null;
 
   const save = async () => {
     const next = validateProfile(draft);
     setErrors(next);
     setMessage(null);
-    if (hasErrors(next)) return;
+    if (hasErrors(next)) {
+      setMessage({ text: 'Please fix the highlighted fields.', tone: 'error', form });
+      return;
+    }
     setBusy(true);
     try {
       await updateProfile(profile, cleanProfile(draft));
-      setMessage({ text: 'Profile saved.', tone: 'success' });
+      setMessage({ text: 'Profile saved.', tone: 'success', form });
     } catch (error) {
-      if (error instanceof UsernameTakenError) setErrors({ username: error.message });
-      else setMessage({ text: friendlyError(error), tone: 'error' });
+      const taken = error instanceof UsernameTakenError;
+      if (taken) setErrors({ username: error.message });
+      setMessage({ text: taken ? 'Please fix the highlighted fields.' : friendlyError(error), tone: 'error', form });
     } finally {
       setBusy(false);
     }
@@ -103,8 +110,6 @@ function ProfileForm({ profile }: { profile: UserProfile }) {
           </AppText>
         </View>
         <ProfileFields draft={draft} errors={errors} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />
-        <FormMessage message={message?.text ?? null} tone={message?.tone} />
-        <PrimaryButton label="Save changes" icon="check" onPress={save} loading={busy} />
       </Card>
       {isDemoAccount(profile.email) ? (
         <Card>
@@ -116,6 +121,10 @@ function ProfileForm({ profile }: { profile: UserProfile }) {
         <PasswordCard />
       )}
       <SignOutButton />
+      <SaveBar>
+        <FormMessage message={shown?.text ?? null} tone={shown?.tone} />
+        <PrimaryButton label="Save details" icon="check" onPress={save} loading={busy} />
+      </SaveBar>
     </Screen>
   );
 }

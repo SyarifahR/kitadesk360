@@ -15,3 +15,7 @@ export const MESSAGES = 'messages';
 export const READS = 'reads';
 export const ANNOUNCEMENTS = 'announcements';
 export const ANNOUNCEMENT_READS = 'announcementReads';
+export const CLIENTS = 'clients';
+export const DEALS = 'deals';
+export const KPI_TARGETS = 'kpiTargets';
+export const CLAIMS = 'claims';

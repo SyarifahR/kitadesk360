@@ -34,10 +34,10 @@ export function TeamView({ items, members, orgId, uid, byUid, now, timeZone }: P
       <StatTiles
         loading={loading}
         stats={[
-          { key: 'today', label: 'Today', value: day.today, onPress: () => openList('/team', 'today') },
-          { key: 'week', label: 'This week', value: day.week, onPress: () => openList('/team', 'week') },
-          { key: 'overdue', label: 'Overdue', value: day.overdue, alert: true, onPress: () => openList('/team', 'overdue') },
-          { key: 'open', label: 'All open', value: day.open, onPress: () => openList('/team', 'any') },
+          { key: 'today', label: 'Today', value: day.today, onPress: () => openList('team', 'today') },
+          { key: 'week', label: 'This week', value: day.week, onPress: () => openList('team', 'week') },
+          { key: 'overdue', label: 'Overdue', value: day.overdue, alert: true, onPress: () => openList('team', 'overdue') },
+          { key: 'open', label: 'All open', value: day.open, onPress: () => openList('team', 'any') },
         ]}
       />
       <View style={styles.grid}>
@@ -51,7 +51,7 @@ export function TeamView({ items, members, orgId, uid, byUid, now, timeZone }: P
         </SectionCard>
         <SectionCard
           title="Upcoming meetings"
-          action={day.upcoming.length > DASHBOARD_ROWS ? { label: 'See all', onPress: () => openList('/team', 'next7') } : undefined}
+          action={day.upcoming.length > DASHBOARD_ROWS ? { label: 'See all', onPress: () => openList('team', 'next7') } : undefined}
           empty={loading ? 'Loading…' : day.upcoming.length === 0 ? 'No appointments or meetings in the next 7 days.' : null}
         >
           {day.upcoming.slice(0, DASHBOARD_ROWS).map((item) => (
@@ -83,7 +83,7 @@ function WorkloadRow({ work, mine }: { work: Workload; mine: boolean }) {
   const facts = [`${open} open`, overdue ? `${overdue} overdue` : null, waiting ? `${waiting} to accept` : null].filter(Boolean).join(', ');
   return (
     <Pressable
-      onPress={() => openList('/team', overdue ? 'overdue' : 'any')}
+      onPress={() => openList('team', overdue ? 'overdue' : 'any')}
       accessibilityRole="button"
       accessibilityLabel={`${name}: ${facts}`}
       accessibilityHint={overdue ? 'Opens overdue items in Team tasks' : 'Opens Team tasks'}

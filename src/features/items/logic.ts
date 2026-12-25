@@ -1,7 +1,8 @@
 import { TZDate } from '@date-fns/tz';
-import { addDays, addMinutes, format } from 'date-fns';
+import { addMinutes, format } from 'date-fns';
 
 import type { Permission } from '@/features/organisation/logic';
+import { dayKeyIn, formatIn } from '@/lib/zone';
 
 export const ITEM_TYPES = ['appointment', 'meeting', 'task'] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
@@ -101,6 +102,7 @@ export type Item = {
   doneUids: string[];
   rankBy: Record<string, number>;
   createdBy: string;
+  clientId: string | null;
   clientName: string | null;
   clientPhone: string | null;
   location: string | null;
@@ -125,6 +127,7 @@ export type ItemDraft = {
   memberUids: string[];
   visibility: Visibility;
   sharedWithUids: string[];
+  clientId: string | null;
   clientName: string;
   clientPhone: string;
   location: string;
@@ -145,7 +148,7 @@ export function hasEnd(type: ItemType): boolean {
 }
 
 export function hasClient(type: ItemType): boolean {
-  return type === 'appointment';
+  return type !== 'meeting';
 }
 
 function parseDate(date: string): [number, number, number] | null {
@@ -168,11 +171,11 @@ export function zoned(ms: number, timeZone: string): TZDate {
 }
 
 export function dateKey(ms: number, timeZone: string): string {
-  return format(zoned(ms, timeZone), 'yyyy-MM-dd');
+  return formatIn(ms, timeZone, 'yyyy-MM-dd');
 }
 
 export function timeKey(ms: number, timeZone: string): string {
-  return format(zoned(ms, timeZone), 'HH:mm');
+  return formatIn(ms, timeZone, 'HH:mm');
 }
 
 export function addMinutesToTime(time: string, minutes: number): string {
@@ -225,6 +228,7 @@ export function newDraft(options: {
     memberUids: [],
     visibility: 'team',
     sharedWithUids: [],
+    clientId: null,
     clientName: '',
     clientPhone: '',
     location: '',
@@ -258,6 +262,7 @@ export function itemToDraft(item: Item, timeZone: string): ItemDraft {
       item.visibility === 'people'
         ? item.viewerUids.filter((u) => u !== item.createdBy && !item.assigneeUids.includes(u))
         : [],
+    clientId: item.clientId,
     clientName: item.clientName ?? '',
     clientPhone: item.clientPhone ?? '',
     location: item.location ?? '',
@@ -364,6 +369,7 @@ export function draftToFields(
     acceptedUids,
     doneUids: (previous?.doneUids ?? []).filter((u) => acceptedUids.includes(u)),
     rankBy: rankAfter(previous?.rankBy ?? {}, acceptedUids),
+    clientId: hasClient(draft.type) && draft.clientName.trim() ? draft.clientId : null,
     clientName: hasClient(draft.type) ? optional(draft.clientName) : null,
     clientPhone: hasClient(draft.type) ? optional(draft.clientPhone) : null,
     location: draft.type === 'task' ? null : optional(draft.location),
@@ -423,9 +429,9 @@ export function rescheduleText(
   timeZone: string,
 ): string | null {
   if (before.startAt === after.startAt && before.endAt === after.endAt) return null;
-  const start = format(zoned(after.startAt, timeZone), 'EEE d MMM, h:mm a');
+  const start = formatIn(after.startAt, timeZone, 'EEE d MMM, h:mm a');
   if (after.type === 'task' || after.endAt == null) return `New due time: ${start}`;
-  return `New time: ${start} to ${format(zoned(after.endAt, timeZone), 'h:mm a')}`;
+  return `New time: ${start} to ${formatIn(after.endAt, timeZone, 'h:mm a')}`;
 }
 
 export function hasAccepted(item: Pick<Item, 'acceptedUids'>, uid: string): boolean {
@@ -541,22 +547,20 @@ export function canAssignOthers(permission: Permission | undefined): boolean {
 }
 
 export function formatWhen(item: Pick<Item, 'type' | 'startAt' | 'endAt'>, timeZone: string, now: number): string {
-  const start = zoned(item.startAt, timeZone);
   const day = dayLabel(item.startAt, timeZone, now);
-  const time = format(start, 'h:mm a');
+  const time = formatIn(item.startAt, timeZone, 'h:mm a');
   if (item.type === 'task') return `Due ${day}, ${time}`;
-  const end = item.endAt != null ? format(zoned(item.endAt, timeZone), 'h:mm a') : null;
+  const end = item.endAt != null ? formatIn(item.endAt, timeZone, 'h:mm a') : null;
   return end ? `${day}, ${time} – ${end}` : `${day}, ${time}`;
 }
 
 export function dayLabel(ms: number, timeZone: string, now: number): string {
   const key = dateKey(ms, timeZone);
-  const today = zoned(now, timeZone);
-  if (key === format(today, 'yyyy-MM-dd')) return 'Today';
-  if (key === format(addDays(today, 1), 'yyyy-MM-dd')) return 'Tomorrow';
-  if (key === format(addDays(today, -1), 'yyyy-MM-dd')) return 'Yesterday';
-  const sameYear = zoned(ms, timeZone).getFullYear() === today.getFullYear();
-  return format(zoned(ms, timeZone), sameYear ? 'EEE d MMM' : 'EEE d MMM yyyy');
+  if (key === dayKeyIn(now, timeZone)) return 'Today';
+  if (key === dayKeyIn(now, timeZone, 1)) return 'Tomorrow';
+  if (key === dayKeyIn(now, timeZone, -1)) return 'Yesterday';
+  const sameYear = key.slice(0, 4) === dateKey(now, timeZone).slice(0, 4);
+  return formatIn(ms, timeZone, sameYear ? 'EEE d MMM' : 'EEE d MMM yyyy');
 }
 
 export function formatDateLong(date: string): string {
@@ -653,11 +657,11 @@ export function describeChanges(
     parts.push(`priority ${priorityLabels[before.priority]} → ${priorityLabels[after.priority]}`);
   }
   if (before.startAt !== after.startAt || before.endAt !== after.endAt) {
-    const fmt = (ms: number) => format(zoned(ms, timeZone), 'd MMM h:mm a');
+    const fmt = (ms: number) => formatIn(ms, timeZone, 'd MMM h:mm a');
     parts.push(`time ${fmt(before.startAt)} → ${fmt(after.startAt)}`);
   }
   if (before.type !== after.type) parts.push(`type ${typeLabels[before.type]} → ${typeLabels[after.type]}`);
-  const detailKeys = ['notes', 'clientName', 'clientPhone', 'location'] as const;
+  const detailKeys = ['notes', 'clientId', 'clientName', 'clientPhone', 'location'] as const;
   if (detailKeys.some((k) => before[k] !== after[k])) parts.push('details updated');
   if (parts.length > 1 && action === 'status') action = 'edit';
   const summary = parts.length ? capitalise(parts.join('; ')) : 'No changes';
@@ -694,6 +698,7 @@ export function itemFieldsOf(item: Item): ItemFields {
     acceptedUids: item.acceptedUids,
     doneUids: item.doneUids,
     rankBy: item.rankBy,
+    clientId: item.clientId,
     clientName: item.clientName,
     clientPhone: item.clientPhone,
     location: item.location,

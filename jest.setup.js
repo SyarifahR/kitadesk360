@@ -50,7 +50,11 @@ jest.mock('expo-notifications', () => ({
 
 jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: jest.fn(() => Promise.resolve({ canceled: true, assets: null })),
+  launchCameraAsync: jest.fn(() => Promise.resolve({ canceled: true, assets: null })),
+  requestCameraPermissionsAsync: jest.fn(() => Promise.resolve({ granted: true, canAskAgain: true })),
 }));
+
+jest.mock('react-native-webview', () => ({ WebView: () => null }));
 
 jest.mock('expo-image-manipulator', () => ({
   SaveFormat: { JPEG: 'jpeg' },
@@ -96,6 +100,10 @@ jest.mock('react-native-reanimated', () => {
     useAnimatedReaction: () => undefined,
     useAnimatedStyle: () => ({}),
     useAnimatedScrollHandler: (handler) => (event) => handler.onScroll?.(event.nativeEvent),
+    useAnimatedRef: () => useRef(null),
+    useFrameCallback: () => ({ setActive: () => undefined, isActive: false }),
+    measure: () => null,
+    scrollTo: () => undefined,
     interpolate: (value) => value,
     Extrapolation: { CLAMP: 'clamp' },
     withTiming: (value) => value,

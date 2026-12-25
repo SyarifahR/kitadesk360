@@ -1,4 +1,3 @@
-import { format } from 'date-fns';
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -15,10 +14,10 @@ import {
   SecondaryButton,
 } from '@/components';
 import { Segmented, TYPE_OPTIONS } from '@/features/items/components/ItemFilters';
-import { zoned } from '@/features/items/logic';
 import { useMembers } from '@/features/organisation/useMembers';
 import { goBack } from '@/lib/navigation';
 import { useNow } from '@/lib/useNow';
+import { formatIn } from '@/lib/zone';
 import { useSession } from '@/store/session';
 import { makeStyles, spacing, useColors } from '@/theme';
 
@@ -128,7 +127,7 @@ export function HistoryScreen() {
               activity={a}
               uid={uid}
               actor={byUid.get(a.actorUid)}
-              when={a.createdAt == null ? 'Just now' : format(zoned(a.createdAt, timeZone), 'h:mm a')}
+              when={a.createdAt == null ? 'Just now' : formatIn(a.createdAt, timeZone, 'h:mm a')}
             />
           ))}
         </Card>

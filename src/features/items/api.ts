@@ -58,6 +58,7 @@ import {
 } from './model';
 
 const LIST_LIMIT = 300;
+const MONTH_LIMIT = 1000;
 const COMMENT_LIMIT = 100;
 const NOTICE_LIMIT = 30;
 const REMINDER_LIMIT = 200;
@@ -69,9 +70,10 @@ function db() {
   return getFirebase().db;
 }
 
-function toFirestore(fields: ItemFields) {
+function toFirestore({ clientId, ...fields }: ItemFields, clear = false) {
   return {
     ...fields,
+    ...(clientId || clear ? { clientId } : {}),
     startAt: Timestamp.fromMillis(fields.startAt),
     endAt: fields.endAt != null ? Timestamp.fromMillis(fields.endAt) : null,
   };
@@ -207,6 +209,26 @@ export function listenToClosedItems(
   onError: (error: unknown) => void,
 ): Unsubscribe {
   return listenMerged(orgId, uid, CLOSED_STATUSES, onChange, onError);
+}
+
+export function listenToDoneTeamItems(
+  orgId: string,
+  range: { start: number; end: number },
+  onChange: (items: Item[]) => void,
+  onError: (error: unknown) => void,
+): Unsubscribe {
+  return onSnapshot(
+    query(
+      collection(db(), ORGS, orgId, ITEMS),
+      where('visibility', '==', 'team'),
+      where('status', '==', 'done'),
+      where('startAt', '>=', Timestamp.fromMillis(range.start)),
+      where('startAt', '<', Timestamp.fromMillis(range.end)),
+      limit(MONTH_LIMIT),
+    ),
+    (snap) => onChange(parseList(snap.docs)),
+    onError,
+  );
 }
 
 export function listenToItem(
@@ -357,7 +379,7 @@ export async function updateItem(
 ): Promise<void> {
   await ensureCurrent(orgId, before, actorUid);
   const batch = writeBatch(db());
-  const { acceptedUids, rankBy, doneUids, ...rest } = toFirestore(fields);
+  const { acceptedUids, rankBy, doneUids, ...rest } = toFirestore(fields, before.clientId != null);
   const peopleChanged = !sameSet(fields.assigneeUids, before.assigneeUids);
   batch.update(doc(db(), ORGS, orgId, ITEMS, before.id), {
     ...rest,

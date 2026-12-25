@@ -86,6 +86,8 @@ const org: Organisation = {
   timeZone: 'Asia/Kuala_Lumpur',
   currency: 'MYR',
   workingHours: { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5] },
+  salesVisibility: 'team',
+  commissionRate: 0, leaderboard: false,
 };
 
 const request: JoinRequest = {
@@ -294,8 +296,26 @@ describe('OrganisationScreen', () => {
       timeZone: 'Asia/Kuala_Lumpur',
       currency: 'MYR',
       workingHours: { start: '08:30', end: '18:00', days: [1, 2, 3, 4, 5, 6] },
+      salesVisibility: 'team',
+      commissionRate: 0,
+      leaderboard: false,
     });
     expect(await screen.findByText('Settings saved.')).toBeTruthy();
+  });
+
+  it('lets the Owner limit sales numbers and set a commission rate', async () => {
+    inOrg('owner');
+    await render(<OrganisationScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Who can see sales numbers: Everyone in the team' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Only the person and Leaders' }));
+    await fireEvent.changeText(screen.getByLabelText('Commission rate (%)'), '150');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save settings' }));
+    expect(screen.getByText(/Enter a number from 0 to 100/)).toBeTruthy();
+    expect(updateOrganisation).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByLabelText('Commission rate (%)'), '2.5');
+    await fireEvent.press(screen.getByRole('switch', { name: 'Leaderboard' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save settings' }));
+    expect(updateOrganisation).toHaveBeenCalledWith(org, expect.objectContaining({ salesVisibility: 'leaders', commissionRate: 2.5, leaderboard: true }));
   });
 
   it('stops the Owner saving impossible hours', async () => {

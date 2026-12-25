@@ -1,6 +1,6 @@
-import { format } from 'date-fns';
 
-import { dayLabel, formatWhen, isDoneFor, zoned, type Item, type ItemType, type ReminderOffset } from '@/features/items/logic';
+import { dayLabel, formatWhen, isDoneFor, type Item, type ItemType, type ReminderOffset } from '@/features/items/logic';
+import { formatIn } from '@/lib/zone';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -64,12 +64,12 @@ export function relativeLabel(reminder: Pick<Reminder, 'type' | 'eventAt'>, now:
   if (minutes === 0) return task ? 'Due now' : 'Starts now';
   if (minutes < 0) return `${task ? 'Was due' : 'Started'} ${-minutes} min ago`;
   if (minutes < 60) return `${task ? 'Due' : 'Starts'} in ${minutes} min`;
-  const time = format(zoned(reminder.eventAt, timeZone), 'h:mm a');
+  const time = formatIn(reminder.eventAt, timeZone, 'h:mm a');
   return `${task ? 'Due' : 'Starts'} ${dayLabel(reminder.eventAt, timeZone, now).toLowerCase()}, ${time}`;
 }
 
 export function fireLabel(reminder: Pick<Reminder, 'fireAt'>, now: number, timeZone: string): string {
-  return `${dayLabel(reminder.fireAt, timeZone, now)}, ${format(zoned(reminder.fireAt, timeZone), 'h:mm a')}`;
+  return `${dayLabel(reminder.fireAt, timeZone, now)}, ${formatIn(reminder.fireAt, timeZone, 'h:mm a')}`;
 }
 
 export function fireAtOf(identifier: string): number | null {

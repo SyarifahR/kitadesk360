@@ -8,6 +8,7 @@ import {
   GradientHeader,
   HeaderIconButton,
   PrimaryButton,
+  SaveBar,
   Screen,
   TextField,
 } from '@/components';
@@ -68,9 +69,11 @@ export function CreateOrgScreen() {
           {ORG_DEFAULTS.workingHours.start} to {ORG_DEFAULTS.workingHours.end}, Monday to Friday. You can change these
           later in settings.
         </AppText>
+      </Card>
+      <SaveBar>
         <FormMessage message={formError} />
         <PrimaryButton label="Create organisation" icon="check" onPress={submit} loading={busy} />
-      </Card>
+      </SaveBar>
     </Screen>
   );
 }

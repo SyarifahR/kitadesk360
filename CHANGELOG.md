@@ -2,6 +2,37 @@
 
 All notable changes to KitaDesk360 are listed here.
 
+## 1.2.0
+
+### Sales
+- A new Sales button in the bottom bar, with KPIs, Deals, Claims and Clients.
+- The Owner chooses who can see sales numbers: everyone in the team (the default), or only the person and Leaders.
+
+### KPIs
+- Monthly targets for revenue, deals won, new leads, meetings held and follow-ups, with progress rings and an Achieved, On track or Behind label.
+- Progress is counted from deals and finished work, so nothing is entered twice.
+- Leaders set targets. Members can propose their own, and a Leader or the Owner agrees or turns them down.
+- An optional leaderboard, off until the Owner turns it on.
+
+### Deals
+- A board with six stages, from Lead to Won or Lost. Drag a deal to move it, or change the stage on its page.
+- Revenue won per month and per person, and a commission estimate that only the person, Leaders and the Owner can see.
+
+### Expense claims
+- Send a claim for petrol, toll, parking, meals or something else. Leaders and the Owner approve it, or reject it with a reason.
+- Scan a receipt to fill in the amount, date and shop. The photo is read on the device and never saved or uploaded.
+- Monthly totals for each person, and phone notifications for new claims and decisions.
+
+### Clients
+- A shared clients list with call and WhatsApp buttons, linked to appointments, tasks and deals.
+- Client names from older appointments can be added to the list in one go.
+
+### Improvements
+- My tasks and Team tasks are now one Tasks page with a switch.
+- Switching between tabs inside a page is much faster, especially on phones.
+- Save buttons stay visible at the bottom of every form.
+- The demo team now has sample clients, deals, targets and claims.
+
 ## 1.1.0
 
 ### Team chat

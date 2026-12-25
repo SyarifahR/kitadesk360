@@ -17,6 +17,7 @@ import {
   LinkText,
   MultiSelectField,
   PrimaryButton,
+  RoundAction,
   Screen,
   SecondaryButton,
   SelectField,
@@ -25,6 +26,7 @@ import {
 } from '@/components';
 import type { IconName, ScreenHandle } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
+import { useClient } from '@/features/clients/useClients';
 import { useMembers } from '@/features/organisation/useMembers';
 import { goBack } from '@/lib/navigation';
 import { useNow } from '@/lib/useNow';
@@ -92,6 +94,7 @@ export function ItemDetailScreen() {
   const now = useNow();
   const [item, setItem] = useState<Item | null | undefined>(undefined);
   const [loadError, setLoadError] = useState(false);
+  const { client } = useClient(org?.id ?? null, item?.clientId ?? null);
   const [message, setMessage] = useState<Message>(null);
   const [busyStatus, setBusyStatus] = useState<ItemStatus | null>(null);
   const [accepting, setAccepting] = useState(false);
@@ -228,8 +231,10 @@ export function ItemDetailScreen() {
   const displayName = (u: string) =>
     u === uid ? `${byUid.get(u)?.fullName ?? 'You'} (you)` : (byUid.get(u)?.fullName ?? 'Former team member');
   const creator = byUid.get(item.createdBy);
-  const call = item.clientPhone ? telUrl(item.clientPhone) : null;
-  const whatsapp = item.clientPhone ? whatsappUrl(item.clientPhone) : null;
+  const clientName = client?.name ?? item.clientName;
+  const clientPhone = client ? client.phone : item.clientPhone;
+  const call = clientPhone ? telUrl(clientPhone) : null;
+  const whatsapp = clientPhone ? whatsappUrl(clientPhone) : null;
   const declinedOnly = item.declinedUids.filter((u) => !item.assigneeUids.includes(u));
   const waiting = awaitingUids(item);
   const statusAllowed = canSetStatus(item, uid);
@@ -518,7 +523,7 @@ export function ItemDetailScreen() {
       </Card>
       <FormMessage message={message?.text ?? null} tone={message?.tone} />
 
-      {item.type === 'appointment' && (item.clientName || item.clientPhone) ? (
+      {clientName || clientPhone ? (
         <Card style={styles.pinCard}>
           <View style={styles.line}>
             <MaterialIcons name="person-outline" size={20} color={colors.textSecondary} aria-hidden />
@@ -527,14 +532,17 @@ export function ItemDetailScreen() {
                 Client
               </AppText>
               <AppText variant="label" numberOfLines={1}>
-                {item.clientName ?? item.clientPhone}
+                {clientName ?? clientPhone}
               </AppText>
-              {item.clientName && item.clientPhone ? (
+              {clientName && clientPhone ? (
                 <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
-                  {item.clientPhone}
+                  {clientPhone}
                 </AppText>
               ) : null}
             </View>
+            {client ? (
+              <RoundAction icon="open-in-new" label="Open client" onPress={() => router.push({ pathname: '/client/[id]', params: { id: client.id } })} />
+            ) : null}
             {call ? <RoundAction icon="call" label="Call" onPress={() => open(call)} /> : null}
             {whatsapp ? <RoundAction icon="chat" label="WhatsApp" onPress={() => open(whatsapp)} /> : null}
           </View>
@@ -622,23 +630,6 @@ function CommentsButton({ count, onPress }: { count: number; onPress: () => void
   );
 }
 
-function RoundAction({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
-  const colors = useColors();
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [
-        styles.round,
-        { borderColor: colors.primary, backgroundColor: pressed ? colors.primaryLight : colors.surface },
-      ]}
-    >
-      <MaterialIcons name={icon} size={20} color={colors.primary} aria-hidden />
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   card: {
     gap: spacing.md,
@@ -667,14 +658,6 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     gap: spacing.sm,
-  },
-  round: {
-    width: layout.minTouchTarget,
-    height: layout.minTouchTarget,
-    borderRadius: layout.minTouchTarget / 2,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   commentsButton: {
     width: layout.minTouchTarget,

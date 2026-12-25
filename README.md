@@ -1,6 +1,6 @@
 # KitaDesk360
 
-One shared workspace for a sales team. Everyone installs the app, joins their organisation with a code, and works from the same place: calendar, appointments, meetings, tasks, priorities, reminders, dashboards, team chat and announcements.
+One shared workspace for a sales team. Everyone installs the app, joins their organisation with a code, and works from the same place: calendar, tasks, reminders, team chat, KPIs, deals, expense claims, clients and dashboards.
 
 Built with React Native, Expo and Firebase for Android, the web (including iPhone Safari) and iOS from one TypeScript codebase.
 
@@ -16,6 +16,12 @@ No account needed for the demo: tap **Try as Head** to see the team as its Owner
 | :---: | :---: | :---: | :---: |
 | <img src="docs/screenshots/web-head-team-dashboard.png" width="200" alt="Team dashboard with the latest announcement, number tiles, open items per day this week and workload per person"> | <img src="docs/screenshots/web-head-calendar-week.png" width="200" alt="Week calendar with an hour grid and coloured appointments, meetings and tasks"> | <img src="docs/screenshots/web-head-team-tasks.png" width="200" alt="The whole team's open items grouped by person"> | <img src="docs/screenshots/web-head-history.png" width="200" alt="Change history showing who changed what and when"> |
 
+**Sales**
+
+| KPIs | Deals | Claims to approve | A scanned receipt |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/web-sales-kpis.png" width="200" alt="A person's monthly KPIs with progress rings and status labels"> | <img src="docs/screenshots/web-head-deals.png" width="200" alt="Team revenue for the month above a deals board with stages"> | <img src="docs/screenshots/web-head-claims.png" width="200" alt="Expense claims waiting for the Head's approval, with monthly totals below"> | <img src="docs/screenshots/web-sales-claim-scan.png" width="200" alt="New claim form filled in from a sample receipt"> |
+
 **As a Sales Executive**
 
 | My Day | My tasks | An appointment | Team chat |
@@ -28,7 +34,7 @@ No account needed for the demo: tap **Try as Head** to see the team as its Owner
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/web-dark-sign-in.png" width="200" alt="Sign-in screen with two demo buttons in the dark theme"> | <img src="docs/screenshots/web-dark-my-day.png" width="200" alt="My Day in the dark theme"> | <img src="docs/screenshots/web-dark-calendar-month.png" width="200" alt="Month calendar in the dark theme with the chosen day's items below"> |
 
-## Features in v1.1.0
+## Features in v1.2.0
 
 ### Team
 - **Accounts.** Sign up with a unique username, email verification, password reset and an optional profile photo.
@@ -44,6 +50,13 @@ No account needed for the demo: tap **Try as Head** to see the team as its Owner
 - **Comments.** A small chat on each item for the people involved, with @mentions. A button beside the item's name shows new comments and jumps to them.
 - **Client shortcuts.** Tap to call or open WhatsApp from an appointment.
 
+### Sales
+- **KPIs.** Monthly targets for revenue, deals won, new leads, meetings and follow-ups. The app counts progress from deals and finished work. Leaders set the targets, and members can propose their own.
+- **Deals.** A board from Lead to Won or Lost, with drag between stages, revenue per person and a private commission estimate.
+- **Expense claims.** Scan a receipt to fill in the amount and date, then send the claim for approval. Photos are read on the device and never uploaded.
+- **Clients.** A shared list linked to appointments, tasks and deals, with call and WhatsApp buttons.
+- **Privacy.** The Owner decides whether the whole team sees the sales numbers. Commission and claims are always private to the person, Leaders and the Owner.
+
 ### Talk
 - **Team channel.** One chat for the whole team, with @mentions and unread counts.
 - **Direct messages.** Private chats between two people, with "Seen". Nobody else can read them, not even the Owner.
@@ -52,7 +65,7 @@ No account needed for the demo: tap **Try as Head** to see the team as its Owner
 ### Time
 - **Calendar.** Day, week and month views. Tap a time to add something, or drag an item to move it, with undo.
 - **Reminders.** Personal phone notifications from the start time up to 1 day before. They follow every change to the item.
-- **Notifications.** Chat messages, announcements, comments, mentions, requests, answers and time changes reach your phone. Each person chooses what they get, sets quiet hours, and can hide names and messages. Tapping a notification opens the right chat, announcement or comment.
+- **Notifications.** Chat messages, announcements, comments, mentions, requests, answers, claims and time changes reach your phone. Each person chooses what they get, sets quiet hours, and can hide names and messages. Tapping a notification opens the right chat, announcement or comment.
 
 ### Overview
 - **Dashboards.** "My Day" for your own work, and "Team" for workload, overdue items and what is coming up.
@@ -63,7 +76,6 @@ No account needed for the demo: tap **Try as Head** to see the team as its Owner
 
 | Version | Scope |
 | --- | --- |
-| v1.2 | KPIs, deal pipeline, commission estimate, expense claims and clients |
 | v1.3 | A read-only MCP server, so an AI assistant can answer questions about the team |
 
 Chat is text only, so the app can stay on free services.
@@ -79,6 +91,7 @@ Chat is text only, so the app can stay on free services.
 | Dates | date-fns with time zone support |
 | Drag and animation | React Native Gesture Handler, Reanimated and Keyboard Controller |
 | Notifications | expo-notifications (local and push) with the free Expo Push Service |
+| Receipt reading | Tesseract.js, on the device |
 | Design | Own design system: colour tokens, Barlow font, no UI kit |
 | Testing | Jest with React Native Testing Library, and Firestore rules tests on the Firebase emulator |
 | Quality | ESLint (Expo config) and `tsc --noEmit`, both with no errors |
@@ -92,6 +105,8 @@ Chat is text only, so the app can stay on free services.
 - **Reminders sync by comparison.** The app works out which reminders should exist, compares them with what the phone has scheduled, and fixes the difference.
 - **Personal order is cheap.** Dragging a row saves one number on one item, not the whole list.
 - **Unread counts without reading messages.** Each chat keeps a running total, and each person keeps the number they have read. The difference is the unread count.
+- **KPIs have no totals to keep in step.** Progress is worked out from the month's deals and finished items each time, so it can't drift from the real work.
+- **Receipts stay on the device.** The text reader runs in the browser or inside a hidden web page on phones, and small tested functions find the total, date and shop.
 - **Few database reads.** Screens listen only to what they show, and history loads in pages.
 
 ### Firestore structure
@@ -101,13 +116,17 @@ kitadesk_users/{uid}                     profile
   reminders/{itemId}                     my reminders, private to me
 kitadesk_usernames/{username}            keeps usernames unique
 kitadesk_joinCodes/{code}                finds an organisation from its code
-kitadesk_orgs/{orgId}                    name, time zone, currency, working hours
+kitadesk_orgs/{orgId}                    name, time zone, currency, working hours, sales settings
   members/{uid}                          name, job title and role
   joinRequests/{uid}                     pending, approved or rejected
   items/{itemId}                         appointments, meetings and tasks
     comments/{commentId}                 chat between the people involved
   notices/{noticeId}                     in-app notices for one person
   notifySettings/{uid}                   what each person wants on their phone
+  clients/{clientId}                     shared clients list
+  deals/{dealId}                         deals with value, stage and person in charge
+  kpiTargets/{uid}_{month}               monthly targets and proposals
+  claims/{claimId}                       expense claims, private to the person and Leaders
   channels/{channelId}                   team channel and direct messages, with a running total
     messages/{messageId}                 chat messages
     reads/{uid}                          how far each person has read the team channel
@@ -121,8 +140,9 @@ kitadesk_orgs/{orgId}                    name, time zone, currency, working hour
 You need [Node.js](https://nodejs.org) (LTS) and a free [Firebase](https://firebase.google.com) project.
 
 1. In Firebase, turn on **Authentication** with Email/Password, create a **Firestore** database, and publish [`rules-tests/kitadesk.rules`](rules-tests/kitadesk.rules) as its rules.
-2. Add a web app in the Firebase project settings to get its configuration values.
-3. Install the project and fill in your values:
+2. In **Firestore → Indexes**, add a composite index on the collection `items` with `status`, `visibility` and `startAt`, all ascending. The KPIs page needs it.
+3. Add a web app in the Firebase project settings to get its configuration values.
+4. Install the project and fill in your values:
 
 ```bash
 git clone https://github.com/SyarifahR/kitadesk360.git
@@ -140,7 +160,7 @@ Press **w** to open it in the browser, or scan the QR code with [Expo Go](https:
 npm run seed
 ```
 
-Creates the demo organisation, or resets it: one Owner, one Leader, three Members, about two weeks of work, and sample chats and announcements. It fills in any empty demo logins in `.env`, and only ever uses made-up email addresses. The two demo logins are part of the app on purpose, so anyone can try it.
+Creates the demo organisation, or resets it: one Owner, one Leader, three Members, about two weeks of work, and sample chats, announcements, clients, deals, targets and claims. It fills in any empty demo logins in `.env`, and only ever uses made-up email addresses. The two demo logins are part of the app on purpose, so anyone can try it.
 
 ### Tests and checks
 
@@ -174,6 +194,7 @@ npx eas-cli build --platform android --profile preview
 - **iOS** is supported in the code but untested: building it needs a Mac and an Apple Developer account.
 - **Web reminders** show as a banner while the app is open. Browsers can't schedule them for closed tabs.
 - **Phone reminders** pick up a change made by a teammate the next time you open the app, even though the notification about the change arrives straight away.
+- **Receipt reading** needs the internet the first time, to download the reader. Faded or creased receipts may need correcting by hand.
 - **One organisation per person** in this version.
 
 ## Project structure

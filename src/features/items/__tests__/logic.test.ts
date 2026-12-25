@@ -78,6 +78,7 @@ const baseItem: Item = {
   picUid: 'u1',
   doneUids: [],
   clientName: 'Encik Ali',
+  clientId: null,
   clientPhone: '012-345 6789',
   location: 'PJ',
   sortOrder: 0,
@@ -138,11 +139,12 @@ describe('drafts', () => {
   });
 
   it('drops fields that do not apply to the type', () => {
-    const fields = draftToFields(draft({ type: 'task', clientName: 'A', location: 'B' }), KL, 5, 'u1');
-    expect(fields).toMatchObject({ endAt: null, clientName: null, location: null });
+    const fields = draftToFields(draft({ type: 'task', clientId: 'c1', clientName: 'A', location: 'B' }), KL, 5, 'u1');
+    expect(fields).toMatchObject({ endAt: null, clientId: 'c1', clientName: 'A', location: null });
+    expect(draftToFields(draft({ clientId: 'c1', clientName: ' ' }), KL, 5, 'u1').clientId).toBeNull();
     expect(fields).not.toHaveProperty('reminderOffsets');
-    const meeting = draftToFields(draft({ type: 'meeting', clientName: 'A', picUid: 'u2', memberUids: ['u3', 'u3', 'u2'] }), KL, 5, 'u1');
-    expect(meeting).toMatchObject({ clientName: null, picUid: 'u2', assigneeUids: ['u2', 'u3'], acceptedUids: [], doneUids: [] });
+    const meeting = draftToFields(draft({ type: 'meeting', clientId: 'c1', clientName: 'A', picUid: 'u2', memberUids: ['u3', 'u3', 'u2'] }), KL, 5, 'u1');
+    expect(meeting).toMatchObject({ clientId: null, clientName: null, picUid: 'u2', assigneeUids: ['u2', 'u3'], acceptedUids: [], doneUids: [] });
   });
 
   it('validates the draft', () => {

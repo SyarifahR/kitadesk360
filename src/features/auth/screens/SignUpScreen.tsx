@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { AppText, Card, FormMessage, GradientHeader, PrimaryButton, Screen, TextButton, TextField } from '@/components';
+import { AppText, Card, FormMessage, GradientHeader, PrimaryButton, SaveBar, Screen, TextButton, TextField } from '@/components';
 import { useSession } from '@/store/session';
 import { spacing, useColors } from '@/theme';
 
@@ -41,7 +41,10 @@ export function SignUpScreen() {
       password: validatePassword(password) ?? undefined,
     };
     setErrors(next);
-    if (hasErrors(next)) return;
+    if (hasErrors(next)) {
+      setFormError('Please fix the highlighted fields.');
+      return;
+    }
 
     setBusy(true);
     setFormError(null);
@@ -102,8 +105,6 @@ export function SignUpScreen() {
           error={errors.password}
         />
         <ProfileFields draft={draft} errors={errors} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />
-        <FormMessage message={formError} />
-        <PrimaryButton label="Create account" onPress={submit} loading={busy} />
         <AppText variant="caption" color={colors.textSecondary} align="center">
           We will email you a link to verify your address. If it is not in your inbox, check your spam folder.
         </AppText>
@@ -115,6 +116,10 @@ export function SignUpScreen() {
         </AppText>
         <TextButton label="Sign in" onPress={backToSignIn} />
       </View>
+      <SaveBar>
+        <FormMessage message={formError} />
+        <PrimaryButton label="Create account" onPress={submit} loading={busy} />
+      </SaveBar>
     </Screen>
   );
 }

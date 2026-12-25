@@ -1,10 +1,10 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import { format } from 'date-fns';
 import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { AppText, AvatarStack } from '@/components';
 import type { Member } from '@/features/organisation/model';
+import { formatIn } from '@/lib/zone';
 import { layout, makeStyles, spacing, typeTone, useColors } from '@/theme';
 
 import {
@@ -14,7 +14,6 @@ import {
   statusLabels,
   typeIcons,
   typeLabels,
-  zoned,
   type Item,
 } from '../logic';
 import { isRanked } from '../ranking';
@@ -45,9 +44,9 @@ const statusIcon = {
 } as const;
 
 export function timeOnly(item: Pick<Item, 'type' | 'startAt' | 'endAt'>, timeZone: string): string {
-  const start = format(zoned(item.startAt, timeZone), 'h:mm a');
+  const start = formatIn(item.startAt, timeZone, 'h:mm a');
   if (item.type === 'task') return `Due ${start}`;
-  return item.endAt != null ? `${start} – ${format(zoned(item.endAt, timeZone), 'h:mm a')}` : start;
+  return item.endAt != null ? `${start} – ${formatIn(item.endAt, timeZone, 'h:mm a')}` : start;
 }
 
 export function ItemRow({ item, timeZone, now, byUid, showDate, showPeople, canToggle, busy, onPress, onToggleDone, onMenu, trailing, showRanked, note, noteWarning }: Props) {
@@ -57,7 +56,7 @@ export function ItemRow({ item, timeZone, now, byUid, showDate, showPeople, canT
   const overdue = isOverdue(item, now);
   const closed = item.status === 'done' || item.status === 'cancelled';
   const when = showDate ? formatWhen(item, timeZone, now) : timeOnly(item, timeZone);
-  const place = item.type === 'appointment' ? [item.clientName, item.location].filter(Boolean).join(' · ') : item.location;
+  const place = [item.clientName, item.location].filter(Boolean).join(' · ');
   const flagged = item.priority === 'urgent' || item.priority === 'high';
   const flagColor = item.priority === 'urgent' ? colors.errorText : colors.warningText;
   const people = item.assigneeUids.map((u) => ({ uid: u, name: byUid.get(u)?.fullName ?? '?', photo: byUid.get(u)?.photo }));

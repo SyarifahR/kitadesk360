@@ -1,5 +1,4 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import { format } from 'date-fns';
 import { router } from 'expo-router';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -9,10 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText, Avatar, TextButton } from '@/components';
 import { noticeVerbs } from '@/features/notifications/logic';
 import { useMembers } from '@/features/organisation/useMembers';
+import { formatIn } from '@/lib/zone';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { deleteNotices, listenToAllMyNotices, markNoticesRead } from '../api';
-import { dayLabel, itemLink, zoned } from '../logic';
+import { dayLabel, itemLink } from '../logic';
 import type { Notice } from '../model';
 import { noticeIcons, noticeQuoted } from './NoticesCard';
 
@@ -125,7 +125,7 @@ export function NoticesDrawer({ visible, orgId, uid, timeZone, now, onClose }: P
           {(notices ?? []).map((n, index) => {
             const from = byUid.get(n.fromUid);
             const name = from?.fullName ?? 'A teammate';
-            const when = n.createdAt ? `${dayLabel(n.createdAt, timeZone, now)}, ${format(zoned(n.createdAt, timeZone), 'h:mm a')}` : 'Just now';
+            const when = n.createdAt ? `${dayLabel(n.createdAt, timeZone, now)}, ${formatIn(n.createdAt, timeZone, 'h:mm a')}` : 'Just now';
             return (
               <Fragment key={n.id}>
                 {index > 0 ? <View style={styles.divider} /> : null}

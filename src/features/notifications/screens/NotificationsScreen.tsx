@@ -198,13 +198,13 @@ export function NotificationsScreen() {
             </AppText>
             <SwitchRow
               title="New requests"
-              subtitle="Someone asks you to take on an item."
+              subtitle="Someone asks you to take on an item, or sends a claim to approve."
               value={settings.assignments}
               onChange={(assignments) => void change({ assignments })}
             />
             <SwitchRow
               title="Answers to my requests"
-              subtitle="Someone accepts, or sends feedback first."
+              subtitle="Someone accepts, sends feedback first, or answers your claim."
               value={settings.answers}
               onChange={(answers) => void change({ answers })}
             />

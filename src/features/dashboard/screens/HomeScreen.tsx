@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 
-import { FormMessage, GradientHeader, HeaderIconButton, Screen } from '@/components';
+import { FormMessage, GradientHeader, HeaderIconButton, Screen, TabPanel } from '@/components';
 import { AnnouncementsCard } from '@/features/announcements/components/AnnouncementsCard';
 import { VerifyEmailBanner } from '@/features/auth/components/VerifyEmailBanner';
 import { firstName } from '@/features/auth/logic';
@@ -14,6 +14,7 @@ import { useMembers } from '@/features/organisation/useMembers';
 import { useNow } from '@/lib/useNow';
 import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
+import { layout, makeStyles } from '@/theme';
 
 import { MyDayView } from '../components/MyDayView';
 import { TeamView } from '../components/TeamView';
@@ -26,6 +27,7 @@ const TABS: { value: Tab; label: string }[] = [
 ];
 
 export function HomeScreen() {
+  const styles = useStyles();
   const org = useSession((s) => s.org);
   const member = useSession((s) => s.member);
   const profile = useSession((s) => s.profile);
@@ -60,14 +62,19 @@ export function HomeScreen() {
       {canApproveRequests(member.permission) ? <JoinRequestsCard orgId={org.id} approverUid={profile.uid} hideWhenEmpty /> : null}
       <AnnouncementsCard member={member} byUid={byUid} now={now} timeZone={org.timeZone} />
       <FormMessage message={error ? 'Could not load your items. Check your connection.' : null} />
-      {tab === 'mine' ? (
-        <>
-          <NoticesCard orgId={org.id} uid={profile.uid} />
-          <MyDayView {...shared} />
-        </>
-      ) : (
+      <TabPanel active={tab === 'mine'} style={styles.panel}>
+        <NoticesCard orgId={org.id} uid={profile.uid} />
+        <MyDayView {...shared} />
+      </TabPanel>
+      <TabPanel active={tab === 'team'} style={styles.panel}>
         <TeamView {...shared} members={members} />
-      )}
+      </TabPanel>
     </Screen>
   );
 }
+
+const useStyles = makeStyles(() => ({
+  panel: {
+    gap: layout.cardGap,
+  },
+}));

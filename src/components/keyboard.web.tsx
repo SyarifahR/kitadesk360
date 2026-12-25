@@ -5,6 +5,10 @@ export function KeyboardProvider({ children }: { children: ReactNode }) {
   return children;
 }
 
+export function KeyboardStick({ children }: { children: ReactNode }) {
+  return children;
+}
+
 type Props = { style?: StyleProp<ViewStyle>; children: ReactNode };
 
 export function KeyboardLift({ style, children }: Props) {

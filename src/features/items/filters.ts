@@ -1,5 +1,4 @@
-import { TZDate } from '@date-fns/tz';
-import { addDays, endOfWeek, format } from 'date-fns';
+import { dayKeyIn, dayStartIn, weekdayIn } from '@/lib/zone';
 
 import {
   compareByTime,
@@ -40,21 +39,15 @@ export function activeFilterCount(filters: ItemFilters): number {
   return (filters.type === 'all' ? 0 : 1) + (filters.when === 'any' ? 0 : 1);
 }
 
-function dayStart(ms: number, timeZone: string): number {
-  const local = new TZDate(ms, timeZone);
-  return new TZDate(local.getFullYear(), local.getMonth(), local.getDate(), 0, 0, 0, timeZone).getTime();
-}
-
 export function weekEnd(now: number, timeZone: string): number {
-  const end = endOfWeek(new TZDate(now, timeZone), { weekStartsOn: 1 });
-  return dayStart(end.getTime(), timeZone) + 24 * 60 * 60 * 1000;
+  return dayStartIn(now, timeZone, 7 - ((weekdayIn(now, timeZone) + 6) % 7));
 }
 
 export function matchesWhen(item: Item, when: WhenFilter, now: number, timeZone: string): boolean {
   if (when === 'any') return true;
   if (when === 'overdue') return isOverdue(item, now);
-  const today = dayStart(now, timeZone);
-  const tomorrow = dayStart(addDays(new TZDate(now, timeZone), 1).getTime(), timeZone);
+  const today = dayStartIn(now, timeZone);
+  const tomorrow = dayStartIn(now, timeZone, 1);
   if (when === 'today') return item.startAt >= today && item.startAt < tomorrow;
   if (when === 'week') return item.startAt >= today && item.startAt < weekEnd(now, timeZone);
   if (when === 'next7') return item.startAt >= now && item.startAt < now + 7 * 24 * 60 * 60 * 1000;
@@ -108,7 +101,7 @@ function dateBucket(item: Item, options: GroupOptions): { key: string; title: st
   if (isOverdue(item, now)) return { key: 'overdue', title: 'Overdue', rank: 0 };
   const key = dateKey(item.startAt, timeZone);
   if (key === dateKey(now, timeZone)) return { key: 'today', title: 'Today', rank: 1 };
-  if (key === format(addDays(new TZDate(now, timeZone), 1), 'yyyy-MM-dd')) return { key: 'tomorrow', title: 'Tomorrow', rank: 2 };
+  if (key === dayKeyIn(now, timeZone, 1)) return { key: 'tomorrow', title: 'Tomorrow', rank: 2 };
   if (item.startAt < weekEnd(now, timeZone)) return { key: 'week', title: 'Later this week', rank: 3 };
   if (item.startAt < now) return { key: 'earlier', title: 'Earlier', rank: 0.5 };
   return { key: 'later', title: 'Later', rank: 4 };

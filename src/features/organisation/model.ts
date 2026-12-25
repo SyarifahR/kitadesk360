@@ -6,6 +6,8 @@ export const ORG_SCHEMA_VERSION = 1;
 
 export type WorkingHours = { start: string; end: string; days: number[] };
 
+export type SalesVisibility = 'team' | 'leaders';
+
 export type Organisation = {
   id: string;
   name: string;
@@ -14,6 +16,9 @@ export type Organisation = {
   timeZone: string;
   currency: string;
   workingHours: WorkingHours;
+  salesVisibility: SalesVisibility;
+  commissionRate: number;
+  leaderboard: boolean;
 };
 
 export type Member = {
@@ -81,6 +86,9 @@ export function parseOrganisation(id: string, data: Data): Organisation | null {
     timeZone: isString(timeZone) ? timeZone : 'Asia/Kuala_Lumpur',
     currency: isString(currency) ? currency : 'MYR',
     workingHours: parseWorkingHours(workingHours),
+    salesVisibility: data.salesVisibility === 'leaders' ? 'leaders' : 'team',
+    commissionRate: typeof data.commissionRate === 'number' && data.commissionRate > 0 ? Math.min(100, data.commissionRate) : 0,
+    leaderboard: data.leaderboard === true,
   };
 }
 

@@ -3,7 +3,11 @@ import { addDays, addMinutes, format, getDay } from 'date-fns';
 import { toInstant, zoned, type ItemFields } from '@/features/items/logic';
 import { RANK_BASE } from '@/features/items/ranking';
 
-import type { DemoItem, PersonKey } from './data';
+import type { ClaimFields } from '@/features/claims/logic';
+import { isClosed, type DealFields } from '@/features/deals/logic';
+import type { Numbers } from '@/features/kpi/logic';
+
+import { DEMO_CLIENTS, type DemoClaim, type DemoDeal, type DemoGoals, type DemoItem, type PersonKey } from './data';
 
 export type Uids = Record<PersonKey, string>;
 
@@ -33,7 +37,7 @@ export function acceptersOf(item: DemoItem): PersonKey[] {
   return assigneesOf(item).filter((p) => p !== item.by && !(item.waiting ?? []).includes(p));
 }
 
-export function newItemFields(item: DemoItem, uids: Uids, now: number, timeZone: string): ItemFields {
+export function newItemFields(item: DemoItem, uids: Uids, now: number, timeZone: string, clientId: string | null = null): ItemFields {
   const startAt = toInstant(workdayKey(now, item.day, timeZone), item.start, timeZone);
   if (startAt == null) throw new Error(`Bad date or time in the demo item "${item.key}"`);
   const people = assigneesOf(item);
@@ -54,11 +58,43 @@ export function newItemFields(item: DemoItem, uids: Uids, now: number, timeZone:
     acceptedUids: people.includes(item.by) ? [uids[item.by]] : [],
     doneUids: [],
     rankBy: {},
+    clientId,
     clientName: item.client ?? null,
     clientPhone: item.phone ?? null,
     location: item.location ?? null,
     sortOrder: 0,
   };
+}
+
+export function newDealFields(deal: DemoDeal, uids: Uids, now: number, timeZone: string, clientId: string | null): DealFields {
+  const day = workdayKey(now, deal.day, timeZone);
+  const closed = isClosed(deal.stage);
+  return {
+    name: deal.name,
+    clientId,
+    clientName: DEMO_CLIENTS.find((c) => c.phone === deal.phone)?.name ?? null,
+    value: Math.round(deal.ringgit * 100),
+    stage: deal.stage,
+    expectedOn: closed ? null : day,
+    ownerUid: uids[deal.by],
+    notes: deal.notes ?? '',
+    closedAt: closed ? toInstant(day, '12:00', timeZone) : null,
+  };
+}
+
+export function newClaimFields(claim: DemoClaim, now: number, timeZone: string, clientId: string | null): ClaimFields {
+  return {
+    category: claim.category,
+    amount: Math.round(claim.ringgit * 100),
+    day: workdayKey(now, claim.day, timeZone),
+    clientId,
+    clientName: DEMO_CLIENTS.find((c) => c.phone === claim.phone)?.name ?? null,
+    notes: claim.notes,
+  };
+}
+
+export function newGoals({ ringgit, ...counts }: DemoGoals): Numbers {
+  return { revenue: Math.round(ringgit * 100), ...counts };
 }
 
 export function rankValue(position: number): number {

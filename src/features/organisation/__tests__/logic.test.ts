@@ -139,6 +139,9 @@ describe('parsers', () => {
       timeZone: 'Asia/Kuala_Lumpur',
       currency: 'MYR',
       workingHours: { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5] },
+      salesVisibility: 'team',
+      commissionRate: 0,
+      leaderboard: false,
     });
     expect(parseOrganisation('o1', { name: 'Acme' })).toBeNull();
     expect(parseOrganisation('o1', undefined)).toBeNull();

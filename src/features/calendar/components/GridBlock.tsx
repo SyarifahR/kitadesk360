@@ -1,4 +1,3 @@
-import { format } from 'date-fns';
 import { useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture, type PanGestureConfig } from 'react-native-gesture-handler';
@@ -6,8 +5,9 @@ import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanima
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { AppText } from '@/components';
-import { statusLabels, typeLabels, zoned } from '@/features/items/logic';
+import { statusLabels, typeLabels } from '@/features/items/logic';
 import { dragStart } from '@/lib/dragStart';
+import { formatIn } from '@/lib/zone';
 import { makeStyles, typeTone, useColors } from '@/theme';
 
 import type { DayBlock } from '../logic';
@@ -37,8 +37,8 @@ export function GridBlock({ block, timeZone, compact, hourHeight, who, draggable
   const tone = typeTone(colors, item.type);
   const closed = item.status === 'done' || item.status === 'cancelled';
   const height = ((end - start) / 60) * hourHeight - 2;
-  const from = format(zoned(item.startAt, timeZone), 'h:mm a');
-  const time = `${from}${item.endAt ? ` – ${format(zoned(item.endAt, timeZone), 'h:mm a')}` : ''}`;
+  const from = formatIn(item.startAt, timeZone, 'h:mm a');
+  const time = `${from}${item.endAt ? ` – ${formatIn(item.endAt, timeZone, 'h:mm a')}` : ''}`;
   const lines = Math.max(1, Math.floor((height - 4) / (compact ? 12 : 16)));
 
   const begin = () => {

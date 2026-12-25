@@ -13,12 +13,16 @@ import {
   GradientHeader,
   HeaderIconButton,
   PrimaryButton,
+  SaveBar,
   Screen,
   TimeField,
   TextButton,
   TextField,
 } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
+import { loadClient } from '@/features/clients/api';
+import { ClientField } from '@/features/clients/components/ClientField';
+import type { Client } from '@/features/clients/logic';
 import { PeopleField } from '@/features/organisation/components/PeopleField';
 import { useMembers } from '@/features/organisation/useMembers';
 import { goBack } from '@/lib/navigation';
@@ -80,13 +84,27 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 
 export function ItemFormScreen({ mode }: { mode: Mode }) {
   const colors = useColors();
-  const params = useLocalSearchParams<{ id?: string; from?: string; type?: string; date?: string; time?: string }>();
+  const params = useLocalSearchParams<{ id?: string; from?: string; type?: string; date?: string; time?: string; client?: string }>();
   const org = useSession((s) => s.org);
   const member = useSession((s) => s.member);
   const uid = useSession((s) => s.user?.uid ?? null);
   const sourceId = mode === 'edit' ? firstParam(params.id) : firstParam(params.from);
   const [source, setSource] = useState<Item | null | undefined>(sourceId ? undefined : null);
+  const clientId = mode === 'new' ? firstParam(params.client) : undefined;
+  const [client, setClient] = useState<Client | null | undefined>(clientId ? undefined : null);
   const [openedAt] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!org || !clientId) return undefined;
+    let current = true;
+    loadClient(org.id, clientId).then(
+      (found) => current && setClient(found),
+      () => current && setClient(null),
+    );
+    return () => {
+      current = false;
+    };
+  }, [org, clientId]);
 
   useEffect(() => {
     if (!org || !sourceId) return undefined;
@@ -115,7 +133,7 @@ export function ItemFormScreen({ mode }: { mode: Mode }) {
     />
   );
 
-  if (source === undefined) {
+  if (source === undefined || client === undefined) {
     return (
       <Screen header={header}>
         <ActivityIndicator color={colors.primary} size="large" accessibilityLabel="Loading item" />
@@ -158,14 +176,17 @@ export function ItemFormScreen({ mode }: { mode: Mode }) {
             ...duplicateDraft(source, org.timeZone),
             ...(canAssignOthers(member.permission) ? {} : { picUid: uid }),
           }
-        : newDraft({
-            type: ITEM_TYPES.includes(requestedType as ItemType) ? (requestedType as ItemType) : 'task',
-            now: openedAt,
-            timeZone: org.timeZone,
-            picUid: uid,
-            date: firstParam(params.date),
-            time: firstParam(params.time),
-          });
+        : {
+            ...newDraft({
+              type: ITEM_TYPES.includes(requestedType as ItemType) ? (requestedType as ItemType) : 'task',
+              now: openedAt,
+              timeZone: org.timeZone,
+              picUid: uid,
+              date: firstParam(params.date),
+              time: firstParam(params.time),
+            }),
+            ...(client ? { clientId: client.id, clientName: client.name, clientPhone: client.phone ?? '' } : {}),
+          };
 
   return (
     <Screen header={header}>
@@ -207,6 +228,7 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
   const [today] = useState(() => dateKey(Date.now(), timeZone));
 
   const set = <K extends keyof ItemDraft>(key: K, value: ItemDraft[K]) => {
+    setMessage(null);
     setDraft((d) => ({ ...d, [key]: value }));
     setErrors((e) => ({ ...e, [key]: undefined }));
   };
@@ -447,29 +469,21 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
         ) : null}
       </Card>
 
-      {hasClient(draft.type) || draft.type === 'meeting' ? (
-        <Card style={styles.card}>
-          {hasClient(draft.type) ? (
-            <>
-              <TextField
-                label="Client name"
-                value={draft.clientName}
-                onChangeText={(v) => set('clientName', v)}
-                error={errors.clientName}
-                maxLength={ITEM_LIMITS.clientName}
-                autoCapitalize="words"
-              />
-              <TextField
-                label="Client phone"
-                value={draft.clientPhone}
-                onChangeText={(v) => set('clientPhone', v)}
-                error={errors.clientPhone}
-                helper="Used for the Call and WhatsApp buttons, e.g. 012-345 6789."
-                maxLength={ITEM_LIMITS.clientPhone}
-                keyboardType="phone-pad"
-              />
-            </>
-          ) : null}
+      <Card style={styles.card}>
+        {hasClient(draft.type) ? (
+          <ClientField
+            orgId={orgId}
+            uid={uid}
+            value={draft}
+            onChange={(picked) => {
+              setDraft((d) => ({ ...d, ...picked }));
+              setErrors((e) => ({ ...e, clientName: undefined, clientPhone: undefined }));
+            }}
+            nameError={errors.clientName}
+            phoneError={errors.clientPhone}
+          />
+        ) : null}
+        {draft.type === 'task' ? null : (
           <TextField
             label="Location"
             value={draft.location}
@@ -478,8 +492,8 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
             maxLength={ITEM_LIMITS.location}
             placeholder={draft.type === 'meeting' ? 'e.g. Meeting room 2 or Google Meet' : 'e.g. Client office, Petaling Jaya'}
           />
-        </Card>
-      ) : null}
+        )}
+      </Card>
 
       <Card style={styles.card}>
         <TextField
@@ -512,9 +526,13 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
         ) : null}
       </Card>
 
-      <FormMessage message={message} />
-      <PrimaryButton label={mode === 'edit' ? 'Save changes' : 'Save'} icon="check" onPress={save} loading={saving} />
-      <TextButton label="Cancel" onPress={() => goBack('/items')} disabled={saving} />
+      <SaveBar>
+        <FormMessage message={message} />
+        <View style={styles.saveRow}>
+          <TextButton label="Cancel" onPress={() => goBack('/items')} disabled={saving} style={styles.cancel} />
+          <PrimaryButton label={mode === 'edit' ? 'Save changes' : 'Save'} icon="check" onPress={save} loading={saving} style={styles.saveButton} />
+        </View>
+      </SaveBar>
     </>
   );
 }
@@ -522,6 +540,17 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
 const useStyles = makeStyles((colors) => ({
   card: {
     gap: spacing.lg,
+  },
+  saveRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  cancel: {
+    alignSelf: 'center',
+  },
+  saveButton: {
+    flex: 1,
   },
   group: {
     gap: spacing.sm,

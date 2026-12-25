@@ -157,6 +157,23 @@ describe('chat and announcements on the phone', () => {
     expect(JSON.stringify([secret.title, secret.body])).not.toMatch(/Aisha|Lunch/);
   });
 
+  it('sends claims by the switches for requests and answers, and opens the claim', () => {
+    const one = (patch: Partial<NotifySettings>, topic: 'claimSent' | 'claimAnswer') =>
+      buildBroadcast(
+        { topic, toUids: ['u'], mentions: [], title: 'sent a claim', text: 'Petrol, RM 70', claim: 'c1' },
+        () => ({ settings: settings(patch), tokens: [token('u')] }),
+        'Aisha',
+        '10:00',
+      );
+    expect(one({}, 'claimSent')[0]).toMatchObject({ title: 'Aisha sent a claim', body: 'Petrol, RM 70', channelId: 'updates', data: { topic: 'claimSent', claim: 'c1' } });
+    expect(one({ showText: false }, 'claimSent')[0]).toMatchObject({ title: 'KitaDesk360', body: 'There is a new claim to approve.' });
+    expect(one({ assignments: false }, 'claimSent')).toEqual([]);
+    expect(one({ assignments: false }, 'claimAnswer')).toHaveLength(1);
+    expect(one({ answers: false }, 'claimAnswer')).toEqual([]);
+    expect(linkFrom({ topic: 'claimAnswer', claim: 'c1' })).toEqual({ pathname: '/claim/[id]', params: { id: 'c1' } });
+    expect(linkFrom({ topic: 'claimSent', claim: '../x' })).toEqual({ pathname: '/sales', params: { section: 'claims' } });
+  });
+
   it('keeps long messages short', () => {
     expect(send({ text: 'a'.repeat(1000) })[0].body).toHaveLength(160);
   });

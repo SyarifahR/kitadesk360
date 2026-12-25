@@ -66,8 +66,8 @@ const useStyles = makeStyles((colors) => ({
     alignItems: 'center',
     gap: spacing.sm,
     paddingLeft: spacing.lg,
-    paddingRight: spacing.xs,
-    minHeight: layout.minTouchTarget + spacing.sm,
+    paddingRight: spacing.sm,
+    paddingVertical: spacing.sm,
     borderRadius: radius.card,
     backgroundColor: colors.textPrimary,
   },
@@ -75,6 +75,8 @@ const useStyles = makeStyles((colors) => ({
     flex: 1,
   },
   button: {
+    alignSelf: 'center',
+    borderRadius: radius.card - spacing.sm,
     backgroundColor: colors.surface,
   },
 }));

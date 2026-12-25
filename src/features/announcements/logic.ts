@@ -1,7 +1,7 @@
-import { format } from 'date-fns';
 
-import { dayLabel, zoned } from '@/features/items/logic';
+import { dayLabel } from '@/features/items/logic';
 import type { Permission } from '@/features/organisation/logic';
+import { formatIn } from '@/lib/zone';
 
 export const TITLE_LIMIT = 100;
 export const TEXT_LIMIT = 2000;
@@ -59,7 +59,7 @@ export function pageAt(x: number, width: number, count: number): number {
 
 export function postedAt(post: Announcement, timeZone: string, now: number): string {
   const at = post.createdAt ?? now;
-  return `${dayLabel(at, timeZone, now)}, ${format(zoned(at, timeZone), 'h:mm a')}`;
+  return `${dayLabel(at, timeZone, now)}, ${formatIn(at, timeZone, 'h:mm a')}`;
 }
 
 export function authorName(byUid: Map<string, { fullName: string }>, uid: string): string {

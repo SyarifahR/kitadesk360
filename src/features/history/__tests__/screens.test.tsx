@@ -27,6 +27,8 @@ const org: Organisation = {
   timeZone: KL,
   currency: 'MYR',
   workingHours: { start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5] },
+  salesVisibility: 'team',
+  commissionRate: 0, leaderboard: false,
 };
 
 function person(uid: string, fullName: string, permission: Member['permission'] = 'member'): Member {

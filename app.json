@@ -3,7 +3,7 @@
     "name": "KitaDesk360",
     "slug": "kitadesk360",
     "owner": "syarifahr",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "kitadesk360",
@@ -15,7 +15,7 @@
     },
     "android": {
       "package": "my.norsyarifah.kitadesk360",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "backgroundColor": "#0B1F4D",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -27,7 +27,6 @@
         "android.permission.USE_EXACT_ALARM"
       ],
       "blockedPermissions": [
-        "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
         "android.permission.SYSTEM_ALERT_WINDOW"
       ]
@@ -38,6 +37,14 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "KitaDesk360 opens the photos you choose for your profile or to read a receipt.",
+          "cameraPermission": "KitaDesk360 uses the camera to read the amount and date from a receipt.",
+          "microphonePermission": false
+        }
+      ],
       [
         "expo-splash-screen",
         {

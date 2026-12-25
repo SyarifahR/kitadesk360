@@ -1,10 +1,9 @@
-import { format } from 'date-fns';
 import { memo } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { AppText, Avatar } from '@/components';
-import { zoned } from '@/features/items/logic';
 import type { Member } from '@/features/organisation/model';
+import { formatIn } from '@/lib/zone';
 import { makeStyles, radius, spacing, useColors } from '@/theme';
 
 import type { ChatMessage } from '../logic';
@@ -40,7 +39,7 @@ export const MessageBubble = memo(function MessageBubble({
   const colors = useColors();
   const styles = useStyles();
   const name = author?.fullName ?? 'Former member';
-  const time = message.createdAt === null ? 'Sending…' : format(zoned(message.createdAt, timeZone), 'h:mm a');
+  const time = message.createdAt === null ? 'Sending…' : formatIn(message.createdAt, timeZone, 'h:mm a');
   const canChange = mine && !message.deleted && message.createdAt !== null;
   const body = (
     <>

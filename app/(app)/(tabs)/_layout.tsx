@@ -7,7 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isFeatureEnabled } from '@/config/features';
 import { useNewAnnouncements } from '@/features/announcements/useNewAnnouncements';
 import { badgeText } from '@/features/chat/logic';
+import { useWaitingClaims } from '@/features/claims/useClaims';
 import { useUnreadTotal } from '@/features/chat/useUnread';
+import { salesSections } from '@/features/sales/logic';
 import { fontFamily, useColors } from '@/theme';
 
 const WIDE = 768;
@@ -28,6 +30,7 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const unread = useUnreadTotal();
   const news = useNewAnnouncements();
+  const claims = useWaitingClaims().length;
   const wide = useWindowDimensions().width >= WIDE;
   const badgeStyle = { backgroundColor: colors.primary, color: colors.textOnPrimary, fontFamily: fontFamily.medium };
   return (
@@ -60,8 +63,18 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen name="calendar" options={{ title: 'Calendar', tabBarIcon: tabIcon('calendar-month') }} />
-      <Tabs.Screen name="items" options={{ title: 'My tasks', tabBarIcon: tabIcon('checklist') }} />
-      <Tabs.Screen name="team" options={{ title: 'Team tasks', tabBarIcon: tabIcon('groups') }} />
+      <Tabs.Screen name="items" options={{ title: 'Tasks', tabBarIcon: tabIcon('checklist') }} />
+      <Tabs.Screen
+        name="sales"
+        options={{
+          title: 'Sales',
+          href: salesSections().length > 0 ? undefined : null,
+          tabBarIcon: tabIcon('trending-up'),
+          tabBarBadge: claims > 0 ? badgeText(claims) : undefined,
+          tabBarBadgeStyle: badgeStyle,
+          tabBarAccessibilityLabel: claims > 0 ? `Sales, ${claims} ${claims === 1 ? 'claim' : 'claims'} to approve` : 'Sales',
+        }}
+      />
       <Tabs.Screen
         name="chat"
         options={{

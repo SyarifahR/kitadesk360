@@ -3,7 +3,7 @@ export type Release = 'v1.0' | 'v1.1' | 'v1.2' | 'v1.3';
 export const releaseEnabled: Record<Release, boolean> = {
   'v1.0': true,
   'v1.1': true,
-  'v1.2': false,
+  'v1.2': true,
   'v1.3': false,
 };
 
@@ -21,13 +21,16 @@ export const featureRelease = {
   announcements: 'v1.1',
   pushNotifications: 'v1.0',
   kpis: 'v1.2',
-  money: 'v1.2',
+  deals: 'v1.2',
+  claims: 'v1.2',
   clients: 'v1.2',
   mcpServer: 'v1.3',
 } as const satisfies Record<string, Release>;
 
 export type Feature = keyof typeof featureRelease;
 
+export const unfinished: readonly Feature[] = [];
+
 export function isFeatureEnabled(feature: Feature): boolean {
-  return releaseEnabled[featureRelease[feature]];
+  return releaseEnabled[featureRelease[feature]] && !unfinished.includes(feature);
 }

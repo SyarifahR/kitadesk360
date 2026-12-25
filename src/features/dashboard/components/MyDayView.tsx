@@ -67,10 +67,10 @@ export function MyDayView({ items, orgId, uid, byUid, now, timeZone }: Props) {
       <StatTiles
         loading={loading}
         stats={[
-          { key: 'today', label: 'Today', value: day.today.length, onPress: () => openList('/items', 'today') },
-          { key: 'overdue', label: 'Overdue', value: day.overdue, alert: true, onPress: () => openList('/items', 'overdue') },
-          { key: 'waiting', label: 'To accept', value: day.waiting, onPress: () => openList('/items', 'any') },
-          { key: 'open', label: 'All open', value: day.open, onPress: () => openList('/items', 'any') },
+          { key: 'today', label: 'Today', value: day.today.length, onPress: () => openList('mine', 'today') },
+          { key: 'overdue', label: 'Overdue', value: day.overdue, alert: true, onPress: () => openList('mine', 'overdue') },
+          { key: 'waiting', label: 'To accept', value: day.waiting, onPress: () => openList('mine', 'any') },
+          { key: 'open', label: 'All open', value: day.open, onPress: () => openList('mine', 'any') },
         ]}
       />
       <FormMessage message={message} />
@@ -83,13 +83,13 @@ export function MyDayView({ items, orgId, uid, byUid, now, timeZone }: Props) {
           {rows(day.today, false)}
         </SectionCard>
         {day.earlier.length > 0 ? (
-          <SectionCard title="Overdue from earlier days" action={{ label: 'See all', onPress: () => openList('/items', 'overdue') }}>
+          <SectionCard title="Overdue from earlier days" action={{ label: 'See all', onPress: () => openList('mine', 'overdue') }}>
             {rows(day.earlier.slice(0, DASHBOARD_ROWS), true)}
           </SectionCard>
         ) : null}
         <SectionCard
           title="My priorities"
-          action={{ label: 'See all', onPress: () => openList('/items', 'any') }}
+          action={{ label: 'See all', onPress: () => openList('mine', 'any') }}
           empty={loading ? 'Loading…' : day.priorities.length === 0 ? 'Nothing open. Items you accept show here in your own order.' : null}
         >
           {rows(day.priorities.slice(0, DASHBOARD_ROWS), true)}

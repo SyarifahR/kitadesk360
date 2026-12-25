@@ -1,9 +1,10 @@
+import { claimToDraft, validateClaim } from '@/features/claims/logic';
 import { parseItem } from '@/features/items/model';
 import { ITEM_LIMITS } from '@/features/items/logic';
 import { sortByRank } from '@/features/items/ranking';
 
-import { acceptersOf, assigneesOf, fillDemoLogins, isSafeDemoEmail, newItemFields, rankValue, workdayKey, type Uids } from '../build';
-import { DEMO_ANNOUNCEMENTS, DEMO_CHANGES, DEMO_CHATS, DEMO_COMMENTS, DEMO_ITEMS, DEMO_ORG_NAME, DEMO_PEOPLE, DEMO_RANKS, DEMO_REMINDERS, type PersonKey } from '../data';
+import { acceptersOf, assigneesOf, fillDemoLogins, isSafeDemoEmail, newClaimFields, newDealFields, newGoals, newItemFields, rankValue, workdayKey, type Uids } from '../build';
+import { DEMO_ANNOUNCEMENTS, DEMO_CHANGES, DEMO_CHATS, DEMO_CLAIMS, DEMO_CLIENTS, DEMO_COMMENTS, DEMO_DEALS, DEMO_ITEMS, DEMO_ORG_NAME, DEMO_PEOPLE, DEMO_RANKS, DEMO_REMINDERS, DEMO_TARGETS, type PersonKey } from '../data';
 
 const KL = 'Asia/Kuala_Lumpur';
 const NOW = new Date('2026-12-23T08:00:00+08:00').getTime();
@@ -20,6 +21,56 @@ describe('demo team', () => {
     expect(DEMO_PEOPLE.map((p) => p.permission)).toEqual(['owner', 'manager', 'member', 'member', 'member']);
     for (const p of DEMO_PEOPLE) expect(p.username).toMatch(/^[a-z][a-z0-9_]{2,19}$/);
     expect(DEMO_ORG_NAME.length).toBeLessThanOrEqual(60);
+  });
+});
+
+describe('demo clients and deals', () => {
+  it('use made-up phone numbers and emails, and every deal and appointment has its client', () => {
+    const phones = DEMO_CLIENTS.map((c) => c.phone);
+    expect(new Set(phones).size).toBe(phones.length);
+    for (const c of DEMO_CLIENTS) {
+      expect(c.phone).toMatch(/^012-000 01\d\d$/);
+      if (c.email) expect(c.email).toMatch(/\.example$/);
+    }
+    for (const d of DEMO_DEALS) expect(phones).toContain(d.phone);
+    for (const i of DEMO_ITEMS) if (i.phone) expect(DEMO_CLIENTS.find((c) => c.phone === i.phone)?.name).toBe(i.client);
+  });
+
+  it('close in the past, stay open in the future and count for the right person', () => {
+    for (const d of DEMO_DEALS) {
+      const fields = newDealFields(d, uids, NOW, KL, 'c1');
+      const closed = d.stage === 'won' || d.stage === 'lost';
+      expect(fields.ownerUid).toBe(uids[d.by]);
+      expect(Number.isInteger(fields.value)).toBe(true);
+      if (closed) expect(fields.closedAt).toBeLessThan(NOW);
+      else expect(fields.closedAt).toBeNull();
+      expect(fields.expectedOn === null).toBe(closed);
+    }
+  });
+});
+
+describe('demo targets', () => {
+  it('are whole numbers, once per person and month, and a proposal never replaces set targets', () => {
+    expect(new Set(DEMO_TARGETS.map((t) => `${t.who}${t.month}`)).size).toBe(DEMO_TARGETS.length);
+    for (const t of DEMO_TARGETS) {
+      for (const value of Object.values(newGoals(t.goals))) expect(Number.isInteger(value) && value >= 0).toBe(true);
+      if (t.proposed) expect(t.month).toBe(1);
+    }
+    expect(newGoals(DEMO_TARGETS[0].goals).revenue).toBe(1800000);
+  });
+});
+
+describe('demo claims', () => {
+  it('are valid, in the past, never the Owner’s, and rejected ones say why', () => {
+    const today = workdayKey(NOW, 0, KL);
+    for (const c of DEMO_CLAIMS) {
+      const fields = newClaimFields(c, NOW, KL, null);
+      expect(validateClaim({ ...claimToDraft({ ...fields, id: 'x', uid: 'u', status: c.status, decidedBy: null, decidedAt: null, reason: null, createdAt: null }) }, today)).toEqual({});
+      expect(fields.day < today).toBe(true);
+      expect(role(c.by)).not.toBe('owner');
+      expect(!!c.reason).toBe(c.status === 'rejected');
+      if (c.phone) expect(fields.clientName).toBeTruthy();
+    }
   });
 });
 

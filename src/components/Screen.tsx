@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { layout, makeStyles, spacing } from '@/theme';
 
 import { Backdrop } from './Backdrop';
+import { createSaveBarSlot, SaveBarContext, SaveBarSlot } from './SaveBar';
 
 export type ScreenHandle = { reveal: (view: ViewInstance) => void };
 
@@ -30,6 +31,8 @@ export function Screen({ ref, header, pinned, pinnedFlush = false, scrollY, scro
   const insets = useSafeAreaInsets();
   const ownScrollY = useSharedValue(0);
   const offset = scrollY ?? ownScrollY;
+  const [saveBar] = useState(createSaveBarSlot);
+  const saveBarHeight = useRef(0);
   const [pinnedHeight, setPinnedHeight] = useState(0);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -70,7 +73,7 @@ export function Screen({ ref, header, pinned, pinnedFlush = false, scrollY, scro
       timer = setTimeout(() => {
         const input = TextInput.State.currentlyFocusedInput();
         input?.measureInWindow((_x, y, _w, h) => {
-          const overlap = y + h + spacing.md - keyboardTop;
+          const overlap = y + h + spacing.md + saveBarHeight.current - keyboardTop;
           if (overlap > 0) scrollRef.current?.scrollTo({ y: offset.get() + overlap, animated: true });
         });
       }, 50);
@@ -89,7 +92,9 @@ export function Screen({ ref, header, pinned, pinnedFlush = false, scrollY, scro
   });
   const maxWidth = wide ? layout.maxDashboardWidth : layout.maxContentWidth;
   const body = (
-    <View style={[styles.content, { maxWidth, paddingBottom: Math.max(bottomInset ? insets.bottom : 0, keyboardHeight) + spacing.xl }]}>{children}</View>
+    <View style={[styles.content, { maxWidth, paddingBottom: Math.max(bottomInset ? insets.bottom : 0, keyboardHeight) + spacing.xl }]}>
+      <SaveBarContext value={saveBar}>{children}</SaveBarContext>
+    </View>
   );
   const pinnedArea = pinned ? (
     <View
@@ -136,6 +141,13 @@ export function Screen({ ref, header, pinned, pinnedFlush = false, scrollY, scro
           {body}
         </>
       )}
+      <SaveBarSlot
+        slot={saveBar}
+        maxWidth={maxWidth - layout.screenPadding * 2}
+        onHeight={(height) => {
+          saveBarHeight.current = height;
+        }}
+      />
     </View>
   );
 }
