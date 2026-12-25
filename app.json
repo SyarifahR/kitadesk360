@@ -3,7 +3,7 @@
     "name": "KitaDesk360",
     "slug": "kitadesk360",
     "owner": "syarifahr",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "kitadesk360",
@@ -15,7 +15,7 @@
     },
     "android": {
       "package": "my.norsyarifah.kitadesk360",
-      "versionCode": 6,
+      "versionCode": 7,
       "adaptiveIcon": {
         "backgroundColor": "#0B1F4D",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

@@ -34,7 +34,7 @@ No account needed for the demo: tap **Try as Head** to see the team as its Owner
 | :---: | :---: | :---: |
 | <img src="docs/screenshots/web-dark-sign-in.png" width="200" alt="Sign-in screen with two demo buttons in the dark theme"> | <img src="docs/screenshots/web-dark-my-day.png" width="200" alt="My Day in the dark theme"> | <img src="docs/screenshots/web-dark-calendar-month.png" width="200" alt="Month calendar in the dark theme with the chosen day's items below"> |
 
-## Features in v1.2.0
+## Features in v1.3.0
 
 ### Team
 - **Accounts.** Sign up with a unique username, email verification, password reset and an optional profile photo.
@@ -67,16 +67,13 @@ No account needed for the demo: tap **Try as Head** to see the team as its Owner
 - **Reminders.** Personal phone notifications from the start time up to 1 day before. They follow every change to the item.
 - **Notifications.** Chat messages, announcements, comments, mentions, requests, answers, claims and time changes reach your phone. Each person chooses what they get, sets quiet hours, and can hide names and messages. Tapping a notification opens the right chat, announcement or comment.
 
+### Ask an assistant
+- **MCP server.** Ask an AI assistant such as Claude "Who is behind on KPI this month?" and it reads the answer from the demo team. Read-only, free and on your own computer. See [Ask an AI assistant](#ask-an-ai-assistant-mcp-server).
+
 ### Overview
 - **Dashboards.** "My Day" for your own work, and "Team" for workload, overdue items and what is coming up.
 - **Change history.** Who changed what and when. Entries can't be edited or deleted.
 - **Themes.** Light or dark, three accent colours and five backgrounds. Every text colour pair passes WCAG AA contrast.
-
-### Planned
-
-| Version | Scope |
-| --- | --- |
-| v1.3 | A read-only MCP server, so an AI assistant can answer questions about the team |
 
 Chat is text only, so the app can stay on free services.
 
@@ -92,6 +89,7 @@ Chat is text only, so the app can stay on free services.
 | Drag and animation | React Native Gesture Handler, Reanimated and Keyboard Controller |
 | Notifications | expo-notifications (local and push) with the free Expo Push Service |
 | Receipt reading | Tesseract.js, on the device |
+| AI assistant | Model Context Protocol (MCP) server in TypeScript, over stdio |
 | Design | Own design system: colour tokens, Barlow font, no UI kit |
 | Testing | Jest with React Native Testing Library, and Firestore rules tests on the Firebase emulator |
 | Quality | ESLint (Expo config) and `tsc --noEmit`, both with no errors |
@@ -107,6 +105,7 @@ Chat is text only, so the app can stay on free services.
 - **Unread counts without reading messages.** Each chat keeps a running total, and each person keeps the number they have read. The difference is the unread count.
 - **KPIs have no totals to keep in step.** Progress is worked out from the month's deals and finished items each time, so it can't drift from the real work.
 - **Receipts stay on the device.** The text reader runs in the browser or inside a hidden web page on phones, and small tested functions find the total, date and shop.
+- **The assistant uses the app's own rules.** The MCP server imports the same counting functions as the screens, so both always give the same numbers.
 - **Few database reads.** Screens listen only to what they show, and history loads in pages.
 
 ### Firestore structure
@@ -169,9 +168,67 @@ npm test
 npm run lint
 npm run typecheck
 npm run test:rules
+npm run test:mcp
 ```
 
-`test:rules` starts the Firebase emulator by itself and needs Java 21 or later.
+`test:rules` starts the Firebase emulator by itself and needs Java 21 or later. `test:mcp` needs `npm install` in `mcp-server/` first.
+
+### Ask an AI assistant (MCP server)
+
+[MCP](https://modelcontextprotocol.io) is an open standard that lets an AI assistant use outside tools. The server in [`mcp-server/`](mcp-server) gives an assistant six read-only tools for the demo team.
+
+| Tool | Example question |
+| --- | --- |
+| `team_summary` | "How is the team doing today?" |
+| `list_overdue_items` | "What is overdue, and who is in charge?" |
+| `upcoming_meetings` | "Which client meetings does Aisyah have this week?" |
+| `member_workload` | "Who has the most open work?" |
+| `kpi_status` | "Who is behind on KPI this month?" |
+| `pipeline_summary` | "Which deals are late, and how much are they worth?" |
+
+**A real answer from Claude**, using the demo team:
+
+> **Who is behind on KPI this month?**
+>
+> | Behind in December 2026 | Targets met | Revenue | New leads | Meetings held | Follow-ups |
+> | --- | --- | --- | --- | --- | --- |
+> | Daniel Lim | 0% | RM 0 of RM 10,000 | 0 of 2 | 0 of 4 | 0 of 2 |
+> | Aisyah Karim | 50% | RM 8,200 of RM 20,000 | 6 of 5 (achieved) | 2 of 6 | 1 of 4 |
+>
+> Daniel has nothing counted yet with 78% of the month's working days gone, while Aisyah has beaten the leads target but is behind on revenue, meetings and follow-ups.
+
+**Set it up** (after `npm install` and `npm run seed` in the main folder):
+
+```bash
+cd mcp-server
+npm install
+npm run setup
+npm run build
+```
+
+`setup` copies the Firebase values and the demo Leader's login from the app's `.env` to `mcp-server/.env`, which stays on your computer.
+
+**Connect Claude Code:** open this folder in Claude Code. It finds [`.mcp.json`](.mcp.json) and asks whether to use the `kitadesk360` server.
+
+**Connect Claude Desktop:** add this to `claude_desktop_config.json` with the full path to the file, then restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "kitadesk360": {
+      "command": "node",
+      "args": ["C:/path/to/kitadesk360/mcp-server/dist/server.js"]
+    }
+  }
+}
+```
+
+**How it stays safe**
+
+- It contains no code that writes to the database, and a test checks this.
+- It uses the normal Firebase client with a demo account, never an admin key, so the security rules decide what it can read.
+- It refuses any account that isn't a demo account, so real team data is never sent to an assistant.
+- Text typed by users is marked as data, so an assistant is told not to follow instructions hidden in a title or name.
 
 ### Build
 
@@ -210,6 +267,7 @@ src/
   theme/          colours, typography and spacing
 scripts/          demo data, icons and rules test runner
 rules-tests/      security rules and their tests
+mcp-server/       read-only connection for AI assistants
 docs/screenshots/ README screenshots
 ```
 

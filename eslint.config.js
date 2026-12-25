@@ -4,7 +4,7 @@ const expoConfig = require('eslint-config-expo/flat');
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ['dist/*', '.expo/*'],
+    ignores: ['dist/*', '.expo/*', 'mcp-server/dist/*'],
   },
   {
     settings: {
@@ -13,6 +13,10 @@ module.exports = defineConfig([
         node: true,
       },
     },
+  },
+  {
+    files: ['mcp-server/**/*.{ts,js}'],
+    rules: { 'import/no-unresolved': 'off' },
   },
   {
     files: ['scripts/**/*.js', 'jest.setup.js', 'eslint.config.js'],

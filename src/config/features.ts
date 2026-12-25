@@ -4,7 +4,7 @@ export const releaseEnabled: Record<Release, boolean> = {
   'v1.0': true,
   'v1.1': true,
   'v1.2': true,
-  'v1.3': false,
+  'v1.3': true,
 };
 
 export const featureRelease = {

@@ -2,6 +2,14 @@
 
 All notable changes to KitaDesk360 are listed here.
 
+## 1.3.0
+
+### Ask an AI assistant about the team
+- A small MCP server in `mcp-server/` lets an AI assistant, such as Claude, answer questions about the demo team: "Who is behind on KPI this month?" or "What is overdue?"
+- Six tools: team summary, overdue items, upcoming meetings, workload, KPI status and deal pipeline. They use the same counting rules as the app, so the numbers match.
+- Read-only: it can't add, change or delete anything. It signs in with a demo account, and the database rules still apply.
+- It runs on your own computer and is free. The app itself does not change.
+
 ## 1.2.0
 
 ### Sales
