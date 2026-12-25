@@ -7,12 +7,12 @@ import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { activityVerbs, type Activity } from '../logic';
 
-type Props = { activity: Activity; uid: string; actor?: Member; when: string; full?: boolean };
+type Props = { activity: Activity; uid: string; actor?: Member; loading: boolean; when: string; full?: boolean };
 
-export function ActivityRow({ activity: a, uid, actor, when, full }: Props) {
+export function ActivityRow({ activity: a, uid, actor, loading, when, full }: Props) {
   const colors = useColors();
   const styles = useStyles();
-  const name = a.actorUid === uid ? 'You' : (actor?.fullName ?? 'A former member');
+  const name = a.actorUid === uid ? 'You' : (actor?.fullName ?? (loading ? '…' : 'A former member'));
   const gone = a.action === 'delete';
   return (
     <Pressable

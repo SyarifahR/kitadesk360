@@ -1,6 +1,6 @@
 import type { Item } from '@/features/items/logic';
 
-import { canChangeClient, cleanClient, EMPTY_CLIENT, findOldNames, findSimilar, searchClients, validateClient, type Client } from '../logic';
+import { addedText, canChangeClient, cleanClient, EMPTY_CLIENT, findOldNames, findSimilar, searchClients, validateClient, type Client } from '../logic';
 import { parseClient } from '../model';
 
 const client = (id: string, name: string, extra: Partial<Client> = {}): Client => ({
@@ -37,6 +37,10 @@ describe('client details', () => {
     expect(validateClient({ ...EMPTY_CLIENT, name: 'Ali' })).toEqual({});
     expect(validateClient({ ...EMPTY_CLIENT, name: 'Ali', phone: 'call me', email: 'no' })).toMatchObject({ phone: expect.any(String), email: expect.any(String) });
     expect(validateClient({ ...EMPTY_CLIENT, name: 'Ali', phone: '+60 12-345 6789', email: 'ali@x.example' })).toEqual({});
+    expect(validateClient({ ...EMPTY_CLIENT, name: 'Ali', phone: '(012) 345 6789' })).toEqual({});
+    expect(validateClient({ ...EMPTY_CLIENT, name: 'Ali', phone: '(+60) 12-345 6789' })).toEqual({});
+    expect(validateClient({ ...EMPTY_CLIENT, name: 'Ali', phone: '+ 60 12 345 6789' })).toEqual({});
+    expect(validateClient({ ...EMPTY_CLIENT, name: 'Ali', phone: '--' }).phone).toBeTruthy();
   });
 
   it('cleans spaces and empty fields', () => {
@@ -111,4 +115,11 @@ describe('names in old appointments', () => {
     const [shared] = findOldNames([visit('1', 'X', { visibility: 'private' }), visit('2', 'X')], [], 'u1');
     expect(shared.hidden).toBe(false);
   });
+});
+
+it('says how many old names became clients and how many were linked', () => {
+  const linked = { match: client('a', 'Encik Bayu') };
+  expect(addedText([{ match: null }])).toBe('1 client added');
+  expect(addedText([{ match: null }, linked, { match: null }])).toBe('2 clients added, 1 name linked');
+  expect(addedText([linked, linked])).toBe('2 names linked');
 });

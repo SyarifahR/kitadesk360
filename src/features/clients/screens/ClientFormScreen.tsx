@@ -4,7 +4,7 @@ import { ActivityIndicator } from 'react-native';
 
 import { AppText, Card, EmptyState, FormMessage, GradientHeader, HeaderIconButton, PrimaryButton, SaveBar, Screen, TextField } from '@/components';
 import { friendlyError, hasErrors } from '@/features/auth/logic';
-import { goBack } from '@/lib/navigation';
+import { currentPage, goBack, whenOnPage } from '@/lib/navigation';
 import { useNotice } from '@/store/notice';
 import { useSession } from '@/store/session';
 import { makeStyles, spacing, useColors } from '@/theme';
@@ -106,17 +106,18 @@ function ClientForm({ orgId, uid, client }: { orgId: string; uid: string; client
       setProblem('Please fix the highlighted fields.');
       return;
     }
+    const page = currentPage();
     setSaving(true);
     setProblem(null);
     try {
       if (client) {
-        await editClient(orgId, client.id, uid, cleanClient(draft));
+        await editClient(orgId, client, uid, cleanClient(draft));
         useNotice.getState().show('Client updated');
-        goBack({ pathname: '/client/[id]', params: { id: client.id } });
+        whenOnPage(page, () => goBack({ pathname: '/client/[id]', params: { id: client.id } }));
       } else {
         const id = await createClient(orgId, uid, cleanClient(draft));
         useNotice.getState().show('Client added');
-        router.replace({ pathname: '/client/[id]', params: { id } });
+        whenOnPage(page, () => router.replace({ pathname: '/client/[id]', params: { id } }));
       }
     } catch (error) {
       setProblem(friendlyError(error));
@@ -136,7 +137,7 @@ function ClientForm({ orgId, uid, client }: { orgId: string; uid: string; client
           {similar.name} is already in the list{similar.phone ? ` (${similar.phone})` : ''}. You can still save this one.
         </AppText>
       ) : null}
-      <SaveBar>
+      <SaveBar saving={saving}>
         <FormMessage message={problem} />
         <PrimaryButton label={client ? 'Save changes' : 'Add client'} icon="check" onPress={() => void save()} loading={saving} />
       </SaveBar>

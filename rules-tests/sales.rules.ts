@@ -274,3 +274,11 @@ test('KPI counts read one month of finished team items and new deals', async () 
   const created = (db: Firestore) => query(collection(db, `${org}/deals`), where('createdAt', '>=', start), where('createdAt', '<', end));
   await allowed(getDocs(created(as('mei'))));
 });
+
+test('a member learns that a deal or claim is gone, others learn nothing', async () => {
+  for (const path of ['deals/gone', 'claims/gone', 'items/gone']) {
+    await allowed(getDoc(ref(as('ali'), path)));
+    await denied(getDoc(ref(as('outsider'), path)));
+    await denied(getDoc(ref(anonymous(), path)));
+  }
+});

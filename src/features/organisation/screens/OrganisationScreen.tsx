@@ -18,6 +18,7 @@ import {
 } from '@/components';
 import { friendlyError, hasErrors } from '@/features/auth/logic';
 import { parseRate } from '@/features/deals/logic';
+import { useLiveDraft } from '@/lib/changes';
 import { goBack } from '@/lib/navigation';
 import { useSession } from '@/store/session';
 import { spacing, useColors } from '@/theme';
@@ -102,21 +103,33 @@ function SettingsSummary({ org }: { org: Organisation }) {
 
 type FormErrors = WorkingHoursErrors & { name?: string; rate?: string };
 
+const NO_GROUPS = [] as const;
+
+function settingsDraft(org: Organisation) {
+  return {
+    name: org.name,
+    timeZone: org.timeZone,
+    currency: org.currency,
+    start: org.workingHours.start,
+    end: org.workingHours.end,
+    days: org.workingHours.days,
+    visibility: org.salesVisibility,
+    rate: org.commissionRate ? String(org.commissionRate) : '',
+    leaderboard: org.leaderboard,
+  };
+}
+
+type SettingsDraft = ReturnType<typeof settingsDraft>;
+
 function SettingsForm({ org }: { org: Organisation }) {
   const colors = useColors();
-  const [name, setName] = useState(org.name);
-  const [timeZone, setTimeZone] = useState(org.timeZone);
-  const [currency, setCurrency] = useState(org.currency);
-  const [start, setStart] = useState(org.workingHours.start);
-  const [end, setEnd] = useState(org.workingHours.end);
-  const [days, setDays] = useState<number[]>(org.workingHours.days);
-  const [visibility, setVisibility] = useState<SalesVisibility>(org.salesVisibility);
-  const [rate, setRate] = useState(org.commissionRate ? String(org.commissionRate) : '');
-  const [leaderboard, setLeaderboard] = useState(org.leaderboard);
+  const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useLiveDraft(org, () => settingsDraft(org), settingsDraft, NO_GROUPS, busy);
+  const { name, timeZone, currency, start, end, days, visibility, rate, leaderboard } = draft;
+  const set = (patch: Partial<SettingsDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const [errors, setErrors] = useState<FormErrors>({});
   const [message, setMessage] = useState<{ text: string; tone: 'success' | 'error'; form: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const form = JSON.stringify([name, timeZone, currency, start, end, days, visibility, rate, leaderboard]);
+  const form = JSON.stringify(draft);
   const shown = message?.form === form ? message : null;
 
   const save = async () => {
@@ -147,7 +160,7 @@ function SettingsForm({ org }: { org: Organisation }) {
       <TextField
         label="Organisation name"
         value={name}
-        onChangeText={setName}
+        onChangeText={(name) => set({ name })}
         autoCapitalize="words"
         maxLength={ORG_NAME_MAX}
         error={errors.name}
@@ -156,23 +169,23 @@ function SettingsForm({ org }: { org: Organisation }) {
         label="Time zone"
         value={timeZone}
         options={withCurrent(TIME_ZONES, timeZone).map((tz) => ({ value: tz, label: formatTimeZone(tz) }))}
-        onChange={setTimeZone}
+        onChange={(timeZone) => set({ timeZone })}
       />
       <SelectField
         label="Currency"
         value={currency}
         options={withCurrent(CURRENCIES, currency).map((c) => ({ value: c, label: c }))}
-        onChange={setCurrency}
+        onChange={(currency) => set({ currency })}
       />
       <AppText variant="h3" accessibilityRole="header">
         Working hours
       </AppText>
       <View style={styles.times}>
         <View style={styles.time}>
-          <TimeField label="Start" value={start} onChange={setStart} error={errors.start} />
+          <TimeField label="Start" value={start} onChange={(start) => set({ start })} error={errors.start} />
         </View>
         <View style={styles.time}>
-          <TimeField label="End" value={end} after={start} onChange={setEnd} error={errors.end} />
+          <TimeField label="End" value={end} after={start} onChange={(end) => set({ end })} error={errors.end} />
         </View>
       </View>
       <View style={styles.daysBlock}>
@@ -184,7 +197,7 @@ function SettingsForm({ org }: { org: Organisation }) {
               label={w.short}
               accessibilityLabel={w.long}
               selected={days.includes(w.day)}
-              onPress={() => setDays((d) => toggleDay(d, w.day))}
+              onPress={() => set({ days: toggleDay(days, w.day) })}
             />
           ))}
         </View>
@@ -198,7 +211,7 @@ function SettingsForm({ org }: { org: Organisation }) {
         Sales
       </AppText>
       <View style={styles.daysBlock}>
-        <SelectField label="Who can see sales numbers" value={visibility} options={VISIBILITY} onChange={setVisibility} />
+        <SelectField label="Who can see sales numbers" value={visibility} options={VISIBILITY} onChange={(visibility) => set({ visibility })} />
         <AppText variant="caption" color={colors.textSecondary}>
           Covers deals, revenue and KPIs. Leaders and you always see everything.
         </AppText>
@@ -206,15 +219,15 @@ function SettingsForm({ org }: { org: Organisation }) {
       <TextField
         label="Commission rate (%)"
         value={rate}
-        onChangeText={setRate}
+        onChangeText={(rate) => set({ rate })}
         keyboardType="decimal-pad"
         maxLength={6}
         placeholder="e.g. 2.5"
         error={errors.rate}
         helper="Used to estimate commission on won deals. Leave it empty to hide commission."
       />
-      <SwitchRow title="Leaderboard" subtitle="Ranks the team on the KPIs page by how much of their targets they reached." value={leaderboard} onChange={setLeaderboard} />
-      <SaveBar>
+      <SwitchRow title="Leaderboard" subtitle="Ranks the team on the KPIs page by how much of their targets they reached." value={leaderboard} onChange={(leaderboard) => set({ leaderboard })} />
+      <SaveBar saving={busy}>
         <FormMessage message={shown?.text ?? null} tone={shown?.tone} />
         <PrimaryButton label="Save settings" icon="check" onPress={save} loading={busy} />
       </SaveBar>

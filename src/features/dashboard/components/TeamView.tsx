@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
-import { AppText, Avatar } from '@/components';
+import { AppText, Avatar, LimitNote } from '@/components';
 import { ItemRow } from '@/features/items/components/ItemRow';
-import { dateKey, type Item } from '@/features/items/logic';
+import { dateKey, isCut, LIST_LIMITS, type Item } from '@/features/items/logic';
 import type { Member } from '@/features/organisation/model';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
@@ -40,8 +40,9 @@ export function TeamView({ items, members, orgId, uid, byUid, now, timeZone }: P
           { key: 'open', label: 'All open', value: day.open, onPress: () => openList('team', 'any') },
         ]}
       />
+      {isCut(items, 'team', uid, LIST_LIMITS.open) ? <LimitNote limit={LIST_LIMITS.open} what="open items" /> : null}
       <View style={styles.grid}>
-        <SectionCard title="Open items this week" action={{ label: 'Calendar', onPress: () => router.navigate('/calendar') }} empty={loading ? 'Loading…' : null}>
+        <SectionCard title="Open items, Mon to Sun" action={{ label: 'Calendar', onPress: () => router.navigate('/calendar') }} empty={loading ? 'Loading…' : null}>
           <WeekBars days={day.days} todayKey={dateKey(now, timeZone)} />
         </SectionCard>
         <SectionCard title="Workload" empty={loading ? 'Loading…' : null}>

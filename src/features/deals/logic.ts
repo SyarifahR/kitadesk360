@@ -6,6 +6,7 @@ import { monthOf } from '@/lib/month';
 
 export const STAGES = ['lead', 'contacted', 'proposal', 'negotiation', 'won', 'lost'] as const;
 export type Stage = (typeof STAGES)[number];
+export const OPEN_DEAL_LIMIT = 500;
 export const OPEN_STAGES = ['lead', 'contacted', 'proposal', 'negotiation'] as const satisfies readonly Stage[];
 export const CLOSED_STAGES = ['won', 'lost'] as const satisfies readonly Stage[];
 

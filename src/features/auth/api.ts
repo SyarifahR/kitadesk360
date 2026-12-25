@@ -14,6 +14,7 @@ import { doc, runTransaction, serverTimestamp, updateDoc, writeBatch } from 'fir
 import { forgetThisPhone } from '@/features/notifications/api';
 import { MEMBERS, ORGS, USERNAMES, USERS } from '@/lib/collections';
 import { getFirebase } from '@/lib/firebase';
+import { usePendingDelete } from '@/store/pendingDelete';
 
 import { normalizeEmail, UsernameTakenError, type CleanProfile } from './logic';
 import { USER_SCHEMA_VERSION, type UserProfile } from './profile';
@@ -78,6 +79,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
 }
 
 export async function signOut(): Promise<void> {
+  await usePendingDelete.getState().finish();
   await forgetThisPhone();
   await firebaseSignOut(getFirebase().auth);
 }

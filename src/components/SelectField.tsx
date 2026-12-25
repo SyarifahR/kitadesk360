@@ -7,6 +7,7 @@ import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { AppText } from './AppText';
 import { TextButton } from './Button';
+import { selectedState } from './selectedState';
 
 export type SelectOption<T extends string> = { value: T; label: string };
 
@@ -80,7 +81,7 @@ export function SelectField<T extends string>({ label, value, options, onChange,
                     setOpen(false);
                   }}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected }}
+                  {...selectedState(isSelected)}
                   style={({ pressed }) => [styles.option, (pressed || isSelected) && styles.optionSelected]}
                 >
                   <AppText variant="body" color={isSelected ? colors.primary : colors.textPrimary} style={styles.value}>
@@ -154,7 +155,7 @@ export function MultiSelectField<T extends string>({ label, values, options, onC
                   key={option.value}
                   onPress={() => toggle(option.value)}
                   accessibilityRole="checkbox"
-                  accessibilityState={{ checked }}
+                  aria-checked={checked}
                   accessibilityLabel={option.label}
                   style={({ pressed }) => [styles.option, (pressed || checked) && styles.optionSelected]}
                 >
@@ -223,7 +224,7 @@ const useStyles = makeStyles((colors) => ({
     maxHeight: '75%',
     width: '100%',
     maxWidth: layout.maxContentWidth,
-    alignSelf: 'center',
+    marginHorizontal: 'auto',
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,

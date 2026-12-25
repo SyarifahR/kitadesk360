@@ -3,12 +3,13 @@ import { Pressable, StyleSheet, View, type GestureResponderEvent, type HostInsta
 
 import { AppText } from '@/components';
 import type { Item } from '@/features/items/logic';
+import type { RankMove } from '@/features/items/ranking';
 import { formatTime12 } from '@/features/organisation/logic';
 import { clockTime } from '@/lib/clock';
 import { holdScrollWhile } from '@/lib/dragStart';
 import { makeStyles, useColors } from '@/theme';
 
-import { DRAG_VERTICAL_SLOP, dropSpot, rankForColumn, type DropSpot } from '../drag';
+import { DRAG_VERTICAL_SLOP, dropSpot, ranksForColumn, type DropSpot } from '../drag';
 import { hourLabel, layoutDay, longDayLabel, MIN_BLOCK_MINUTES, MINUTES_IN_DAY, slotTime, type DayBlock } from '../logic';
 import { GridBlock } from './GridBlock';
 
@@ -33,7 +34,7 @@ type Props = {
   canMove: (item: Item) => boolean;
   canRank: (item: Item) => boolean;
   onMove: (item: Item, day: string, start: number, length: number) => void;
-  onSwap: (item: Item, rank: number) => void;
+  onSwap: (ranks: RankMove<Item>[]) => void;
 };
 
 type Rights = { canMove: boolean; canRank: boolean };
@@ -101,9 +102,10 @@ export function TimeGrid({
       onMove(block.item, days[spot.dayIndex], spot.start, block.length);
       return;
     }
+    if (spot.column === block.column) return;
     const cluster = blocks.filter((b) => b.cluster === block.cluster);
-    const rank = rankForColumn(cluster, block.item.id, spot.column, uid);
-    if (rank != null) onSwap(block.item, rank);
+    const ranks = ranksForColumn(cluster, block.item.id, spot.column, uid);
+    onSwap(ranks);
   };
 
   const pressSlot = (day: string) => (e: GestureResponderEvent) => {

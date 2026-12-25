@@ -1,7 +1,8 @@
 import { MaterialIcons } from '@expo/vector-icons';
+import type { ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { AppText, Backdrop, Card, GradientHeader, HeaderIconButton, Screen, TextButton } from '@/components';
+import { AppText, Card, GradientHeader, HeaderIconButton, Screen, TextButton, type IconName } from '@/components';
 import { goBack } from '@/lib/navigation';
 import { THEME_MODES, themeModeLabels, useThemePrefs, type ThemeMode } from '@/store/theme';
 import {
@@ -11,13 +12,14 @@ import {
   backdropDescriptions,
   backdropLabels,
   buildColors,
-  layout,
   makeStyles,
   radius,
   spacing,
   useColors,
-  useScheme,
+  useLook,
 } from '@/theme';
+
+import { MiniScreen } from '../components/MiniScreen';
 
 const modeIcons = {
   system: 'brightness-auto',
@@ -26,9 +28,8 @@ const modeIcons = {
 } as const satisfies Record<ThemeMode, string>;
 
 export function AppearanceScreen() {
-  const colors = useColors();
+  const { colors, backdrop: shownBackdrop } = useLook();
   const styles = useStyles();
-  const scheme = useScheme();
   const { mode, accent, backdrop, setMode, setAccent, setBackdrop, reset } = useThemePrefs();
 
   return (
@@ -45,96 +46,56 @@ export function AppearanceScreen() {
         <AppText variant="h3" accessibilityRole="header">
           Theme
         </AppText>
-        <View style={styles.modes} accessibilityRole="radiogroup" accessibilityLabel="Theme">
-          {THEME_MODES.map((m) => {
-            const selected = mode === m;
-            return (
-              <Pressable
-                key={m}
-                onPress={() => setMode(m)}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: selected }}
-                accessibilityLabel={`Theme: ${themeModeLabels[m]}`}
-                style={[styles.mode, selected && styles.selected]}
-              >
-                <MaterialIcons name={modeIcons[m]} size={24} color={selected ? colors.primary : colors.textSecondary} aria-hidden />
-                <AppText variant="label" color={selected ? colors.primary : colors.textPrimary} align="center">
-                  {themeModeLabels[m]}
-                </AppText>
-              </Pressable>
-            );
-          })}
+        <View style={styles.tiles} accessibilityRole="radiogroup" accessibilityLabel="Theme">
+          {THEME_MODES.map((m) => (
+            <Tile key={m} label={themeModeLabels[m]} name={`Theme: ${themeModeLabels[m]}`} icon={modeIcons[m]} selected={mode === m} onPress={() => setMode(m)}>
+              {m === 'dark' ? null : <MiniScreen colors={buildColors('light', colors.accent)} backdrop={shownBackdrop} height={72} />}
+              {m === 'light' ? null : <MiniScreen colors={buildColors('dark', colors.accent)} backdrop={shownBackdrop} height={72} />}
+            </Tile>
+          ))}
         </View>
         {mode === 'system' ? (
           <AppText variant="caption" color={colors.textSecondary}>
-            Your device is using {scheme} mode now.
+            Your device is using {colors.scheme} mode now.
           </AppText>
         ) : null}
       </Card>
 
       <Card style={styles.card}>
         <AppText variant="h3" accessibilityRole="header">
-          Accent colour
+          Colour
         </AppText>
-        <View style={styles.accents} accessibilityRole="radiogroup" accessibilityLabel="Accent colour">
-          {ACCENTS.map((a) => {
-            const selected = accent === a;
-            const swatch = buildColors(scheme, a);
-            return (
-              <Pressable
-                key={a}
-                onPress={() => setAccent(a)}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: selected }}
-                accessibilityLabel={`Accent: ${accentLabels[a]}`}
-                style={[styles.accent, selected && styles.selected]}
-              >
-                <View style={[styles.swatch, { backgroundColor: swatch.primary }]}>
-                  {selected ? <MaterialIcons name="check" size={20} color={swatch.textOnPrimary} aria-hidden /> : null}
-                </View>
-                <AppText variant="label" align="center">
-                  {accentLabels[a]}
-                </AppText>
-              </Pressable>
-            );
-          })}
+        <AppText variant="bodySmall" color={colors.textSecondary}>
+          Changes the header, background, buttons and wallpaper.
+        </AppText>
+        <View style={styles.tiles} accessibilityRole="radiogroup" accessibilityLabel="Colour">
+          {ACCENTS.map((a) => (
+            <Tile key={a} label={accentLabels[a]} name={`Colour: ${accentLabels[a]}`} selected={accent === a} onPress={() => setAccent(a)}>
+              <MiniScreen colors={buildColors(colors.scheme, a)} backdrop={shownBackdrop} height={72} />
+            </Tile>
+          ))}
         </View>
       </Card>
 
       <Card style={styles.card}>
         <AppText variant="h3" accessibilityRole="header">
-          Background
+          Wallpaper
         </AppText>
         <AppText variant="bodySmall" color={colors.textSecondary}>
-          A subtle pattern behind your screens. Cards stay solid, so text is always easy to read.
+          The picture behind your screens. Cards stay solid, so text is always easy to read.
         </AppText>
-        <View style={styles.backdrops} accessibilityRole="radiogroup" accessibilityLabel="Background">
-          {BACKDROPS.map((b) => {
-            const selected = backdrop === b;
-            return (
-              <Pressable
-                key={b}
-                onPress={() => setBackdrop(b)}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: selected }}
-                accessibilityLabel={`Background: ${backdropLabels[b]}. ${backdropDescriptions[b]}`}
-                style={[styles.tile, selected && styles.selected]}
-              >
-                <View style={styles.preview}>
-                  <Backdrop style={b} strength={2.5} />
-                  <View style={styles.previewHeader} />
-                  <View style={styles.previewCard} />
-                  <View style={[styles.previewCard, styles.previewCardShort]} />
-                </View>
-                <View style={styles.tileLabel}>
-                  <AppText variant="label" color={selected ? colors.primary : colors.textPrimary} numberOfLines={1}>
-                    {backdropLabels[b]}
-                  </AppText>
-                  {selected ? <MaterialIcons name="check-circle" size={18} color={colors.primary} aria-hidden /> : null}
-                </View>
-              </Pressable>
-            );
-          })}
+        <View style={styles.tiles} accessibilityRole="radiogroup" accessibilityLabel="Wallpaper">
+          {BACKDROPS.map((b) => (
+            <Tile
+              key={b}
+              label={backdropLabels[b]}
+              name={`Wallpaper: ${backdropLabels[b]}. ${backdropDescriptions[b]}`}
+              selected={backdrop === b}
+              onPress={() => setBackdrop(b)}
+            >
+              <MiniScreen colors={colors} backdrop={b} height={124} />
+            </Tile>
+          ))}
         </View>
       </Card>
 
@@ -143,96 +104,54 @@ export function AppearanceScreen() {
   );
 }
 
+type TileProps = { label: string; name: string; icon?: IconName; selected: boolean; onPress: () => void; children: ReactNode };
+
+function Tile({ label, name, icon, selected, onPress, children }: TileProps) {
+  const colors = useColors();
+  const styles = useStyles();
+  const color = selected ? colors.primary : colors.textPrimary;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="radio"
+      aria-checked={selected}
+      accessibilityLabel={name}
+      style={[styles.tile, selected && styles.selected]}
+    >
+      <View style={styles.preview}>{children}</View>
+      <View style={[styles.tileLabel, selected && styles.selectedLabel]}>
+        {selected || icon ? <MaterialIcons name={selected ? 'check-circle' : (icon ?? 'check-circle')} size={16} color={color} aria-hidden /> : null}
+        <AppText variant="caption" color={color} style={styles.tileText}>
+          {label}
+        </AppText>
+      </View>
+    </Pressable>
+  );
+}
+
 const useStyles = makeStyles((colors) => ({
-  card: {
-    gap: spacing.md,
-  },
-  modes: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  mode: {
-    flex: 1,
-    minHeight: 76,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    padding: spacing.sm,
-    borderRadius: radius.control,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-  },
-  selected: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryLight,
-  },
-  accents: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  accent: {
-    flex: 1,
-    minHeight: layout.minTouchTarget + 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    padding: spacing.sm,
-    borderRadius: radius.control,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-  },
-  swatch: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  backdrops: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
+  card: { gap: spacing.md },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   tile: {
     flexBasis: '30%',
     flexGrow: 1,
-    minWidth: 96,
+    minWidth: 92,
     borderRadius: radius.control,
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: colors.border,
     overflow: 'hidden',
   },
-  preview: {
-    height: 120,
-    backgroundColor: colors.background,
-    padding: spacing.sm,
-    gap: 6,
-    overflow: 'hidden',
-  },
-  previewHeader: {
-    height: 18,
-    marginHorizontal: -spacing.sm,
-    marginTop: -spacing.sm,
-    marginBottom: 4,
-    backgroundColor: colors.gradientStart,
-  },
-  previewCard: {
-    height: 24,
-    borderRadius: 6,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  previewCardShort: {
-    width: '70%',
-  },
+  selected: { borderColor: colors.primary },
+  preview: { flexDirection: 'row' },
   tileLabel: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     gap: spacing.xs,
     minHeight: 40,
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: spacing.xs,
     backgroundColor: colors.surface,
   },
+  selectedLabel: { backgroundColor: colors.primaryLight },
+  tileText: { flexShrink: 1 },
 }));

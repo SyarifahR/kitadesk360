@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
-import { AppText, Card, DropdownPill, EmptyState, FormMessage } from '@/components';
+import { AppText, Card, DropdownPill, EmptyState, FormMessage, LimitNote } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
 import { dateKey } from '@/features/items/logic';
 import type { Member, Organisation } from '@/features/organisation/model';
@@ -12,9 +12,10 @@ import { useNow } from '@/lib/useNow';
 import { useNotice } from '@/store/notice';
 import { makeStyles, spacing, useColors } from '@/theme';
 
+import { former } from '@/features/organisation/former';
 import { moveDeal } from '../api';
 import { dealDate } from '../format';
-import { canChangeDeal, isClosed, stageLabels, type Deal, type Stage } from '../logic';
+import { canChangeDeal, isClosed, OPEN_DEAL_LIMIT, stageLabels, type Deal, type Stage } from '../logic';
 import { useDeals } from '../useDeals';
 import { DealBoard } from './DealBoard';
 import { RevenueCard } from './RevenueCard';
@@ -73,6 +74,7 @@ export function DealsSection({ org, uid, member }: { org: Organisation; uid: str
         seesAll={seesAll}
         seesCommission={leads(member.permission)}
       />
+      {open.length >= OPEN_DEAL_LIMIT ? <LimitNote limit={OPEN_DEAL_LIMIT} what="deals in progress" /> : null}
       <FormMessage message={problem} />
       {everything.length === 0 && closed ? (
         <Card>
@@ -96,7 +98,7 @@ export function DealsSection({ org, uid, member }: { org: Organisation; uid: str
             deals={shown}
             currency={org.currency}
             today={today}
-            nameOf={(u) => (u === uid ? 'You' : (byUid.get(u)?.fullName ?? 'Former member'))}
+            nameOf={(u) => (u === uid ? 'You' : (byUid.get(u)?.fullName ?? former(byUid, 'Former member')))}
             canMove={(d) => canChangeDeal(d, uid, member.permission)}
             dateText={(d) => dealDate(d, org.timeZone)}
             onOpen={(d) => router.push({ pathname: '/deal/[id]', params: { id: d.id } })}

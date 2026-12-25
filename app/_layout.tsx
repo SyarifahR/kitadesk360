@@ -23,6 +23,7 @@ import { usePhotoSync } from '@/features/organisation/usePhotoSync';
 import { useClearRemindersOnLeave } from '@/features/reminders/useClearOnLeave';
 import { NotConfiguredScreen } from '@/features/setup/NotConfiguredScreen';
 import { firebaseConfigStatus } from '@/lib/firebaseConfig';
+import { useSpaceKey } from '@/lib/spaceKey';
 import { makeStyles, useColors } from '@/theme';
 
 preventAutoHideAsync();
@@ -66,6 +67,7 @@ export default function RootLayout() {
 
 function AppNavigator() {
   const colors = useColors();
+  useSpaceKey();
   useSessionListener();
   useOrgListener();
   usePhotoSync();

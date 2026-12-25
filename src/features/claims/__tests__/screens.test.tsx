@@ -186,6 +186,7 @@ describe('claim form', () => {
     saved = [claim({ status: 'rejected', reason: 'Wrong amount' })];
     jest.mocked(useLocalSearchParams).mockReturnValue({ id: 'c1' });
     await render(<ClaimFormScreen />);
+    expect(screen.getByText('Rejected: Wrong amount')).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText('Amount (RM)'), '65');
     await fireEvent.press(screen.getByRole('button', { name: 'Send again' }));
     expect(changeClaim).toHaveBeenCalledWith('org1', 'c1', 'me', expect.objectContaining({ amount: 6500 }));
@@ -205,7 +206,7 @@ describe('one claim', () => {
     await render(<ClaimScreen />);
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Approve' }));
-    expect(decideClaim).toHaveBeenCalledWith('org1', 'c1', 'lead', 'approved', null);
+    expect(decideClaim).toHaveBeenCalledWith('org1', saved[0], 'lead', 'approved', null);
     expect(pushBroadcast).toHaveBeenCalledWith('org1', expect.objectContaining({ topic: 'claimAnswer', toUids: ['me'], title: 'approved your claim' }));
   });
 
@@ -217,7 +218,7 @@ describe('one claim', () => {
     expect(decideClaim).not.toHaveBeenCalled();
     await fireEvent.changeText(screen.getByLabelText('Reason'), ' Wrong date ');
     await fireEvent.press(screen.getByRole('button', { name: 'Reject claim' }));
-    expect(decideClaim).toHaveBeenCalledWith('org1', 'c1', 'boss', 'rejected', 'Wrong date');
+    expect(decideClaim).toHaveBeenCalledWith('org1', saved[0], 'boss', 'rejected', 'Wrong date');
   });
 
   it('lets me edit or delete my own, but not decide it', async () => {
@@ -226,6 +227,14 @@ describe('one claim', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Delete' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Yes, delete' }));
     expect(deleteClaim).toHaveBeenCalledWith('org1', 'c1');
+  });
+
+  it('stays hidden from other members, even when the browser still has a copy', async () => {
+    signIn('member', 'other');
+    await render(<ClaimScreen />);
+    expect(screen.getByText(/You cannot open this claim/)).toBeTruthy();
+    expect(screen.queryByText('RM 70')).toBeNull();
+    expect(screen.queryByText('Klang')).toBeNull();
   });
 
   it('is closed for the person once approved', async () => {

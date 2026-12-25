@@ -18,9 +18,9 @@ No account needed for the demo: tap **Try as Head** to see the team as its Owner
 
 **Sales**
 
-| KPIs | Deals | Claims to approve | A scanned receipt |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/web-sales-kpis.png" width="200" alt="A person's monthly KPIs with progress rings and status labels"> | <img src="docs/screenshots/web-head-deals.png" width="200" alt="Team revenue for the month above a deals board with stages"> | <img src="docs/screenshots/web-head-claims.png" width="200" alt="Expense claims waiting for the Head's approval, with monthly totals below"> | <img src="docs/screenshots/web-sales-claim-scan.png" width="200" alt="New claim form filled in from a sample receipt"> |
+| KPIs | Deals | Claims to approve | A scanned receipt | Ask about the team |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/web-sales-kpis.png" width="200" alt="A person's monthly KPIs with progress rings and status labels"> | <img src="docs/screenshots/web-head-deals.png" width="200" alt="Team revenue for the month above a deals board with stages"> | <img src="docs/screenshots/web-head-claims.png" width="200" alt="Expense claims waiting for the Head's approval, with monthly totals below"> | <img src="docs/screenshots/web-sales-claim-scan.png" width="200" alt="New claim form filled in from a sample receipt"> | <img src="docs/screenshots/web-head-ask.png" width="200" alt="Ask page answering who is behind on KPI this month"> |
 
 **As a Sales Executive**
 
@@ -30,11 +30,11 @@ No account needed for the demo: tap **Try as Head** to see the team as its Owner
 
 **Dark theme**
 
-| Sign in | My Day | Month calendar |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/web-dark-sign-in.png" width="200" alt="Sign-in screen with two demo buttons in the dark theme"> | <img src="docs/screenshots/web-dark-my-day.png" width="200" alt="My Day in the dark theme"> | <img src="docs/screenshots/web-dark-calendar-month.png" width="200" alt="Month calendar in the dark theme with the chosen day's items below"> |
+| Sign in | My Day | Month calendar | Appearance |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/web-dark-sign-in.png" width="200" alt="Sign-in screen with two demo buttons in the dark theme"> | <img src="docs/screenshots/web-dark-my-day.png" width="200" alt="My Day in the dark theme"> | <img src="docs/screenshots/web-dark-calendar-month.png" width="200" alt="Month calendar in the dark theme with the chosen day's items below"> | <img src="docs/screenshots/web-dark-appearance.png" width="200" alt="Appearance page with themes, three colours and wallpapers"> |
 
-## Features in v1.3.0
+## Features in v1.4.0
 
 ### Team
 - **Accounts.** Sign up with a unique username, email verification, password reset and an optional profile photo.
@@ -67,13 +67,14 @@ No account needed for the demo: tap **Try as Head** to see the team as its Owner
 - **Reminders.** Personal phone notifications from the start time up to 1 day before. They follow every change to the item.
 - **Notifications.** Chat messages, announcements, comments, mentions, requests, answers, claims and time changes reach your phone. Each person chooses what they get, sets quiet hours, and can hide names and messages. Tapping a notification opens the right chat, announcement or comment.
 
-### Ask an assistant
+### Ask
+- **Ask page.** Eight ready-made questions, such as "Who is behind on KPI?", for the whole team or one person. The app works out the answers itself, so nothing is sent to an AI service.
 - **MCP server.** Ask an AI assistant such as Claude "Who is behind on KPI this month?" and it reads the answer from the demo team. Read-only, free and on your own computer. See [Ask an AI assistant](#ask-an-ai-assistant-mcp-server).
 
 ### Overview
 - **Dashboards.** "My Day" for your own work, and "Team" for workload, overdue items and what is coming up.
 - **Change history.** Who changed what and when. Entries can't be edited or deleted.
-- **Themes.** Light or dark, three accent colours and five backgrounds. Every text colour pair passes WCAG AA contrast.
+- **Themes.** Light or dark, three colours and six wallpapers. Every text colour pair passes WCAG AA contrast.
 
 Chat is text only, so the app can stay on free services.
 
@@ -120,6 +121,7 @@ kitadesk_orgs/{orgId}                    name, time zone, currency, working hour
   joinRequests/{uid}                     pending, approved or rejected
   items/{itemId}                         appointments, meetings and tasks
     comments/{commentId}                 chat between the people involved
+  deletedItems/{itemId}                  ids of deleted items, so they can't be used again
   notices/{noticeId}                     in-app notices for one person
   notifySettings/{uid}                   what each person wants on their phone
   clients/{clientId}                     shared clients list

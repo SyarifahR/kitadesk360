@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
@@ -11,7 +11,8 @@ import type { Organisation } from '@/features/organisation/model';
 import { useMembers } from '@/features/organisation/useMembers';
 import { leads } from '@/features/sales/visibility';
 import { currencySymbol } from '@/lib/money';
-import { goBack } from '@/lib/navigation';
+import { currentPage, goBack, whenOnPage } from '@/lib/navigation';
+import { useNow } from '@/lib/useNow';
 import { useNotice } from '@/store/notice';
 import { useSession } from '@/store/session';
 import { makeStyles, spacing, useColors } from '@/theme';
@@ -75,7 +76,7 @@ function ClaimForm({ org, uid, claim }: { org: Organisation; uid: string; claim:
   const colors = useColors();
   const styles = useStyles();
   const { members } = useMembers(org.id);
-  const [today] = useState(() => dateKey(Date.now(), org.timeZone));
+  const today = dateKey(useNow(), org.timeZone);
   const [draft, setDraft] = useState<ClaimDraft>(() => (claim ? claimToDraft(claim) : newClaim(today)));
   const [errors, setErrors] = useState<ClaimErrors>({});
   const [problem, setProblem] = useState<string | null>(null);
@@ -95,12 +96,13 @@ function ClaimForm({ org, uid, claim }: { org: Organisation; uid: string; claim:
   };
 
   const save = async () => {
-    const found = validateClaim(draft, today);
+    const found = validateClaim(draft, dateKey(Date.now(), org.timeZone));
     setErrors(found);
     if (hasErrors(found)) {
       setProblem('Please fix the highlighted fields.');
       return;
     }
+    const page = currentPage();
     setSaving(true);
     setProblem(null);
     const fields = draftToClaim(draft);
@@ -119,9 +121,7 @@ function ClaimForm({ org, uid, claim }: { org: Organisation; uid: string; claim:
         }).catch(() => undefined);
       }
       useNotice.getState().show(claim && !again ? 'Claim updated' : 'Claim sent');
-      if (claim) goBack({ pathname: '/claim/[id]', params: { id } });
-      else if (router.canGoBack()) router.back();
-      else router.replace(BACK);
+      whenOnPage(page, () => goBack(claim ? { pathname: '/claim/[id]', params: { id } } : BACK));
     } catch (e) {
       setProblem(friendlyError(e));
       setSaving(false);
@@ -159,7 +159,8 @@ function ClaimForm({ org, uid, claim }: { org: Organisation; uid: string; claim:
       <AppText variant="caption" color={colors.textSecondary}>
         Keep the paper receipt. Your Leader may ask to see it.
       </AppText>
-      <SaveBar>
+      <SaveBar saving={saving}>
+        <FormMessage message={again && claim?.reason ? `Rejected: ${claim.reason}` : null} />
         <FormMessage message={problem} />
         <PrimaryButton label={again ? 'Send again' : claim ? 'Save changes' : 'Send claim'} icon="check" onPress={() => void save()} loading={saving} />
       </SaveBar>

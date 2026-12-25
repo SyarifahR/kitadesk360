@@ -8,6 +8,7 @@ import {
   isDoneFor,
   isOpen,
   isOverdue,
+  isTheirWork,
   priorityLabels,
   statusLabels as itemStatusLabels,
   typeLabels,
@@ -150,7 +151,7 @@ export async function listOverdue(source: Source, now: number, { person }: { per
   const [team, items] = await Promise.all([source.team(), source.openItems()]);
   const who = person === undefined ? null : findPerson(team.members, person);
   const late = items
-    .filter((i) => isOverdue(i, now) && (!who || (i.assigneeUids.includes(who.uid) && !isDoneFor(i, who.uid))))
+    .filter((i) => isOverdue(i, now) && (!who || isTheirWork(i, who.uid)))
     .sort(compareByTime);
   const whose = who ? ` for ${clean(who.fullName)}` : '';
   if (late.length === 0) return `Nothing is overdue${whose}.`;
@@ -162,7 +163,7 @@ export async function upcomingMeetings(source: Source, now: number, { days = 7, 
   const who = person === undefined ? null : findPerson(team.members, person);
   const next = items
     .filter((i) => isOpen(i.status) && i.type !== 'task' && i.startAt >= now && i.startAt < now + days * DAY)
-    .filter((i) => !who || i.assigneeUids.includes(who.uid))
+    .filter((i) => !who || isTheirWork(i, who.uid))
     .sort(compareByTime);
   const when = `in the next ${count(days, 'day')}${who ? ` for ${clean(who.fullName)}` : ''}`;
   if (next.length === 0) return `No appointments or meetings ${when}.`;

@@ -1,4 +1,3 @@
-import { BACKDROP_MAX_OPACITY } from './backdrops';
 import { ACCENTS, buildColors, COLOR_SCHEMES, headerSubtitleOpacity, type ThemeColors } from './colors';
 import { blend } from './contrast';
 
@@ -15,8 +14,8 @@ function onEach(textName: string, text: string, surfaces: Record<string, string>
 export function pairsFor(colors: ThemeColors): TextPair[] {
   const screens = {
     background: colors.background,
-    backdrop: blend(colors.primary, colors.background, BACKDROP_MAX_OPACITY),
-    backdropSecond: blend(colors.meeting, colors.background, BACKDROP_MAX_OPACITY),
+    wash: colors.wash,
+    washSecond: colors.washSecond,
   };
   const surfaces = {
     ...screens,

@@ -1,4 +1,5 @@
 import { dateKey, dayLabel } from '@/features/items/logic';
+import { former } from '@/features/organisation/former';
 import type { Member } from '@/features/organisation/model';
 
 export const TEAM = 'team';
@@ -66,7 +67,7 @@ export function previewOf(channel: ChatChannel, uid: string, byUid: Map<string, 
   const text = channel.lastText ? channel.lastText.replace(/\s+/g, ' ') : 'Message deleted';
   if (channel.lastAuthorUid === uid) return `You: ${text}`;
   if (channel.kind === 'dm') return text;
-  const name = byUid.get(channel.lastAuthorUid)?.fullName.split(' ')[0] ?? 'Former member';
+  const name = byUid.get(channel.lastAuthorUid)?.fullName.split(' ')[0] ?? former(byUid, 'Former member');
   return `${name}: ${text}`;
 }
 

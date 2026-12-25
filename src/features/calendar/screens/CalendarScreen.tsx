@@ -1,18 +1,20 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { router, useIsFocused } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 
-import { AppText, Card, DropdownPill, FormMessage, GradientHeader, HeaderIconButton, Screen, TextButton } from '@/components';
+import { AppText, Card, DropdownPill, FormMessage, GradientHeader, HeaderIconButton, LimitNote, Screen, TextButton } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
 import { listenToClosedItems, listenToOpenItems } from '@/features/items/api';
 import { ItemRow } from '@/features/items/components/ItemRow';
 import { Segmented } from '@/features/items/components/ItemFilters';
-import { canEditItem, canRankItem, dateKey, rescheduledFields, scheduleOf, toInstant, type Item } from '@/features/items/logic';
+import { canEditItem, canRankItem, dateKey, isCut, LIST_LIMITS, rescheduledFields, scheduleOf, toInstant, type Item } from '@/features/items/logic';
+import type { RankMove } from '@/features/items/ranking';
 import { useItemActions } from '@/features/items/useItemActions';
 import { formatTime12 } from '@/features/organisation/logic';
 import { useMembers } from '@/features/organisation/useMembers';
 import { useNow } from '@/lib/useNow';
+import { minuteOfDayIn } from '@/lib/zone';
 import { useNotice } from '@/store/notice';
 import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
@@ -24,10 +26,12 @@ import { HOUR_HEIGHT, TimeGrid } from '../components/TimeGrid';
 import { WeekHeader } from '../components/WeekHeader';
 import { scheduleAt } from '../drag';
 import {
+  addDaysToKey,
   CALENDAR_VIEWS,
   calendarViewLabels,
   itemsByDay,
   longDayLabel,
+  monthGridKeys,
   matchesPerson,
   minutesOf,
   rangeTitle,
@@ -37,27 +41,32 @@ import {
   type PersonFilter,
 } from '../logic';
 
-type Loaded = { key: string; open: Item[] | null; closed: Item[] | null; error: boolean };
+type Loaded = { key: string; open: Item[] | null; closed: Item[] | null; closedMonth: string | null; error: boolean };
 
-function useCalendarItems(orgId: string | null, uid: string | null, withClosed: boolean) {
+function useCalendarItems(orgId: string | null, uid: string | null, withClosed: boolean, month: string, timeZone: string) {
   const key = `${orgId}:${uid}`;
-  const [state, setState] = useState<Loaded>({ key: '', open: null, closed: null, error: false });
+  const [state, setState] = useState<Loaded>({ key: '', open: null, closed: null, closedMonth: null, error: false });
 
   useEffect(() => {
     if (!orgId || !uid) return undefined;
     const onError = () => setState((s) => ({ ...s, key, error: true }));
-    return listenToOpenItems(orgId, uid, (open) => setState((s) => ({ ...(s.key === key ? s : { closed: null }), key, open, error: false })), onError);
+    return listenToOpenItems(orgId, uid, (open) => setState((s) => ({ ...(s.key === key ? s : { closed: null, closedMonth: null }), key, open, error: false })), onError);
   }, [orgId, uid, key]);
 
   useEffect(() => {
     if (!orgId || !uid || !withClosed) return undefined;
     const onError = () => setState((s) => ({ ...s, key, error: true }));
-    return listenToClosedItems(orgId, uid, (closed) => setState((s) => ({ ...(s.key === key ? s : { open: null }), key, closed, error: false })), onError);
-  }, [orgId, uid, key, withClosed]);
+    const days = monthGridKeys(`${month}-01`);
+    const start = toInstant(days[0], '00:00', timeZone);
+    const end = toInstant(addDaysToKey(days[days.length - 1], 1), '00:00', timeZone);
+    if (start == null || end == null) return undefined;
+    return listenToClosedItems(orgId, uid, (closed) => setState((s) => ({ ...(s.key === key ? s : { open: null }), key, closed, closedMonth: month, error: false })), onError, { start, end });
+  }, [orgId, uid, key, withClosed, month, timeZone]);
 
   const current = state.key === key;
   const items = useMemo(() => (current && state.open ? [...state.open, ...(state.closed ?? [])] : null), [current, state.open, state.closed]);
-  return { items, error: current && state.error };
+  const cut = current && uid != null && (isCut(state.open, 'team', uid, LIST_LIMITS.open) || isCut(state.open, 'mine', uid, LIST_LIMITS.open));
+  return { items, cut, ready: items != null && state.closedMonth === month, error: current && state.error } as const;
 }
 
 export function CalendarScreen() {
@@ -73,18 +82,23 @@ export function CalendarScreen() {
   const todayKey = dateKey(now, timeZone);
   const [view, setView] = useState<CalendarView>('week');
   const [anchor, setAnchor] = useState(todayKey);
+  const [lastToday, setLastToday] = useState(todayKey);
+  if (todayKey !== lastToday) {
+    setLastToday(todayKey);
+    if (anchor === lastToday) setAnchor(todayKey);
+  }
   const [person, setPerson] = useState<PersonFilter>('all');
   const [target, setTarget] = useState<DayTarget | null>(null);
   const actions = useItemActions(byUid);
   const showNotice = useNotice((s) => s.show);
-  const [moved, setMoved] = useState<{ source: Item[]; item: Item } | null>(null);
-  const { items, error } = useCalendarItems(org?.id ?? null, uid, focused);
+  const [moved, setMoved] = useState<{ source: Item[]; changed: Item[] } | null>(null);
+  const { items, cut, ready, error } = useCalendarItems(org?.id ?? null, uid, focused, anchor.slice(0, 7), timeZone);
 
   const byDay = useMemo(() => {
     if (!items || !uid) return new Map<string, Item[]>();
     return itemsByDay(
       items
-        .map((i) => (moved?.source === items && moved.item.id === i.id ? moved.item : i))
+        .map((i) => (moved?.source === items ? (moved.changed.find((c) => c.id === i.id) ?? i) : i))
         .filter((i) => i.id !== pendingId && matchesPerson(i, person, uid)),
       timeZone,
     );
@@ -105,8 +119,7 @@ export function CalendarScreen() {
 
   const workStart = minutesOf(org.workingHours.start);
   const workEnd = Math.max(workStart, minutesOf(org.workingHours.end));
-  const dayStart = toInstant(todayKey, '00:00', timeZone) ?? now;
-  const nowMinutes = Math.max(0, Math.min(24 * 60, (now - dayStart) / 60_000));
+  const nowMinutes = minuteOfDayIn(now, timeZone);
   const nameOf = (u: string) => byUid.get(u)?.fullName;
   const days = view === 'week' ? weekKeys(anchor) : [anchor];
   const showingToday = view === 'week' ? days.includes(todayKey) : anchor === todayKey;
@@ -115,8 +128,8 @@ export function CalendarScreen() {
     router.push({ pathname: '/item/new', params: time ? { date, time } : { date } });
   const openItem = (item: Item) => router.push({ pathname: '/item/[id]', params: { id: item.id } });
   const openMenu = (item: Item) => setTarget({ day: dateKey(item.startAt, timeZone), itemId: item.id });
-  const saveMove = async (next: Item, save: () => Promise<void>, done: () => void) => {
-    if (items) setMoved({ source: items, item: next });
+  const saveMove = async (changed: Item[], save: () => Promise<void>, done: () => void) => {
+    if (items) setMoved({ source: items, changed });
     try {
       await save();
       done();
@@ -129,16 +142,21 @@ export function CalendarScreen() {
   const moveItem = (item: Item, day: string, start: number, length: number) => {
     const schedule = scheduleAt(item, length, day, start);
     const next = { ...item, ...rescheduledFields(item, schedule, timeZone) };
-    const undo = () => saveMove(item, () => actions.reschedule(next, scheduleOf(item, timeZone)), () => undefined);
-    void saveMove(next, () => actions.reschedule(item, schedule), () =>
+    const undo = () => saveMove([item], () => actions.reschedule(next, scheduleOf(item, timeZone)), () => undefined);
+    void saveMove([next], () => actions.reschedule(item, schedule), () =>
       showNotice(`Moved to ${longDayLabel(day)}, ${formatTime12(schedule.startTime)}`, () => void undo()),
     );
   };
 
-  const swapItem = (item: Item, rank: number) => {
-    const rankBy = { ...item.rankBy, [uid]: rank };
-    const undo = () => saveMove(item, () => actions.setRank(item, item.rankBy[uid] ?? null), () => undefined);
-    void saveMove({ ...item, rankBy }, () => actions.setRank(item, rank), () =>
+  const swapItems = (ranks: RankMove<Item>[]) => {
+    if (ranks.length === 0) {
+      showNotice('These have the same time and priority, so it stays in its place.');
+      return;
+    }
+    const before = ranks.map(({ item }) => item);
+    const after = ranks.map(({ item, value }) => ({ ...item, rankBy: { ...item.rankBy, [uid]: value } }));
+    const undo = () => saveMove(before, () => actions.setRanks(before.map((item) => ({ item, value: item.rankBy[uid] ?? null }))), () => undefined);
+    void saveMove(after, () => actions.setRanks(ranks), () =>
       showNotice('Order changed here and in My tasks', () => void undo()),
     );
   };
@@ -183,6 +201,7 @@ export function CalendarScreen() {
         <AppText variant="label" accessibilityRole="header" numberOfLines={1} style={styles.title}>
           {rangeTitle(view, anchor)}
         </AppText>
+        {ready || error ? null : <ActivityIndicator size="small" color={colors.primary} style={styles.loading} accessibilityLabel="Loading the calendar" />}
         <Pressable
           onPress={() => move(1)}
           accessibilityRole="button"
@@ -203,6 +222,7 @@ export function CalendarScreen() {
   return (
     <Screen bottomInset={false} header={header} pinned={pinned} scrollToY={scrollToY} scrollKey={view}>
       <FormMessage message={error ? 'Could not load the calendar. Check your connection.' : null} />
+      {cut ? <LimitNote limit={LIST_LIMITS.open} what="open items" /> : null}
       {view === 'month' ? (
         <>
           <MonthGrid
@@ -224,7 +244,7 @@ export function CalendarScreen() {
             </View>
             {selectedItems.length === 0 ? (
               <AppText variant="bodySmall" color={colors.textSecondary}>
-                {items ? 'Nothing on this day.' : 'Loading…'}
+                {ready || error ? 'Nothing on this day.' : 'Loading…'}
               </AppText>
             ) : (
               selectedItems.map((item) => (
@@ -262,10 +282,11 @@ export function CalendarScreen() {
           canMove={(item) => canEditItem(item, uid) && !item.legacy}
           canRank={(item) => canRankItem(item, uid)}
           onMove={moveItem}
-          onSwap={swapItem}
+          onSwap={swapItems}
         />
       )}
       <DayPopup
+        key={timeZone}
         target={target}
         items={target ? (byDay.get(target.day) ?? []) : []}
         findItem={(id) => [...byDay.values()].flat().find((i) => i.id === id)}
@@ -311,6 +332,10 @@ const useStyles = makeStyles((colors) => ({
   title: {
     flex: 1,
     textAlign: 'center',
+  },
+  loading: {
+    position: 'absolute',
+    left: 52,
   },
   agenda: {
     gap: spacing.sm,

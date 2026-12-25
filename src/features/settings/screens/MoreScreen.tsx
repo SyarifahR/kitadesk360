@@ -72,6 +72,14 @@ export function MoreScreen() {
             onPress={() => router.push('/announcements')}
           />
         ) : null}
+        {isFeatureEnabled('ask') ? (
+          <ListRow
+            icon="contact-support"
+            title="Ask about the team"
+            subtitle="Quick answers about work, KPIs and deals"
+            onPress={() => router.push('/ask')}
+          />
+        ) : null}
         <ListRow
           icon="history"
           title="Change history"
@@ -103,7 +111,7 @@ export function MoreScreen() {
         <ListRow
           icon="palette"
           title="Appearance"
-          subtitle="Light or dark theme, accent colour and background"
+          subtitle="Light or dark theme, colour and wallpaper"
           onPress={() => router.push('/appearance')}
         />
       </Card>

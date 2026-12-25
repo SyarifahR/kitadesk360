@@ -8,12 +8,14 @@ import type { Member } from '@/features/organisation/model';
 import { formatIn } from '@/lib/zone';
 import { layout, makeStyles, maxFontScale, radius, spacing, typography, useColors } from '@/theme';
 
+import { former } from '@/features/organisation/former';
 import { addComment, deleteComment, editComment, listenToComments } from '../api';
 import {
   dayLabel,
   insertMention,
   involvedUids,
   ITEM_LIMITS,
+  COMMENTS_SHOWN,
   LATEST_COMMENT,
   mentionedUids,
   mentionSuggestions,
@@ -24,6 +26,7 @@ import {
 import type { ItemComment } from '../model';
 
 const HIGHLIGHT_MS = 2500;
+const NEAR_END = 60;
 
 export type CommentJump = { to: string; key: number };
 
@@ -55,6 +58,8 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now, jump = nu
   const cardRef = useRef<ViewInstance>(null);
   const threadRef = useRef<ViewInstance>(null);
   const rows = useRef(new Map<string, ViewInstance>());
+  const atEnd = useRef(true);
+  const mineSent = useRef(false);
 
   useEffect(
     () => listenToComments(orgId, item.id, setComments, () => setError('Could not load comments.')),
@@ -78,6 +83,7 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now, jump = nu
     setSending(true);
     try {
       const mentions = mentionedUids(text, people, uid);
+      if (!editing) mineSent.current = true;
       if (editing) await editComment(orgId, item, editing, uid, text, mentions);
       else await addComment(orgId, item, uid, text, mentions);
       setText('');
@@ -116,6 +122,7 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now, jump = nu
   const highlighted = jump?.to === LATEST_COMMENT ? list.at(-1)?.id : jump?.to;
 
   const settle = () => {
+    if (!highlighted && !atEnd.current && !mineSent.current) return;
     const row = highlighted ? rows.current.get(highlighted) : undefined;
     if (!row || !threadRef.current) {
       scrollRef.current?.scrollToEnd({ animated: false });
@@ -128,6 +135,18 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now, jump = nu
     settle();
     if (cardRef.current) onJump?.(cardRef.current);
   });
+  const follow = useEffectEvent(settle);
+  const lastId = list.at(-1)?.id ?? null;
+
+  useEffect(() => {
+    if (!lastId) return undefined;
+    const timer = setTimeout(() => {
+      follow();
+      mineSent.current = false;
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [lastId]);
+
   const endJump = useEffectEvent(() => onJumpEnd?.());
   const jumpKey = jump?.key ?? null;
 
@@ -145,7 +164,7 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now, jump = nu
           Comments
         </AppText>
         <AppText variant="caption" color={colors.textSecondary}>
-          {list.length}
+          {list.length >= COMMENTS_SHOWN ? `${COMMENTS_SHOWN}+` : list.length}
         </AppText>
       </View>
       <AppText variant="caption" color={colors.textSecondary}>
@@ -156,6 +175,10 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now, jump = nu
         style={styles.thread}
         nestedScrollEnabled
         onContentSizeChange={settle}
+        onScroll={({ nativeEvent: e }) => {
+          atEnd.current = e.contentOffset.y + e.layoutMeasurement.height >= e.contentSize.height - NEAR_END;
+        }}
+        scrollEventThrottle={100}
         accessibilityLabel="Comments"
       >
         <View ref={threadRef} style={styles.threadContent}>
@@ -167,7 +190,7 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now, jump = nu
         {list.map((c) => {
           const author = byUid.get(c.authorUid);
           const mine = c.authorUid === uid;
-          const handle = author ? `@${author.username}` : 'Former member';
+          const handle = author ? `@${author.username}` : former(byUid, 'Former member');
           const when = c.createdAt
             ? `${dayLabel(c.createdAt, timeZone, now)}, ${formatIn(c.createdAt, timeZone, 'h:mm a')}`
             : 'Sending…';
@@ -188,7 +211,7 @@ export function CommentsCard({ orgId, item, uid, byUid, timeZone, now, jump = nu
                 onLongPress={canChange ? () => setSelected(c) : undefined}
                 disabled={!canChange}
                 accessibilityRole={canChange ? 'button' : 'text'}
-                accessibilityLabel={`${mine ? 'You' : (author?.fullName ?? 'Former member')}, ${when}${c.edited && !c.deleted ? ', edited' : ''}: ${body}`}
+                accessibilityLabel={`${mine ? 'You' : (author?.fullName ?? former(byUid, 'Former member'))}, ${when}${c.edited && !c.deleted ? ', edited' : ''}: ${body}`}
                 accessibilityHint={canChange ? 'Shows edit and delete.' : undefined}
                 style={[
                   styles.bubble,

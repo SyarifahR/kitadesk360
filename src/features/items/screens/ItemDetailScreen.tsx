@@ -13,7 +13,7 @@ import {
   EmptyState,
   FormMessage,
   GradientHeader,
-  HeaderIconButton,
+  HeaderIconButton, LONG_TITLE,
   LinkText,
   MultiSelectField,
   PrimaryButton,
@@ -46,6 +46,7 @@ import {
   updateItem,
 } from '../api';
 import { ReminderHint } from '@/features/reminders/components/ReminderHint';
+import { former } from '@/features/organisation/former';
 import { CommentsCard, type CommentJump } from '../components/CommentsCard';
 import {
   awaitingUids,
@@ -57,6 +58,7 @@ import {
   isOpen,
   REMINDER_OFFSETS,
   canEditItem,
+  canSeeItem,
   canDeleteItem,
   describeChanges,
   formatWhen,
@@ -167,11 +169,12 @@ export function ItemDetailScreen() {
 
   if (!org || !uid) return null;
 
+  const hidden = item != null && !canSeeItem(item, uid);
   const back = () => goBack('/items');
   const editable = item ? canEditItem(item, uid) : false;
   const header = (
     <GradientHeader
-      title={item ? typeLabels[item.type] : 'Item'}
+      title={item && !hidden ? typeLabels[item.type] : 'Item'}
       subtitle={org.name}
       left={<HeaderIconButton icon="arrow-back" label="Back" onPress={back} />}
       right={
@@ -186,7 +189,7 @@ export function ItemDetailScreen() {
     />
   );
 
-  if (loadError) {
+  if (loadError || hidden) {
     return (
       <Screen header={header}>
         <Card>
@@ -229,7 +232,7 @@ export function ItemDetailScreen() {
   const overdue = isOverdue(item, now);
   const nameOf = (u: string) => (u === uid ? 'you' : (byUid.get(u)?.fullName ?? 'someone'));
   const displayName = (u: string) =>
-    u === uid ? `${byUid.get(u)?.fullName ?? 'You'} (you)` : (byUid.get(u)?.fullName ?? 'Former team member');
+    u === uid ? `${byUid.get(u)?.fullName ?? 'You'} (you)` : (byUid.get(u)?.fullName ?? former(byUid, 'Former team member'));
   const creator = byUid.get(item.createdBy);
   const clientName = client?.name ?? item.clientName;
   const clientPhone = client ? client.phone : item.clientPhone;
@@ -263,7 +266,7 @@ export function ItemDetailScreen() {
     }
   };
   const awaitingMe = !item.legacy && isAwaiting(item, uid);
-  const creatorName = item.createdBy === uid ? 'You' : (creator?.fullName ?? 'A former team member');
+  const creatorName = item.createdBy === uid ? 'You' : (creator?.fullName ?? former(byUid, 'A former team member'));
   const visibilityText =
     item.visibility === 'team'
       ? 'Everyone in the team can see this'
@@ -397,6 +400,7 @@ export function ItemDetailScreen() {
         {overdue ? <Chip label="Overdue" tone="error" /> : null}
         {item.demo ? <Chip label="Demo data" tone="neutral" /> : null}
       </View>
+      {item.title.length > LONG_TITLE ? <AppText variant="label">{item.title}</AppText> : null}
       <DetailLine icon="schedule" text={formatWhen(item, org.timeZone, now)} color={overdue ? colors.errorText : undefined} />
       {item.location ? <DetailLine icon="place" text={item.location} /> : null}
       <DetailLine icon={item.visibility === 'team' ? 'groups' : 'lock-outline'} text={visibilityText} />
@@ -465,11 +469,11 @@ export function ItemDetailScreen() {
         ) : null}
         {declinedOnly.length > 0 ? (
           <AppText variant="caption" color={colors.warningText}>
-            Declined by {declinedOnly.map((u) => (u === uid ? 'you' : (byUid.get(u)?.fullName ?? 'a former member'))).join(', ')}
+            Declined by {declinedOnly.map((u) => (u === uid ? 'you' : (byUid.get(u)?.fullName ?? former(byUid, 'a former member')))).join(', ')}
           </AppText>
         ) : null}
         <AppText variant="caption" color={colors.textSecondary}>
-          Created by {item.createdBy === uid ? 'you' : (creator?.fullName ?? 'a former team member')}
+          Created by {item.createdBy === uid ? 'you' : (creator?.fullName ?? former(byUid, 'a former team member'))}
         </AppText>
       </Card>
 
@@ -502,8 +506,9 @@ export function ItemDetailScreen() {
         {showReminders && reminders.length > 0 ? <ReminderHint /> : null}
         {statusAllowed ? null : (
           <AppText variant="caption" color={colors.textSecondary}>
-            Only the PIC, {item.picUid === uid ? 'you' : (byUid.get(item.picUid)?.fullName ?? 'a former team member')}, can change
-            the status.
+            {item.picUid === uid
+              ? 'Accept first, then you can change the status.'
+              : `Only the PIC, ${byUid.get(item.picUid)?.fullName ?? former(byUid, 'a former team member')}, can change the status.`}
           </AppText>
         )}
         {canTickMine(item, uid) ? (

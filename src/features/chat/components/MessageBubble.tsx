@@ -38,7 +38,7 @@ export const MessageBubble = memo(function MessageBubble({
 }: Props) {
   const colors = useColors();
   const styles = useStyles();
-  const name = author?.fullName ?? 'Former member';
+  const name = author?.fullName ?? (usernames.size > 0 ? 'Former member' : '…');
   const time = message.createdAt === null ? 'Sending…' : formatIn(message.createdAt, timeZone, 'h:mm a');
   const canChange = mine && !message.deleted && message.createdAt !== null;
   const body = (
@@ -110,6 +110,7 @@ const useStyles = makeStyles((colors) => ({
   },
   column: {
     flexShrink: 1,
+    minWidth: 0,
     alignItems: 'flex-start',
   },
   columnMine: {
@@ -117,6 +118,7 @@ const useStyles = makeStyles((colors) => ({
   },
   bubble: {
     flexShrink: 1,
+    maxWidth: '100%',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: radius.card,

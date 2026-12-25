@@ -239,20 +239,20 @@ describe('MembersScreen', () => {
 
     const onRequests = jest.mocked(listenToPendingRequests).mock.calls.at(-1)![1];
     await act(async () => onRequests([request]));
-    await fireEvent.press(screen.getByRole('button', { name: 'Approve' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Approve / }));
     expect(approveJoinRequest).toHaveBeenCalledWith('org1', request, 'u1');
-    await fireEvent.press(screen.getByRole('button', { name: 'Reject' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Reject / }));
     expect(rejectJoinRequest).toHaveBeenCalledWith('org1', 'u2', 'u1');
 
     await sendMembers([member('owner'), aina, mei]);
     expect(screen.getByText('Team (3)')).toBeTruthy();
     expect(screen.getByText('Hana Ismail (you)')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Make Leader' }));
+    await fireEvent.press(screen.getByRole('button', { name: /^Make .* a Leader$/ }));
     expect(changeMemberRole).toHaveBeenCalledWith('org1', 'u2', 'manager');
-    await fireEvent.press(screen.getByRole('button', { name: 'Make Member' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Make Mei Tan a Member' }));
     expect(changeMemberRole).toHaveBeenCalledWith('org1', 'u3', 'member');
 
-    await fireEvent.press(screen.getAllByRole('button', { name: 'Remove' })[0]);
+    await fireEvent.press(screen.getAllByRole('button', { name: /^Remove / })[0]);
     expect(screen.getByText(/Remove Mei Tan\?/)).toBeTruthy();
     expect(removeMember).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole('button', { name: 'Yes, remove' }));
@@ -267,7 +267,7 @@ describe('MembersScreen', () => {
     expect(screen.queryByRole('button', { name: 'New code' })).toBeNull();
     await sendMembers([{ ...member('owner', 'u9'), fullName: 'Zul Head' }, aina, mei]);
     expect(screen.queryByRole('button', { name: /Make/ })).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /^Remove / })).toHaveLength(1);
   });
 
   it('shows a Member the team without the code, requests or actions', async () => {
@@ -277,7 +277,7 @@ describe('MembersScreen', () => {
     expect(listenToPendingRequests).not.toHaveBeenCalled();
     await sendMembers([member('member'), { ...member('owner', 'u9'), fullName: 'Zul Head', username: 'zul' }]);
     expect(screen.getByText('Owner')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Remove / })).toBeNull();
   });
 });
 
@@ -316,6 +316,15 @@ describe('OrganisationScreen', () => {
     await fireEvent.press(screen.getByRole('switch', { name: 'Leaderboard' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Save settings' }));
     expect(updateOrganisation).toHaveBeenCalledWith(org, expect.objectContaining({ salesVisibility: 'leaders', commissionRate: 2.5, leaderboard: true }));
+  });
+
+  it('keeps a setting saved in another tab when I save something else', async () => {
+    inOrg('owner');
+    await render(<OrganisationScreen />);
+    await act(async () => useSession.setState({ org: { ...org, salesVisibility: 'leaders' } }));
+    await fireEvent.changeText(screen.getByLabelText('Commission rate (%)'), '4');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save settings' }));
+    expect(jest.mocked(updateOrganisation).mock.lastCall![1]).toMatchObject({ salesVisibility: 'leaders', commissionRate: 4 });
   });
 
   it('stops the Owner saving impossible hours', async () => {

@@ -21,6 +21,8 @@ import { findOrgByCode, sendJoinRequest, type FoundOrg } from '../api';
 import { JoinCodeNotFoundError, validateJoinCode } from '../logic';
 import { backToStart } from '../navigation';
 
+const CODE_REPLACED = 'This code was just replaced. Ask your team leader for the new one.';
+
 export function JoinOrgScreen() {
   const colors = useColors();
   const profile = useSession((s) => s.profile);
@@ -53,7 +55,10 @@ export function JoinOrgScreen() {
     try {
       await sendJoinRequest(found, profile);
     } catch (e) {
-      setFormError(friendlyError(e));
+      if (e instanceof JoinCodeNotFoundError) {
+        setFound(null);
+        setError(CODE_REPLACED);
+      } else setFormError(friendlyError(e));
       setBusy(false);
     }
   };

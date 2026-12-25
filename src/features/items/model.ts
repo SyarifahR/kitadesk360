@@ -156,14 +156,15 @@ export type Notice = {
 const NOTICE_SEPARATOR = '~';
 const COMMENT_NOTICES: readonly NoticeKind[] = ['comment', 'mention', 'declined'];
 
-export function commentNoticeId(commentId: string, unique: string): string {
-  return `${commentId}${NOTICE_SEPARATOR}${unique}`;
+export function noticeDocId(newestFirstId: string, commentId?: string): string {
+  return commentId ? `${newestFirstId}${NOTICE_SEPARATOR}${commentId}` : newestFirstId;
 }
 
 function commentOfNotice(id: string, kind: NoticeKind): string | null {
   if (!COMMENT_NOTICES.includes(kind)) return null;
-  const end = id.indexOf(NOTICE_SEPARATOR);
-  return end > 0 ? id.slice(0, end) : LATEST_COMMENT;
+  const [first, second] = id.split(NOTICE_SEPARATOR);
+  if (!second) return LATEST_COMMENT;
+  return first.startsWith('-') ? second : first;
 }
 
 export function parseNotice(id: string, data: Data): Notice | null {

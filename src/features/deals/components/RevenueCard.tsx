@@ -7,6 +7,7 @@ import type { Member } from '@/features/organisation/model';
 import { formatMoney } from '@/lib/money';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
+import { former } from '@/features/organisation/former';
 import { commissionOn, conversion, resultOf, resultsByPerson, sumValue, type Deal } from '../logic';
 
 type Props = {
@@ -61,7 +62,6 @@ export function RevenueCard({ month, thisMonth, onMonth, open, closed, uid, byUi
             onPress={() => setShowPeople((s) => !s)}
             accessibilityRole="button"
             aria-expanded={showPeople}
-            accessibilityState={{ expanded: showPeople }}
             style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}
           >
             <AppText variant="label" color={colors.primary}>
@@ -72,7 +72,7 @@ export function RevenueCard({ month, thisMonth, onMonth, open, closed, uid, byUi
           {showPeople
             ? people.map((p) => {
                 const member = byUid.get(p.uid);
-                const name = member?.fullName ?? 'Former team member';
+                const name = member?.fullName ?? former(byUid, 'Former team member');
                 return (
                   <View key={p.uid} style={styles.person}>
                     <Avatar name={name} photo={member?.photo} size={32} />
@@ -107,13 +107,11 @@ function Figure({ label, value }: { label: string; value: string }) {
   const colors = useColors();
   const styles = useStyles();
   return (
-    <View style={styles.flex} accessible accessibilityLabel={`${label}: ${value}`}>
+    <View style={styles.figure} accessible accessibilityLabel={`${label}: ${value}`}>
       <AppText variant="caption" color={colors.textSecondary}>
         {label}
       </AppText>
-      <AppText variant="h2" numberOfLines={1} adjustsFontSizeToFit>
-        {value}
-      </AppText>
+      <AppText variant="h2">{value}</AppText>
     </View>
   );
 }
@@ -121,7 +119,8 @@ function Figure({ label, value }: { label: string; value: string }) {
 const useStyles = makeStyles((colors) => ({
   card: { gap: spacing.sm, padding: spacing.md },
   flex: { flex: 1 },
-  figures: { flexDirection: 'row', gap: spacing.md },
+  figures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md, rowGap: spacing.sm },
+  figure: { flexGrow: 1, flexBasis: 'auto', minWidth: 130 },
   commission: {
     flexDirection: 'row',
     alignItems: 'center',

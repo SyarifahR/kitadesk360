@@ -48,16 +48,17 @@ export function Segmented<T extends string>({ label, value, options, onChange, s
             accessibilityRole="radio"
             aria-checked={selected}
             accessibilityLabel={o.label}
-            hitSlop={3}
-            style={[styles.segmentItem, small && styles.segmentSmall, stretch && styles.segmentStretch, o.icon && styles.segmentIcon, selected && styles.segmentSelected]}
+            style={[styles.touch, { marginVertical: -(layout.minTouchTarget - (small ? 30 : 38)) / 2 }, stretch && styles.segmentStretch]}
           >
-            {o.icon ? (
-              <MaterialIcons name={o.icon} size={20} color={selected ? colors.textOnPrimary : colors.textSecondary} aria-hidden />
-            ) : (
-              <AppText variant={small ? 'caption' : 'label'} color={selected ? colors.textOnPrimary : colors.textSecondary} numberOfLines={1}>
-                {o.label}
-              </AppText>
-            )}
+            <View style={[styles.segmentItem, small && styles.segmentSmall, stretch && styles.segmentTight, o.icon && styles.segmentIcon, selected && styles.segmentSelected]}>
+              {o.icon ? (
+                <MaterialIcons name={o.icon} size={20} color={selected ? colors.textOnPrimary : colors.textSecondary} aria-hidden />
+              ) : (
+                <AppText variant={small ? 'caption' : 'label'} color={selected ? colors.textOnPrimary : colors.textSecondary} numberOfLines={1}>
+                  {o.label}
+                </AppText>
+              )}
+            </View>
           </Pressable>
         );
       })}
@@ -145,6 +146,10 @@ const useStyles = makeStyles((colors) => ({
     borderRadius: radius.pill,
     backgroundColor: colors.surfaceMuted,
   },
+  touch: {
+    minHeight: layout.minTouchTarget,
+    justifyContent: 'center',
+  },
   segmentItem: {
     minHeight: 38,
     minWidth: 56,
@@ -160,6 +165,9 @@ const useStyles = makeStyles((colors) => ({
   },
   segmentStretch: {
     flex: 1,
+  },
+  segmentTight: {
+    paddingHorizontal: spacing.xs,
   },
   segmentIcon: {
     minWidth: 44,

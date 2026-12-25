@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
-import { listenToClosedItems, listenToOpenItems, setMyRank, updateItem } from '@/features/items/api';
+import { listenToClosedItems, listenToOpenItems, setMyRanks, updateItem } from '@/features/items/api';
 import type { Item } from '@/features/items/logic';
 import { listenToMembers } from '@/features/organisation/api';
 import type { Member, Organisation } from '@/features/organisation/model';
@@ -21,7 +21,7 @@ jest.mock('@/features/items/api', () => ({
   listenToOpenItems: jest.fn(() => jest.fn()),
   listenToClosedItems: jest.fn(() => jest.fn()),
   updateItem: jest.fn(() => Promise.resolve()),
-  setMyRank: jest.fn(() => Promise.resolve()),
+  setMyRanks: jest.fn(() => Promise.resolve()),
   deleteItem: jest.fn(() => Promise.resolve()),
 }));
 
@@ -135,6 +135,15 @@ beforeEach(() => {
 afterEach(() => jest.useRealTimers());
 
 describe('CalendarScreen', () => {
+  it('asks for the finished items of the month on screen, so past months are never empty', async () => {
+    await render(<CalendarScreen />);
+    const range = () => jest.mocked(listenToClosedItems).mock.calls.at(-1)![4]!;
+    expect(new Date(range().start).toISOString()).toBe('2026-11-29T16:00:00.000Z');
+    expect(new Date(range().end).toISOString()).toBe('2027-01-10T16:00:00.000Z');
+    for (let i = 0; i < 4; i += 1) await fireEvent.press(screen.getByRole('button', { name: /^Previous/ }));
+    expect(new Date(range().end).getTime()).toBeLessThan(Date.UTC(2026, 11, 14));
+  });
+
   it('shows the week with open and done items', async () => {
     await render(<CalendarScreen />);
     expect(screen.getByRole('header', { name: '21 – 27 Dec 2026' })).toBeTruthy();
@@ -269,7 +278,7 @@ describe('CalendarScreen', () => {
     await fireEvent(column as never, 'layout', { nativeEvent: { layout: { width: 100, height: 0, x: 0, y: 0 } } });
     await dragBlock(/^Meeting: Client call/, -50, 0);
     expect(updateItem).not.toHaveBeenCalled();
-    const [orgId, moved, actor, value] = jest.mocked(setMyRank).mock.calls[0];
+    const [orgId, [{ item: moved, value }], actor] = jest.mocked(setMyRanks).mock.calls[0];
     expect([orgId, moved.id, actor]).toEqual(['org1', 'Client call', 'u1']);
     expect(value).toBeLessThan(3e13 + weekly.startAt);
     expect(useNotice.getState().text).toBe('Order changed here and in My tasks');

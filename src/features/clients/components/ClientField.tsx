@@ -261,7 +261,7 @@ const useStyles = makeStyles((colors) => ({
     gap: spacing.md,
   },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  close: { borderRadius: radius.pill, backgroundColor: colors.gradientStart },
+  close: { paddingLeft: 12, borderRadius: radius.pill, backgroundColor: colors.gradientStart },
   form: { gap: spacing.lg, paddingBottom: spacing.xl },
   save: { gap: spacing.sm, paddingBottom: spacing.sm },
   list: { gap: spacing.xs, paddingBottom: spacing.xl },

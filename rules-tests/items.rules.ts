@@ -15,7 +15,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 
-import { activity, allowed, at, denied, item, member, notice, org, stamp, loadRules } from './helpers';
+import { activity, allowed, at, comment, denied, item, member, notice, now, org, stamp, loadRules } from './helpers';
 
 const { as, anonymous, put } = loadRules('items');
 const items = `${org}/items`;
@@ -162,6 +162,28 @@ test('only the creator deletes an item while they are in the team', async () => 
   await put(path, shared());
   for (const uid of ['ali', 'siti', 'lead', 'owner', 'outsider']) await denied(deleteDoc(doc(as(uid), path)));
   await allowed(deleteDoc(doc(as('mei'), path)));
+});
+
+test('the id of a deleted item cannot be used again to read its old comments', async () => {
+  const gone = { deletedBy: 'mei', deletedAt: now() };
+  const marker = `${org}/deletedItems/i1`;
+  await put(path, shared());
+  await put(`${path}/comments/c1`, comment('mei'));
+  await denied(setDoc(doc(as('mei'), marker), gone));
+  const removed = (uid: string, mark: object = gone) => {
+    const batch = writeBatch(as(uid));
+    batch.delete(doc(as(uid), path));
+    batch.set(doc(as(uid), marker), mark);
+    return batch.commit();
+  };
+  await denied(removed('ali', { ...gone, deletedBy: 'ali' }));
+  await denied(removed('mei', { ...gone, deletedBy: 'ali' }));
+  await allowed(removed('mei'));
+  await denied(setDoc(doc(as('siti'), path), item({ createdBy: 'siti' })));
+  await denied(setDoc(doc(as('siti'), `${org}/deletedItems/i2`), { ...gone, deletedBy: 'siti' }));
+  for (const uid of ['mei', 'owner']) await denied(getDoc(doc(as(uid), marker)));
+  await denied(deleteDoc(doc(as('mei'), marker)));
+  await allowed(setDoc(doc(as('siti'), `${items}/fresh`), item({ createdBy: 'siti' })));
 });
 
 test('the Owner can delete a visible item left behind by someone who is no longer in the team', async () => {

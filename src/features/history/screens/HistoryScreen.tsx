@@ -127,6 +127,7 @@ export function HistoryScreen() {
               activity={a}
               uid={uid}
               actor={byUid.get(a.actorUid)}
+              loading={byUid.size === 0}
               when={a.createdAt == null ? 'Just now' : formatIn(a.createdAt, timeZone, 'h:mm a')}
             />
           ))}

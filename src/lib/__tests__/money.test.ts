@@ -14,6 +14,14 @@ describe('money', () => {
     for (const wrong of ['', 'abc', '-5', '1.234', '1.2.3', '99999999999999']) expect(parseMoney(wrong)).toBeNull();
   });
 
+  it('reads a comma before the sen as a decimal comma, never as thousands', () => {
+    expect(parseMoney('45,60')).toBe(4560);
+    expect(parseMoney('RM 1234,5')).toBe(123450);
+    expect(parseMoney('1,234')).toBe(123400);
+    expect(parseMoney('1,234,567.05')).toBe(123456705);
+    for (const unclear of ['12,34,567', '1.234,50', '1,2345', '45,', '1,23.40']) expect(parseMoney(unclear)).toBeNull();
+  });
+
   it('shows amounts with commas, and sen only when there are any', () => {
     expect(formatMoney(1250000, 'MYR')).toBe('RM 12,500');
     expect(formatMoney(123456705, 'MYR')).toBe('RM 1,234,567.05');

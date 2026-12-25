@@ -1,5 +1,5 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -14,19 +14,25 @@ import { stageLabels, type Deal } from '../logic';
 export function ClientDealsCard({ org, clientId, ownerUid }: { org: Organisation; clientId: string; ownerUid: string | null }) {
   const colors = useColors();
   const styles = useStyles();
+  const focused = useIsFocused();
   const [deals, setDeals] = useState<Deal[] | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    if (!focused) return undefined;
     let current = true;
     loadClientDeals(org.id, clientId, ownerUid).then(
-      (list) => current && setDeals(list),
+      (list) => {
+        if (!current) return;
+        setDeals(list);
+        setFailed(false);
+      },
       () => current && setFailed(true),
     );
     return () => {
       current = false;
     };
-  }, [org.id, clientId, ownerUid]);
+  }, [org.id, clientId, ownerUid, focused]);
 
   return (
     <Card style={styles.card}>

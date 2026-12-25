@@ -1,13 +1,22 @@
+import { activityDocId } from '@/features/history/logic';
 import { openedFrom } from '@/features/notifications/logic';
 
 import { itemLink } from '../logic';
-import { commentNoticeId, parseNotice } from '../model';
+import { noticeDocId, parseNotice } from '../model';
 
 const data = { kind: 'comment', fromUid: 'u2', itemId: 'i1', itemTitle: 'Visit ABC', text: 'Hi' };
 
 it('remembers which comment a notice is about', () => {
-  expect(parseNotice(commentNoticeId('c1', 'x9'), data)?.commentId).toBe('c1');
-  expect(parseNotice(commentNoticeId('c1', 'x9'), { ...data, kind: 'mention' })?.commentId).toBe('c1');
+  const id = noticeDocId(activityDocId(1_800_000_000_000), 'c1');
+  expect(parseNotice(id, data)?.commentId).toBe('c1');
+  expect(parseNotice(id, { ...data, kind: 'mention' })?.commentId).toBe('c1');
+  expect(parseNotice('c1~x9', data)?.commentId).toBe('c1');
+});
+
+it('gives newer notices an id that sorts first, also before the random ids used earlier', () => {
+  const older = noticeDocId(activityDocId(1_800_000_000_000), 'zz');
+  const newer = noticeDocId(activityDocId(1_800_000_000_001));
+  expect([older, '0abc', 'c1~x9', newer].sort()).toEqual([newer, older, '0abc', 'c1~x9']);
 });
 
 it('opens older comment notices at the latest comment, and other notices at the top', () => {

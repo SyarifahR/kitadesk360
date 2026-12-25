@@ -9,6 +9,7 @@ import { layout, makeStyles, maxFontScale, radius, spacing, typography, useColor
 
 import { AppText } from './AppText';
 import { PrimaryButton, TextButton } from './Button';
+import { selectedState } from './selectedState';
 
 type Props = {
   label: string;
@@ -143,7 +144,7 @@ function TimeSheet({ label, value, after, onPick, onClose }: SheetProps) {
               onPress={() => setPeriod(p)}
               accessibilityRole="radio"
               accessibilityLabel={p}
-              accessibilityState={{ checked: period === p }}
+              aria-checked={period === p}
               style={[styles.period, period === p && styles.periodOn]}
             >
               <AppText variant="label" color={period === p ? colors.textOnPrimary : colors.textPrimary}>
@@ -170,7 +171,7 @@ function TimeSheet({ label, value, after, onPick, onClose }: SheetProps) {
               key={option.value}
               onPress={() => onPick(option.value)}
               accessibilityRole="button"
-              accessibilityState={{ selected }}
+              {...selectedState(selected)}
               style={({ pressed }) => [styles.option, (pressed || selected) && styles.pressed]}
             >
               <AppText variant="body" color={selected ? colors.primary : colors.textPrimary} style={styles.flex}>
@@ -228,7 +229,7 @@ const useStyles = makeStyles((colors) => ({
     height: '75%',
     width: '100%',
     maxWidth: layout.maxContentWidth,
-    alignSelf: 'center',
+    marginHorizontal: 'auto',
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,

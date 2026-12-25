@@ -7,9 +7,10 @@ import { friendlyError } from '@/features/auth/logic';
 import {
   canDeleteItem,
   canEditItem,
-  endAfterMove,
+  addMinutesToTime,
   formatWhen,
   hasEnd,
+  lengthOf,
   scheduleError,
   scheduleOf,
   timeKey,
@@ -76,6 +77,7 @@ function PopupCard({
   const [time, setTime] = useState(target.time);
   const [itemId, setItemId] = useState(target.itemId ?? null);
   const [schedule, setSchedule] = useState<Schedule | null>(null);
+  const [length, setLength] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const item = itemId ? (findItem(itemId) ?? null) : null;
@@ -87,6 +89,7 @@ function PopupCard({
 
   const back = () => {
     setMessage(null);
+    setLength(null);
     if (schedule) setSchedule(null);
     else setItemId(null);
   };
@@ -140,7 +143,9 @@ function PopupCard({
                 value={schedule.startTime}
                 onChange={(startTime) => {
                   setMessage(null);
-                  setSchedule({ ...schedule, startTime, endTime: endAfterMove(schedule.startTime, schedule.endTime, startTime) });
+                  const kept = length ?? lengthOf(schedule.startTime, schedule.endTime);
+                  setLength(kept);
+                  setSchedule({ ...schedule, startTime, endTime: addMinutesToTime(startTime, kept) });
                 }}
               />
             </View>
@@ -153,6 +158,7 @@ function PopupCard({
                   after={schedule.startTime}
                   onChange={(endTime) => {
                     setMessage(null);
+                    setLength(null);
                     setSchedule({ ...schedule, endTime });
                   }}
                 />

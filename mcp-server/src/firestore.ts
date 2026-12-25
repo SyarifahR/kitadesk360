@@ -30,7 +30,7 @@ import type { Config } from './config';
 import { TeamError } from './errors';
 import type { Source, Team } from './source';
 
-const LIST_LIMIT = 300;
+const LIST_LIMIT = 500;
 const MONTH_LIMIT = 1000;
 const MEMBER_LIMIT = 200;
 const KEEP_MS = 30_000;

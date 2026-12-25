@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
@@ -151,6 +151,15 @@ describe('DealScreen', () => {
     expect(screen.queryByText(/Commission estimate/)).toBeNull();
   });
 
+  it('hides the figures of an open deal as soon as I may not see them', async () => {
+    show(theirs);
+    await render(<DealScreen />);
+    expect(screen.getByText(theirs.name)).toBeTruthy();
+    await act(async () => signIn('member', { salesVisibility: 'leaders' }));
+    expect(screen.queryByText(theirs.name)).toBeNull();
+    expect(screen.getByText(/You cannot open this deal/)).toBeTruthy();
+  });
+
   it('asks before deleting', async () => {
     show(chairs);
     await render(<DealScreen />);
@@ -179,6 +188,21 @@ describe('DealFormScreen', () => {
     await render(<DealFormScreen />);
     await fireEvent.changeText(screen.getByLabelText('Notes'), 'Paid');
     await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
-    expect(editDeal).toHaveBeenCalledWith('org1', 'd2', 'me', expect.objectContaining({ notes: 'Paid', closedAt: won.closedAt }));
+    expect(editDeal).toHaveBeenCalledWith('org1', won, 'me', expect.objectContaining({ notes: 'Paid', closedAt: won.closedAt }));
+  });
+
+  it('keeps a change someone else saved while the form was open', async () => {
+    show(won);
+    let send: (deal: Deal | null) => void = () => undefined;
+    jest.mocked(listenToDeal).mockImplementation((_o, _id, onChange) => {
+      send = onChange;
+      onChange({ ...won, stage: 'negotiation', closedAt: null, value: 100000 });
+      return jest.fn();
+    });
+    await render(<DealFormScreen />);
+    await fireEvent.changeText(screen.getByLabelText('Notes'), 'Call first');
+    await act(async () => send(won));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(editDeal).toHaveBeenCalledWith('org1', won, 'me', expect.objectContaining({ notes: 'Call first', stage: 'won', value: won.value, closedAt: won.closedAt }));
   });
 });

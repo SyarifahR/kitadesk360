@@ -112,7 +112,12 @@ function Conversation({ org, uid, target }: { org: Organisation; uid: string; ta
     if (editing) {
       const target = editing;
       setEditing(null);
-      if (text.trim() !== target.text) await editMessage(changeOf(target), text, mentions);
+      if (text.trim() === target.text) return;
+      try {
+        await editMessage(changeOf(target), text, mentions);
+      } catch (e) {
+        setProblem(`Your change was not saved: "${text.trim()}". ${friendlyError(e)}`);
+      }
       return;
     }
     setOpened((before) => (before ? { ...before, unread: 0 } : before));

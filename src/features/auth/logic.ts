@@ -183,8 +183,14 @@ const AUTH_MESSAGES: Record<string, string> = {
   unavailable: 'The service is unavailable right now. Check your connection and try again.',
 };
 
+export class ShownError extends Error {}
+
+export function isRefused(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'permission-denied';
+}
+
 export function friendlyError(error: unknown): string {
-  if (error instanceof UsernameTakenError) return error.message;
+  if (error instanceof UsernameTakenError || error instanceof ShownError) return error.message;
   const code =
     typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
       ? error.code

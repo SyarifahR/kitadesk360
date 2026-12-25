@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText, Card, Chip, FormMessage, PrimaryButton, SecondaryButton } from '@/components';
-import { friendlyError } from '@/features/auth/logic';
+import { friendlyError, isRefused } from '@/features/auth/logic';
 import { spacing, useColors } from '@/theme';
 
 import { approveJoinRequest, listenToPendingRequests, rejectJoinRequest } from '../api';
@@ -42,7 +42,7 @@ export function JoinRequestsCard({ orgId, approverUid, hideWhenEmpty = false }: 
       if (approve) await approveJoinRequest(orgId, request, approverUid);
       else await rejectJoinRequest(orgId, request.uid, approverUid);
     } catch (e) {
-      setMessage(friendlyError(e));
+      setMessage(isRefused(e) ? 'This request was already answered or cancelled.' : friendlyError(e));
     } finally {
       setBusy(null);
     }
@@ -76,6 +76,7 @@ export function JoinRequestsCard({ orgId, approverUid, hideWhenEmpty = false }: 
             <View style={styles.actions}>
               <PrimaryButton
                 label="Approve"
+                accessibilityLabel={`Approve ${request.fullName}`}
                 icon="check"
                 onPress={() => decide(request, true)}
                 loading={busy === request.uid}
@@ -85,6 +86,7 @@ export function JoinRequestsCard({ orgId, approverUid, hideWhenEmpty = false }: 
               />
               <SecondaryButton
                 label="Reject"
+                accessibilityLabel={`Reject ${request.fullName}`}
                 icon="close"
                 onPress={() => decide(request, false)}
                 disabled={busy !== null}

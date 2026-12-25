@@ -5,7 +5,7 @@ import {
   RANK_BASE,
   rankKey,
   sortByRank,
-  sortOrderForMove,
+  ranksForMove,
   UNRANKED,
 } from '../ranking';
 import { columnAfterDrag, indexAfterDrag } from '@/lib/dragMath';
@@ -51,11 +51,12 @@ describe('ranking', () => {
       r('d', { priority: 'low' }),
     ]);
     const check = (from: number, to: number, expected: string[]) => {
-      const value = sortOrderForMove(list, from, to);
-      expect(value).not.toBeNull();
-      const moved = list.map((i, index) => (index === from ? { ...i, sortOrder: value as number } : i));
+      const ranks = ranksForMove(list, from, to);
+      expect(ranks).toHaveLength(1);
+      const { value } = ranks[0];
+      const moved = list.map((i, index) => (index === from ? { ...i, sortOrder: value } : i));
       expect(sortByRank(moved).map((i) => i.id)).toEqual(expected);
-      expect(isRanked({ sortOrder: value as number })).toBe(true);
+      expect(isRanked({ sortOrder: value })).toBe(true);
     };
     check(3, 0, ['d', 'a', 'b', 'c']);
     check(0, 3, ['b', 'c', 'd', 'a']);
@@ -65,13 +66,41 @@ describe('ranking', () => {
 
   it('ignores moves that change nothing', () => {
     const list = [r('a'), r('b')];
-    expect(sortOrderForMove(list, 1, 1)).toBeNull();
-    expect(sortOrderForMove([r('a')], 0, 3)).toBeNull();
+    expect(ranksForMove(list, 1, 1)).toEqual([]);
+    expect(ranksForMove([r('a')], 0, 3)).toEqual([]);
+  });
+
+  it('can order items that have the same priority and time, in every direction', () => {
+    const twins = sortByRank(['a', 'b', 'c', 'd', 'e'].map((id) => r(id)));
+    for (let from = 0; from < twins.length; from += 1) {
+      for (let to = 0; to < twins.length; to += 1) {
+        const expected = twins.map((i) => i.id).filter((_, i) => i !== from);
+        expected.splice(to, 0, twins[from].id);
+        const ranks = new Map(ranksForMove(twins, from, to).map((m) => [m.item.id, m.value]));
+        const after = sortByRank(twins.map((i) => ({ ...i, sortOrder: ranks.get(i.id) ?? i.sortOrder })));
+        expect(after.map((i) => i.id)).toEqual(expected);
+      }
+    }
+  });
+
+  it('still works after hundreds of moves into the same gap', () => {
+    let list = sortByRank(['a', 'b', 'c', 'd'].map((id, i) => r(id, { startAt: T0 + i })));
+    for (let turn = 0; turn < 300; turn += 1) {
+      const wanted = [list[0].id, list[3].id, list[1].id, list[2].id];
+      const ranks = new Map(ranksForMove(list, 3, 1).map((m) => [m.item.id, m.value]));
+      list = sortByRank(list.map((i) => ({ ...i, sortOrder: ranks.get(i.id) ?? i.sortOrder })));
+      expect(list.map((i) => i.id)).toEqual(wanted);
+    }
+  });
+
+  it('never ranks an item for someone who may not', () => {
+    const twins = sortByRank(['a', 'b', 'c'].map((id) => r(id)));
+    expect(ranksForMove(twins, 2, 1, (i) => i.id !== 'b').map((m) => m.item.id)).toEqual(['c']);
   });
 
   it('keeps a ranked item in place when others change priority', () => {
     const list = sortByRank([r('a', { priority: 'urgent' }), r('b', { priority: 'low' })]);
-    const value = sortOrderForMove(list, 1, 0) as number;
+    const [{ value }] = ranksForMove(list, 1, 0);
     const after = sortByRank([{ ...list[0], priority: 'urgent' as const }, { ...list[1], sortOrder: value }]);
     expect(after.map((i) => i.id)).toEqual(['b', 'a']);
     expect(rankKey(after[0])).toBe(value);

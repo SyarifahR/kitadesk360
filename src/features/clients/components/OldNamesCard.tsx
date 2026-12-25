@@ -9,7 +9,7 @@ import { useNotice } from '@/store/notice';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { addFoundNames, loadItemsWithOldNames } from '../api';
-import { ADD_BATCH, countText, findOldNames, type Client } from '../logic';
+import { ADD_BATCH, addedText, countText, findOldNames, type Client } from '../logic';
 
 export function OldNamesCard({ orgId, uid, clients }: { orgId: string; uid: string; clients: Client[] }) {
   const colors = useColors();
@@ -44,7 +44,7 @@ export function OldNamesCard({ orgId, uid, clients }: { orgId: string; uid: stri
       await addFoundNames(orgId, uid, ticked);
       const done = new Set(ticked.flatMap((f) => f.itemIds));
       setItems((list) => list.filter((i) => !done.has(i.id)));
-      useNotice.getState().show(`${countText(ticked.length, 'client')} added`);
+      useNotice.getState().show(addedText(ticked));
     } catch (e) {
       setProblem(friendlyError(e));
     } finally {
@@ -57,7 +57,6 @@ export function OldNamesCard({ orgId, uid, clients }: { orgId: string; uid: stri
       <Pressable
         onPress={() => setOpen((o) => !o)}
         accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
         aria-expanded={open}
         accessibilityLabel={`${countText(found.length, 'name')} found in your appointments`}
         style={({ pressed }) => [styles.head, pressed && styles.pressed]}
@@ -89,7 +88,6 @@ export function OldNamesCard({ orgId, uid, clients }: { orgId: string; uid: stri
                   key={f.key}
                   onPress={() => setChanged((c) => ({ ...c, [f.key]: !checked }))}
                   accessibilityRole="checkbox"
-                  accessibilityState={{ checked }}
                   aria-checked={checked}
                   accessibilityLabel={`${f.name}, ${details}`}
                   style={({ pressed }) => [styles.row, pressed && styles.pressed]}
@@ -112,7 +110,7 @@ export function OldNamesCard({ orgId, uid, clients }: { orgId: string; uid: stri
           </AppText>
           <FormMessage message={problem} />
           <PrimaryButton
-            label={ticked.length ? `Add ${countText(ticked.length, 'client')}` : 'Tick at least one name'}
+            label={ticked.length ? `Bring over ${countText(ticked.length, 'name')}` : 'Tick at least one name'}
             icon="check"
             onPress={() => void add()}
             loading={saving}

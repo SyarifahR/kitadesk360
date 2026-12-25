@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 
+import { useTopStrip } from '@/components/topStrip';
 import { listenToAllMyReminders, listenToSyncedOpenItems } from '@/features/items/api';
 import type { Item, ReminderOffset } from '@/features/items/logic';
 import type { Organisation } from '@/features/organisation/model';
@@ -21,6 +22,7 @@ jest.mock('expo-router', () => ({
 jest.mock('@/features/items/api', () => ({
   listenToSyncedOpenItems: jest.fn(() => jest.fn()),
   listenToAllMyReminders: jest.fn(() => jest.fn()),
+  tidyReminders: jest.fn(() => Promise.resolve()),
 }));
 jest.mock('../notifications', () => ({
   reminderPlatform: {
@@ -152,6 +154,18 @@ describe('ReminderManager', () => {
     await act(async () => useReminders.setState({ dismissed: {} }));
     await fireEvent.press(screen.getByRole('button', { name: 'Dismiss reminder for Sales review' }));
     expect(screen.queryByText('Sales review')).toBeNull();
+  });
+
+  it('tells the page how much room the banner takes, and gives it back afterwards', async () => {
+    platform.getPermission.mockResolvedValue(blocked);
+    await render(<ReminderManager />);
+    await sendItems([item]);
+    await sendOffsets([10]);
+    expect(useTopStrip.getState().height).toBe(0);
+    await fireEvent(screen.getByTestId('reminder-strip'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 104 } } });
+    expect(useTopStrip.getState().height).toBe(104);
+    await fireEvent.press(screen.getByRole('button', { name: 'Dismiss reminder for Sales review' }));
+    expect(useTopStrip.getState().height).toBe(0);
   });
 
   it('shows no banner when the phone already notifies', async () => {

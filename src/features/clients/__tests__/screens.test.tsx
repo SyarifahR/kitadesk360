@@ -13,7 +13,9 @@ import { ClientScreen } from '../screens/ClientScreen';
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: jest.fn(() => true) },
   useLocalSearchParams: jest.fn(() => ({})),
+  useIsFocused: jest.fn(() => true),
 }));
+jest.mock('@/features/items/api', () => ({ deleteItem: jest.fn(), loadItem: jest.fn() }));
 jest.mock('../api', () => ({
   listenToClients: jest.fn(),
   listenToClient: jest.fn(),
@@ -98,7 +100,7 @@ describe('Clients list', () => {
     await render(<SalesScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: '2 names found in your appointments' }));
     expect(addFoundNames).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole('button', { name: 'Add 1 client' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Bring over 1 name' }));
     const names = jest.mocked(addFoundNames).mock.calls[0][2];
     expect(names.map((n) => n.name)).toEqual(['Encik Bayu']);
     expect(screen.getByText('1 name found in your appointments')).toBeTruthy();
@@ -151,6 +153,6 @@ describe('ClientFormScreen', () => {
     await render(<ClientFormScreen />);
     await fireEvent.changeText(await screen.findByLabelText('Company'), 'New Clinic');
     await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
-    expect(editClient).toHaveBeenCalledWith('org1', 'c1', 'lead', expect.objectContaining({ company: 'New Clinic' }));
+    expect(editClient).toHaveBeenCalledWith('org1', melati, 'lead', expect.objectContaining({ company: 'New Clinic' }));
   });
 });

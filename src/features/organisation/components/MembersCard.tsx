@@ -88,6 +88,7 @@ export function MembersCard({ orgId, myUid, actor }: Props) {
         {roleChange ? (
           <TextButton
             label={nextRole === 'manager' ? 'Make Leader' : 'Make Member'}
+            accessibilityLabel={`Make ${member.fullName} a ${nextRole === 'manager' ? 'Leader' : 'Member'}`}
             icon={nextRole === 'manager' ? 'arrow-upward' : 'arrow-downward'}
             onPress={() => run(member.uid, () => changeMemberRole(orgId, member.uid, nextRole))}
             loading={busy === member.uid}
@@ -98,6 +99,7 @@ export function MembersCard({ orgId, myUid, actor }: Props) {
         {removable ? (
           <TextButton
             label="Remove"
+            accessibilityLabel={`Remove ${member.fullName}`}
             icon="person-remove"
             onPress={() => setConfirmRemove(member.uid)}
             disabled={busy !== null}

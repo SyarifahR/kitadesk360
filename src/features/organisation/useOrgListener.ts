@@ -1,8 +1,9 @@
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
 import { useEffect } from 'react';
 
 import { MEMBERS, ORGS } from '@/lib/collections';
 import { getFirebase } from '@/lib/firebase';
+import { listenToDoc } from '@/lib/listenToDoc';
 import { useSession } from '@/store/session';
 
 import { parseMember, parseOrganisation } from './model';
@@ -21,11 +22,10 @@ export function useOrgListener() {
     let stopOrg: (() => void) | null = null;
     const fail = () => useSession.getState().setOrgState({ orgStatus: 'error' });
 
-    const stopMember = onSnapshot(
+    const stopMember = listenToDoc(
       doc(db, ORGS, orgId, MEMBERS, uid),
       (snap) => {
         if (!snap.exists()) {
-          if (snap.metadata.fromCache) return;
           stopOrg?.();
           stopOrg = null;
           useSession.getState().setOrgState({ orgStatus: 'removed', org: null, member: null });
@@ -36,14 +36,11 @@ export function useOrgListener() {
         const current = useSession.getState();
         current.setOrgState({ member, orgStatus: current.org ? 'ready' : 'loading' });
         if (stopOrg) return;
-        stopOrg = onSnapshot(
+        stopOrg = listenToDoc(
           doc(db, ORGS, orgId),
           (orgSnap) => {
             const org = orgSnap.exists() ? parseOrganisation(orgId, orgSnap.data()) : null;
-            if (!org) {
-              if (!orgSnap.metadata.fromCache) fail();
-              return;
-            }
+            if (!org) return fail();
             useSession.getState().setOrgState({ org, orgStatus: 'ready' });
           },
           fail,

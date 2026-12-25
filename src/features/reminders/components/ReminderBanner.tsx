@@ -1,8 +1,10 @@
 import { MaterialIcons } from '@expo/vector-icons';
+import { useEffect } from 'react';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components';
+import { useTopStrip } from '@/components/topStrip';
 import { typeIcons } from '@/features/items/logic';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
@@ -22,11 +24,19 @@ export function ReminderBanner({ reminders, now, timeZone, onOpen, onDismiss }: 
   const colors = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
-  if (reminders.length === 0) return null;
+  const setHeight = useTopStrip((s) => s.setHeight);
+  const shown = reminders.length > 0;
+
+  useEffect(() => {
+    if (!shown) return undefined;
+    return () => setHeight(0);
+  }, [shown, setHeight]);
+
+  if (!shown) return null;
   const hidden = reminders.length - MAX_SHOWN;
 
   return (
-    <View style={[styles.wrapper, { top: insets.top + spacing.sm }]} pointerEvents="box-none">
+    <View testID="reminder-strip" style={[styles.wrapper, { paddingTop: insets.top + spacing.sm }]} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
       <View style={styles.card} role="alert" accessibilityLiveRegion="polite">
         {reminders.slice(0, MAX_SHOWN).map((r) => {
           const when = relativeLabel(r, now, timeZone);
@@ -72,10 +82,10 @@ export function ReminderBanner({ reminders, now, timeZone, onOpen, onDismiss }: 
 
 const useStyles = makeStyles((colors) => ({
   wrapper: {
-    position: 'absolute',
-    left: spacing.lg,
-    right: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
     alignItems: 'center',
+    backgroundColor: colors.gradientStart,
   },
   card: {
     width: '100%',
@@ -85,7 +95,6 @@ const useStyles = makeStyles((colors) => ({
     borderLeftWidth: 4,
     borderLeftColor: colors.primary,
     backgroundColor: colors.surface,
-    boxShadow: '0 6px 24px rgba(0, 0, 0, 0.35)',
   },
   row: {
     flexDirection: 'row',

@@ -25,10 +25,12 @@ import { ClientField } from '@/features/clients/components/ClientField';
 import type { Client } from '@/features/clients/logic';
 import { PeopleField } from '@/features/organisation/components/PeopleField';
 import { useMembers } from '@/features/organisation/useMembers';
-import { goBack } from '@/lib/navigation';
+import { afterRollback, useLiveDraft } from '@/lib/changes';
+import { currentPage, goBack, whenOnPage } from '@/lib/navigation';
 import { useSession } from '@/store/session';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
+import { former, LEFT_TEAM } from '@/features/organisation/former';
 import { createItem, listenToItem, setMyReminders, updateItem } from '../api';
 import { UNRANKED } from '../ranking';
 import {
@@ -41,7 +43,7 @@ import {
   describeChanges,
   draftToFields,
   duplicateDraft,
-  endAfterMove,
+  addMinutesToTime,
   hasChanges,
   hasClient,
   hasEnd,
@@ -49,11 +51,13 @@ import {
   itemToDraft,
   ITEM_LIMITS,
   ITEM_TYPES,
+  lengthOf,
   newDraft,
   PRIORITIES,
   priorityLabels,
   REMINDER_OFFSETS,
   reminderLabels,
+  sameSchedule,
   STATUSES,
   statusLabels,
   toggleValue,
@@ -71,10 +75,16 @@ import {
 const visibilityIcons = { team: 'groups', people: 'group-add', private: 'lock-outline' } as const satisfies Record<Visibility, string>;
 const visibilityShort: Record<Visibility, string> = { team: 'Team', people: 'Chosen people', private: 'Only me' };
 const visibilityHelp: Record<Visibility, string> = {
-  team: 'Everyone in the team can see it. Only the people involved can change it.',
+  team: 'Everyone in the team can see it. Only you and the PIC can change it.',
   people: 'Only the people involved and the people you choose can see it.',
   private: 'Only you can see it. It stays assigned to you.',
 };
+
+const LINKED = [
+  ['date', 'startTime', 'endTime'],
+  ['picUid', 'memberUids', 'visibility', 'sharedWithUids'],
+  ['clientId', 'clientName', 'clientPhone'],
+] as const;
 
 type Mode = 'new' | 'edit';
 
@@ -114,13 +124,13 @@ export function ItemFormScreen({ mode }: { mode: Mode }) {
       sourceId,
       (item, fromCache) => {
         if (done || (item == null && fromCache)) return;
-        done = true;
+        done = mode === 'new';
         setSource(item);
       },
       () => setSource(null),
     );
     return stop;
-  }, [org, sourceId]);
+  }, [org, sourceId, mode]);
 
   if (!org || !member || !uid) return null;
 
@@ -161,7 +171,7 @@ export function ItemFormScreen({ mode }: { mode: Mode }) {
     return (
       <Screen header={header}>
         <Card>
-          <EmptyState icon="lock-outline" title="You can't edit this item" message="Only the people it is assigned to and the person who created it can edit it." />
+          <EmptyState icon="lock-outline" title="You can't edit this item" message="Only the person who created it and the PIC can edit it." />
         </Card>
       </Screen>
     );
@@ -221,11 +231,14 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
   const colors = useColors();
   const styles = useStyles();
   const { members, byUid } = useMembers(orgId);
-  const [draft, setDraft] = useState<ItemDraft>(initial);
+  const [saving, setSaving] = useState(false);
+  const [openedZone] = useState(timeZone);
+  const zone = source ? openedZone : timeZone;
+  const [draft, setDraft] = useLiveDraft<Item, ItemDraft>(source, () => initial, (saved) => itemToDraft(saved, zone), LINKED, saving);
+  const [length, setLength] = useState<number | null>(null);
   const [errors, setErrors] = useState<ItemErrors>({});
   const [message, setMessage] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [today] = useState(() => dateKey(Date.now(), timeZone));
+  const [today] = useState(() => dateKey(Date.now(), zone));
 
   const set = <K extends keyof ItemDraft>(key: K, value: ItemDraft[K]) => {
     setMessage(null);
@@ -233,33 +246,48 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
     setErrors((e) => ({ ...e, [key]: undefined }));
   };
 
+  const changeEnd = (value: string) => {
+    setLength(null);
+    set('endTime', value);
+  };
+
+  const ownPic = source?.picUid ?? uid;
+  if (!canAssign && !saving && draft.picUid !== uid && draft.picUid !== ownPic) {
+    setDraft((d) => ({ ...d, picUid: ownPic, memberUids: d.memberUids.filter((u) => u !== ownPic) }));
+    setMessage(ownPic === uid ? 'Only Leaders can choose another PIC, so you are the PIC now.' : 'Only Leaders can choose another PIC, so the PIC stays the same.');
+  }
+
   const creatorUid = source?.createdBy ?? uid;
   const nameOf = (id: string) => (id === uid ? 'you' : (byUid.get(id)?.fullName ?? 'someone'));
-  const fullName = (id: string) => byUid.get(id)?.fullName ?? 'Former team member';
+  const fullName = (id: string) => byUid.get(id)?.fullName ?? former(byUid, 'Former team member');
   const involved = useMemo(
     () => [...new Set([creatorUid, draft.picUid, ...draft.memberUids])],
     [creatorUid, draft.picUid, draft.memberUids],
   );
 
   const save = async () => {
-    const found = validateItemDraft(draft);
+    const found = validateItemDraft(draft, source ? itemToDraft(source, zone) : undefined);
+    if (members && draft.picUid !== source?.picUid && !byUid.has(draft.picUid)) found.picUid = LEFT_TEAM;
     setErrors(found);
     if (Object.keys(found).length > 0) {
       setMessage('Please fix the highlighted fields.');
       return;
     }
+    const page = currentPage();
     setMessage(null);
     setSaving(true);
     try {
       const editing = mode === 'edit' && source ? source : null;
-      const computed = draftToFields(
-        draft,
-        timeZone,
+      const timesKept = editing != null && sameSchedule(draft, itemToDraft(editing, zone));
+      const drafted = draftToFields(
+        { ...draft, memberUids: draft.memberUids.filter((u) => !members || byUid.has(u) || source?.assigneeUids.includes(u)) },
+        zone,
         editing ? editing.sortOrder : UNRANKED,
         creatorUid,
         editing?.declinedUids ?? [],
         editing ?? undefined,
       );
+      const computed = timesKept ? { ...drafted, startAt: editing.startAt, endAt: editing.endAt } : drafted;
       const fields =
         editing && !canManage
           ? {
@@ -279,15 +307,16 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
         if (hasChanges(before, withStatus)) {
           await updateItem(orgId, source, withStatus, uid, describeChanges(before, withStatus, nameOf, timeZone), timeZone);
         }
-        goBack({ pathname: '/item/[id]', params: { id: source.id } });
+        whenOnPage(page, () => goBack({ pathname: '/item/[id]', params: { id: source.id } }));
       } else {
         const id = await createItem(orgId, withStatus, uid);
         if (withStatus.assigneeUids.includes(uid) && draft.reminderOffsets.length > 0) {
           await setMyReminders(uid, orgId, id, draft.reminderOffsets).catch(() => undefined);
         }
-        router.replace({ pathname: '/item/[id]', params: { id } });
+        whenOnPage(page, () => router.replace({ pathname: '/item/[id]', params: { id } }));
       }
     } catch (error) {
+      await afterRollback();
       setMessage(friendlyError(error));
       setSaving(false);
     }
@@ -335,14 +364,16 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
               label={draft.type === 'task' ? 'Due time' : 'Start'}
               value={draft.startTime}
               onChange={(v) => {
-                setDraft((d) => ({ ...d, startTime: v, endTime: endAfterMove(d.startTime, d.endTime, v) }));
+                const kept = length ?? lengthOf(draft.startTime, draft.endTime);
+                setLength(kept);
+                setDraft((d) => ({ ...d, startTime: v, endTime: addMinutesToTime(v, kept) }));
                 setErrors((e) => ({ ...e, endTime: undefined }));
               }}
             />
           </View>
           {hasEnd(draft.type) ? (
             <View style={styles.timeField}>
-              <TimeField label="End" value={draft.endTime} after={draft.startTime} onChange={(v) => set('endTime', v)} error={errors.endTime} />
+              <TimeField label="End" value={draft.endTime} after={draft.startTime} onChange={changeEnd} error={errors.endTime} />
             </View>
           ) : null}
         </View>
@@ -358,7 +389,7 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
                   key={v}
                   onPress={() => set('visibility', v)}
                   accessibilityRole="radio"
-                  accessibilityState={{ checked: draft.visibility === v }}
+                  aria-checked={draft.visibility === v}
                   accessibilityLabel={`Visible to: ${visibilityLabels[v]}`}
                   style={[styles.segmentItem, draft.visibility === v && styles.segmentSelected]}
                 >
@@ -370,7 +401,9 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
                   />
                   <AppText
                     variant="caption"
-                    numberOfLines={1}
+                    numberOfLines={2}
+                    align="center"
+                    style={styles.segmentText}
                     color={draft.visibility === v ? colors.textOnPrimary : colors.textPrimary}
                   >
                     {visibilityShort[v]}
@@ -526,10 +559,10 @@ function ItemForm({ mode, initial, source, orgId, timeZone, uid, canAssign, canM
         ) : null}
       </Card>
 
-      <SaveBar>
+      <SaveBar saving={saving}>
         <FormMessage message={message} />
         <View style={styles.saveRow}>
-          <TextButton label="Cancel" onPress={() => goBack('/items')} disabled={saving} style={styles.cancel} />
+          <TextButton label="Cancel" onPress={() => goBack('/items')} style={styles.cancel} />
           <PrimaryButton label={mode === 'edit' ? 'Save changes' : 'Save'} icon="check" onPress={save} loading={saving} style={styles.saveButton} />
         </View>
       </SaveBar>
@@ -574,8 +607,13 @@ const useStyles = makeStyles((colors) => ({
     borderRadius: radius.control,
     backgroundColor: colors.surfaceMuted,
   },
+  segmentText: {
+    flexShrink: 1,
+  },
   segmentItem: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 'auto',
     minHeight: layout.minTouchTarget,
     flexDirection: 'row',
     alignItems: 'center',

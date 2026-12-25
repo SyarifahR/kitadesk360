@@ -7,6 +7,7 @@ import { AppText, Avatar, AvatarStack, PrimaryButton } from '@/components';
 import { displayJobTitle } from '@/features/auth/logic';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
+import { former } from '../former';
 import type { Member } from '../model';
 
 type Props = {
@@ -35,7 +36,7 @@ export function PeopleField({ label, members, value, onChange, myUid, error, hel
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const byUid = new Map((members ?? []).map((m) => [m.uid, m]));
-  const nameOf = (uid: string) => byUid.get(uid)?.fullName ?? 'Former team member';
+  const nameOf = (uid: string) => byUid.get(uid)?.fullName ?? former(byUid, 'Former team member');
   const summary = summarisePeople(value, nameOf, myUid, emptyLabel);
 
   const toggle = (uid: string) => {
@@ -95,7 +96,8 @@ export function PeopleField({ label, members, value, onChange, myUid, error, hel
                   onPress={() => toggle(m.uid)}
                   disabled={locked}
                   accessibilityRole={single ? 'radio' : 'checkbox'}
-                  accessibilityState={{ checked: selected, disabled: locked }}
+                  aria-checked={selected}
+                  aria-disabled={locked}
                   accessibilityLabel={m.uid === myUid ? `${m.fullName} (you)` : m.fullName}
                   style={({ pressed }) => [styles.option, pressed && styles.pressed]}
                 >
@@ -169,7 +171,7 @@ const useStyles = makeStyles((colors) => ({
     maxHeight: '80%',
     width: '100%',
     maxWidth: layout.maxContentWidth,
-    alignSelf: 'center',
+    marginHorizontal: 'auto',
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,

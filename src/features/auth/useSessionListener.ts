@@ -4,6 +4,8 @@ import { useEffect } from 'react';
 
 import { USERS } from '@/lib/collections';
 import { getFirebase } from '@/lib/firebase';
+import { useNotice } from '@/store/notice';
+import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 
 import { resolveGate } from './logic';
@@ -20,6 +22,10 @@ export function useSessionListener() {
     const stopAuth = onAuthStateChanged(auth, (user) => {
       stopProfile?.();
       stopProfile = null;
+      if ((user?.uid ?? null) !== (useSession.getState().user?.uid ?? null)) {
+        usePendingDelete.getState().reset();
+        useNotice.getState().clear();
+      }
 
       if (!user) {
         store.setSignedOut();

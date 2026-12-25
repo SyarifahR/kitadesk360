@@ -4,7 +4,6 @@ import {
   doc,
   getDocs,
   limit,
-  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
@@ -17,14 +16,22 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 
+import { changedFields } from '@/lib/changes';
 import { DEALS, ORGS } from '@/lib/collections';
 import { getFirebase } from '@/lib/firebase';
+import { listenToDoc } from '@/lib/listenToDoc';
+import { listenToList } from '@/lib/listenToList';
+import { newestFirstId } from '@/lib/newestFirst';
 
-import { CLOSED_STAGES, OPEN_STAGES, type ClosedAt, type Deal, type DealFields, type Stage } from './logic';
+import { CLOSED_STAGES, OPEN_DEAL_LIMIT, OPEN_STAGES, type ClosedAt, type Deal, type DealFields, type Stage } from './logic';
 import { DEAL_SCHEMA_VERSION, parseDeal } from './model';
 
+const LINKED = [
+  ['stage', 'closedAt'],
+  ['clientId', 'clientName'],
+] as const;
 const LIST_LIMIT = 300;
-const CLIENT_LIMIT = 50;
+const CLIENT_LIMIT = 200;
 
 function dealsRef(orgId: string) {
   return collection(getFirebase().db, ORGS, orgId, DEALS);
@@ -48,8 +55,8 @@ function closedValue(closedAt: ClosedAt) {
 }
 
 export function listenToOpenDeals(orgId: string, ownerUid: string | null, onChange: (deals: Deal[]) => void, onError: () => void): Unsubscribe {
-  return onSnapshot(
-    query(dealsRef(orgId), ...mine(ownerUid), where('stage', 'in', [...OPEN_STAGES]), limit(LIST_LIMIT)),
+  return listenToList(
+    query(dealsRef(orgId), ...mine(ownerUid), where('stage', 'in', [...OPEN_STAGES]), limit(OPEN_DEAL_LIMIT)),
     (snap) => onChange(readAll(snap)),
     onError,
   );
@@ -68,7 +75,7 @@ export function listenToClosedDeals(
         where('closedAt', '>=', Timestamp.fromMillis(range.start)),
         ...(range.end != null ? [where('closedAt', '<', Timestamp.fromMillis(range.end))] : []),
       ];
-  return onSnapshot(query(dealsRef(orgId), ...parts, limit(LIST_LIMIT)), (snap) => onChange(readAll(snap)), onError);
+  return listenToList(query(dealsRef(orgId), ...parts, limit(LIST_LIMIT)), (snap) => onChange(readAll(snap)), onError);
 }
 
 export function listenToNewDeals(
@@ -84,11 +91,11 @@ export function listenToNewDeals(
         where('createdAt', '>=', Timestamp.fromMillis(range.start)),
         ...(range.end != null ? [where('createdAt', '<', Timestamp.fromMillis(range.end))] : []),
       ];
-  return onSnapshot(query(dealsRef(orgId), ...parts, limit(LIST_LIMIT)), (snap) => onChange(readAll(snap)), onError);
+  return listenToList(query(dealsRef(orgId), ...parts, limit(LIST_LIMIT)), (snap) => onChange(readAll(snap)), onError);
 }
 
 export function listenToDeal(orgId: string, id: string, onChange: (deal: Deal | null) => void, onError: () => void): Unsubscribe {
-  return onSnapshot(doc(dealsRef(orgId), id), (snap) => onChange(read(snap)), onError);
+  return listenToDoc(doc(dealsRef(orgId), id), (snap) => onChange(read(snap)), onError);
 }
 
 export async function loadClientDeals(orgId: string, clientId: string, ownerUid: string | null): Promise<Deal[]> {
@@ -96,7 +103,7 @@ export async function loadClientDeals(orgId: string, clientId: string, ownerUid:
 }
 
 export async function createDeal(orgId: string, uid: string, fields: DealFields): Promise<string> {
-  const ref = doc(dealsRef(orgId));
+  const ref = doc(dealsRef(orgId), newestFirstId());
   await setDoc(ref, {
     ...fields,
     closedAt: closedValue(fields.closedAt),
@@ -110,10 +117,11 @@ export async function createDeal(orgId: string, uid: string, fields: DealFields)
   return ref.id;
 }
 
-export async function editDeal(orgId: string, id: string, uid: string, fields: DealFields): Promise<void> {
-  await updateDoc(doc(dealsRef(orgId), id), {
-    ...fields,
-    closedAt: closedValue(fields.closedAt),
+export async function editDeal(orgId: string, before: Deal, uid: string, fields: DealFields): Promise<void> {
+  const { closedAt, ...changed } = changedFields<Partial<DealFields>>(before, fields, LINKED);
+  await updateDoc(doc(dealsRef(orgId), before.id), {
+    ...changed,
+    ...(closedAt === undefined ? {} : { closedAt: closedValue(closedAt) }),
     updatedBy: uid,
     updatedAt: serverTimestamp(),
   });

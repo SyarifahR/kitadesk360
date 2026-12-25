@@ -1,5 +1,6 @@
 
 import { dateKey, dayLabel, type ActivityAction, type ItemType, type Visibility } from '@/features/items/logic';
+import { newestFirstId, TIME_CEILING } from '@/lib/newestFirst';
 import { dayStartIn, formatIn } from '@/lib/zone';
 
 export type Activity = {
@@ -25,13 +26,7 @@ export const activityVerbs: Record<ActivityAction, string> = {
   accept: 'accepted',
 };
 
-const TIME_CEILING = 9_999_999_999_999;
-
-export function activityDocId(now: number, random: () => number = Math.random): string {
-  const newestFirst = String(TIME_CEILING - Math.max(0, Math.min(TIME_CEILING, Math.floor(now)))).padStart(13, '0');
-  const tail = Array.from({ length: 10 }, () => Math.floor(random() * 36).toString(36)).join('');
-  return `-${newestFirst}-${tail}`;
-}
+export { newestFirstId as activityDocId };
 
 export function newestFirst(list: Activity[]): Activity[] {
   return [...list].sort((a, b) => (b.createdAt ?? Infinity) - (a.createdAt ?? Infinity) || a.id.localeCompare(b.id));

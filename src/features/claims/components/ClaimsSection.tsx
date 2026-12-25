@@ -10,6 +10,7 @@ import { monthLabel, monthOf } from '@/lib/month';
 import { useNow } from '@/lib/useNow';
 import { spacing, useColors } from '@/theme';
 
+import { former } from '@/features/organisation/former';
 import { inMonth, newestFirst, totalsOf } from '../logic';
 import { useMonthClaims, useMyClaims, useWaitingClaims } from '../useClaims';
 import { ClaimRow } from './ClaimRow';
@@ -40,7 +41,7 @@ export function ClaimsSection({ org, uid, member }: { org: Organisation; uid: st
           </AppText>
           {waiting.map((c) => {
             const person = byUid.get(c.uid);
-            const name = person?.fullName ?? 'Former team member';
+            const name = person?.fullName ?? former(byUid, 'Former team member');
             return <ClaimRow key={c.id} claim={c} currency={org.currency} person={{ name: c.uid === uid ? `${name} (you)` : name, photo: person?.photo }} />;
           })}
         </Card>

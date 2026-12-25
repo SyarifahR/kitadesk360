@@ -15,7 +15,10 @@ import {
 
 import type { UserProfile } from '@/features/auth/profile';
 import { JOIN_CODES, JOIN_REQUESTS, MEMBERS, ORGS, USERS } from '@/lib/collections';
+import { changedFields } from '@/lib/changes';
 import { getFirebase } from '@/lib/firebase';
+import { listenToDoc } from '@/lib/listenToDoc';
+import { listenToList } from '@/lib/listenToList';
 
 import {
   generateJoinCode,
@@ -117,6 +120,7 @@ export async function findOrgByCode(input: string): Promise<FoundOrg> {
 }
 
 export async function sendJoinRequest(found: FoundOrg, profile: UserProfile): Promise<void> {
+  await findOrgByCode(found.code);
   const { db } = getFirebase();
   const batch = writeBatch(db);
   batch.set(doc(db, ORGS, found.orgId, JOIN_REQUESTS, profile.uid), {
@@ -191,7 +195,7 @@ export function listenToMyJoinRequest(
   onChange: (request: JoinRequest | null, fromCache: boolean) => void,
   onError: (error: unknown) => void,
 ): Unsubscribe {
-  return onSnapshot(
+  return listenToDoc(
     doc(getFirebase().db, ORGS, orgId, JOIN_REQUESTS, uid),
     (snap) => onChange(snap.exists() ? parseJoinRequest(uid, snap.data()) : null, snap.metadata.fromCache),
     onError,
@@ -225,7 +229,7 @@ export function listenToMembers(
   onChange: (members: Member[]) => void,
   onError: (error: unknown) => void,
 ): Unsubscribe {
-  return onSnapshot(
+  return listenToList(
     query(collection(getFirebase().db, ORGS, orgId, MEMBERS), limit(MEMBER_LIMIT)),
     (snap) =>
       onChange(snap.docs.map((d) => parseMember(d.id, d.data())).filter((m): m is Member => m !== null)),
@@ -235,24 +239,18 @@ export function listenToMembers(
 
 export type OrganisationSettings = Pick<Organisation, 'name' | 'timeZone' | 'currency' | 'workingHours' | 'salesVisibility' | 'commissionRate' | 'leaderboard'>;
 
+function settingsOf({ name, timeZone, currency, workingHours, salesVisibility, commissionRate, leaderboard }: OrganisationSettings): OrganisationSettings {
+  const { start, end, days } = workingHours;
+  return { name, timeZone, currency, workingHours: { start, end, days: [...days] }, salesVisibility, commissionRate, leaderboard };
+}
+
 export async function updateOrganisation(org: Organisation, settings: OrganisationSettings): Promise<void> {
   const { db } = getFirebase();
   const name = normalizeOrgName(settings.name);
+  const changed = changedFields(settingsOf(org), { ...settingsOf(settings), name });
+  if (Object.keys(changed).length === 0) return;
   const batch = writeBatch(db);
-  batch.update(doc(db, ORGS, org.id), {
-    name,
-    timeZone: settings.timeZone,
-    currency: settings.currency,
-    workingHours: {
-      start: settings.workingHours.start,
-      end: settings.workingHours.end,
-      days: [...settings.workingHours.days],
-    },
-    salesVisibility: settings.salesVisibility,
-    commissionRate: settings.commissionRate,
-    leaderboard: settings.leaderboard,
-    updatedAt: serverTimestamp(),
-  });
+  batch.update(doc(db, ORGS, org.id), { ...changed, updatedAt: serverTimestamp() });
   if (name !== org.name) {
     batch.update(doc(db, JOIN_CODES, org.joinCode), { orgName: name });
   }

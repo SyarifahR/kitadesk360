@@ -5,8 +5,10 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  getDoc,
   getDocs,
   limit,
+  limitToLast,
   onSnapshot,
   orderBy,
   query,
@@ -16,22 +18,28 @@ import {
   where,
   writeBatch,
   type QueryConstraint,
+  type QuerySnapshot,
   type Unsubscribe,
   type WriteBatch,
 } from 'firebase/firestore';
 
-import { activityDocId } from '@/features/history/logic';
 import { loadNotifyRecords, pushNotices } from '@/features/notifications/api';
 import { commentRecipients, type NotifyTopic, type Outgoing } from '@/features/notifications/logic';
-import { ACTIVITY, COMMENTS, ITEMS, NOTICES, ORGS, REMINDERS, USERS } from '@/lib/collections';
+import { ACTIVITY, COMMENTS, DELETED_ITEMS, ITEMS, NOTICES, ORGS, REMINDERS, USERS } from '@/lib/collections';
+import { changedFields, mergeDraft } from '@/lib/changes';
 import { getFirebase } from '@/lib/firebase';
+import { listenToDoc } from '@/lib/listenToDoc';
+import { listenToList } from '@/lib/listenToList';
+import { newestFirstId } from '@/lib/newestFirst';
 
 import {
   assignedText,
+  COMMENTS_SHOWN,
   declineFields,
   involvedUids,
   isInvolved,
   itemFieldsOf,
+  LIST_LIMITS,
   rescheduleText,
   OPEN_STATUSES,
   STATUSES,
@@ -45,7 +53,7 @@ import {
   ACTIVITY_SCHEMA_VERSION,
   COMMENT_SCHEMA_VERSION,
   ITEM_SCHEMA_VERSION,
-  commentNoticeId,
+  noticeDocId,
   NOTICE_SCHEMA_VERSION,
   parseComment,
   parseItem,
@@ -57,11 +65,19 @@ import {
   type NoticeKind,
 } from './model';
 
-const LIST_LIMIT = 300;
+export type MyRank = { item: Item; value: number | null };
+
+const LEGACY_LIMIT = 300;
 const MONTH_LIMIT = 1000;
-const COMMENT_LIMIT = 100;
 const NOTICE_LIMIT = 30;
-const REMINDER_LIMIT = 200;
+const LINKED = [
+  ['startAt', 'endAt'],
+  ['picUid', 'assigneeUids', 'viewerUids', 'visibility'],
+  ['clientId', 'clientName', 'clientPhone'],
+] as const;
+const REMINDER_LIMIT = 500;
+const TIDY_BATCH = 100;
+const TIDY_AFTER_MS = 90 * 86_400_000;
 const NOTICE_HISTORY_LIMIT = 60;
 const NOTICE_FANOUT = 50;
 const CLOSED_STATUSES = STATUSES.filter((s) => !OPEN_STATUSES.includes(s));
@@ -98,7 +114,7 @@ function addActivity(
     summary: string;
   },
 ) {
-  batch.set(doc(collection(db(), ORGS, orgId, ACTIVITY), activityDocId(Date.now())), {
+  batch.set(doc(collection(db(), ORGS, orgId, ACTIVITY), newestFirstId()), {
     actorUid: entry.actorUid,
     action: entry.action,
     itemId: entry.itemId,
@@ -121,8 +137,7 @@ function addNotices(
   const recipients = [...new Set(notice.toUids)].filter((u) => u !== notice.fromUid).slice(0, NOTICE_FANOUT);
   const notices = collection(db(), ORGS, orgId, NOTICES);
   for (const toUid of recipients) {
-    const ref = doc(notices);
-    batch.set(notice.commentId ? doc(notices, commentNoticeId(notice.commentId, ref.id)) : ref, {
+    batch.set(doc(notices, noticeDocId(newestFirstId(), notice.commentId)), {
       kind: notice.kind,
       toUid,
       fromUid: notice.fromUid,
@@ -147,6 +162,12 @@ function parseList(docs: { id: string; data: () => Record<string, unknown> }[]):
   return docs.map((d) => parseItem(d.id, d.data())).filter((item): item is Item => item !== null);
 }
 
+type TimeRange = { start: number; end: number };
+
+function inRange(range: TimeRange): QueryConstraint[] {
+  return [where('startAt', '>=', Timestamp.fromMillis(range.start)), where('startAt', '<', Timestamp.fromMillis(range.end)), limit(MONTH_LIMIT)];
+}
+
 function listenMerged(
   orgId: string,
   uid: string,
@@ -154,29 +175,39 @@ function listenMerged(
   onChange: (items: Item[]) => void,
   onError: (error: unknown) => void,
   serverFirst = false,
+  range: TimeRange | null = null,
 ): Unsubscribe {
   const base = collection(db(), ORGS, orgId, ITEMS);
+  const status = where('status', 'in', [...statuses]);
+  const most = limit(statuses === OPEN_STATUSES ? LIST_LIMITS.open : LIST_LIMITS.closed);
   const parts: QueryConstraint[][] = [
-    [where('visibility', '==', 'team'), where('status', 'in', [...statuses])],
-    [where('viewerUids', 'array-contains', uid), where('status', 'in', [...statuses])],
+    [where('visibility', '==', 'team'), status, ...(range ? inRange(range) : [most])],
+    [where('viewerUids', 'array-contains', uid), status, most],
   ];
   const results: (Item[] | null)[] = parts.map(() => null);
-  const usable = parts.map(() => !serverFirst);
   const emit = () => {
     if (results.some((r) => r === null)) return;
     const byId = new Map<string, Item>();
     for (const list of results) for (const item of list ?? []) byId.set(item.id, item);
     onChange([...byId.values()]);
   };
+  const keep = (index: number) => (snap: QuerySnapshot) => {
+    results[index] = parseList(snap.docs);
+    emit();
+  };
+  if (!serverFirst) {
+    const lists = parts.map((constraints, index) => listenToList(query(base, ...constraints), keep(index), onError));
+    return () => lists.forEach((stop) => stop());
+  }
+  const usable = parts.map(() => false);
   const stops = parts.map((constraints, index) =>
     onSnapshot(
-      query(base, ...constraints, limit(LIST_LIMIT)),
-      { includeMetadataChanges: serverFirst },
+      query(base, ...constraints),
+      { includeMetadataChanges: true },
       (snap) => {
         if (!snap.metadata.fromCache) usable[index] = true;
         if (!usable[index]) return;
-        results[index] = parseList(snap.docs);
-        emit();
+        keep(index)(snap);
       },
       onError,
     ),
@@ -207,24 +238,23 @@ export function listenToClosedItems(
   uid: string,
   onChange: (items: Item[]) => void,
   onError: (error: unknown) => void,
+  range: TimeRange | null = null,
 ): Unsubscribe {
-  return listenMerged(orgId, uid, CLOSED_STATUSES, onChange, onError);
+  return listenMerged(orgId, uid, CLOSED_STATUSES, onChange, onError, false, range);
 }
 
 export function listenToDoneTeamItems(
   orgId: string,
-  range: { start: number; end: number },
+  range: TimeRange,
   onChange: (items: Item[]) => void,
   onError: (error: unknown) => void,
 ): Unsubscribe {
-  return onSnapshot(
+  return listenToList(
     query(
       collection(db(), ORGS, orgId, ITEMS),
       where('visibility', '==', 'team'),
       where('status', '==', 'done'),
-      where('startAt', '>=', Timestamp.fromMillis(range.start)),
-      where('startAt', '<', Timestamp.fromMillis(range.end)),
-      limit(MONTH_LIMIT),
+      ...inRange(range),
     ),
     (snap) => onChange(parseList(snap.docs)),
     onError,
@@ -237,7 +267,7 @@ export function listenToItem(
   onChange: (item: Item | null, fromCache: boolean) => void,
   onError: (error: unknown) => void,
 ): Unsubscribe {
-  return onSnapshot(
+  return listenToDoc(
     doc(db(), ORGS, orgId, ITEMS, itemId),
     (snap) => onChange(snap.exists() ? parseItem(snap.id, snap.data()) : null, snap.metadata.fromCache),
     onError,
@@ -250,7 +280,7 @@ export async function upgradeLegacyItems(orgId: string, uid: string): Promise<nu
   const key = `${orgId}:${uid}`;
   if (upgradedOrgs.has(key)) return 0;
   upgradedOrgs.add(key);
-  const snap = await getDocs(query(collection(db(), ORGS, orgId, ITEMS), where('schemaVersion', '==', 1), limit(LIST_LIMIT)));
+  const snap = await getDocs(query(collection(db(), ORGS, orgId, ITEMS), where('schemaVersion', '==', 1), limit(LEGACY_LIMIT)));
   const mine = snap.docs.filter((d) => {
     const data = d.data();
     return data.createdBy === uid || data.assigneeUid === uid;
@@ -309,6 +339,18 @@ export async function upgradeItems(orgId: string, items: Item[], uid: string): P
   return due.length;
 }
 
+async function withFreshItem(orgId: string, item: Item, work: (item: Item) => Promise<void>): Promise<void> {
+  try {
+    await work(item);
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code !== 'permission-denied') throw error;
+    const snap = await getDoc(doc(db(), ORGS, orgId, ITEMS, item.id)).catch(() => null);
+    const fresh = snap?.exists() ? parseItem(snap.id, snap.data()) : null;
+    if (!fresh || (fresh.visibility === item.visibility && sameSet(fresh.viewerUids, item.viewerUids) && sameSet(fresh.acceptedUids, item.acceptedUids))) throw error;
+    await work(fresh);
+  }
+}
+
 async function ensureCurrent(orgId: string, item: Item, uid: string): Promise<void> {
   if (isCurrent(item) || item.legacy) return;
   const batch = writeBatch(db());
@@ -317,7 +359,7 @@ async function ensureCurrent(orgId: string, item: Item, uid: string): Promise<vo
 }
 
 export async function createItem(orgId: string, fields: ItemFields, actorUid: string): Promise<string> {
-  const ref = doc(collection(db(), ORGS, orgId, ITEMS));
+  const ref = doc(db(), ORGS, orgId, ITEMS, newestFirstId());
   const batch = writeBatch(db());
   batch.set(ref, {
     ...toFirestore(fields),
@@ -377,9 +419,24 @@ export async function updateItem(
   change: { action: ActivityAction; summary: string },
   timeZone?: string,
 ): Promise<void> {
+  const mine = itemFieldsOf(before);
+  await withFreshItem(orgId, before, (item) =>
+    saveItem(orgId, item, item === before ? fields : mergeDraft(mine, fields, itemFieldsOf(item), LINKED), actorUid, change, timeZone),
+  );
+}
+
+async function saveItem(
+  orgId: string,
+  before: Item,
+  fields: ItemFields,
+  actorUid: string,
+  change: { action: ActivityAction; summary: string },
+  timeZone?: string,
+): Promise<void> {
   await ensureCurrent(orgId, before, actorUid);
   const batch = writeBatch(db());
-  const { acceptedUids, rankBy, doneUids, ...rest } = toFirestore(fields, before.clientId != null);
+  const { acceptedUids, rankBy, doneUids, ...all } = toFirestore(fields, before.clientId != null);
+  const rest = isCurrent(before) ? changedFields<Partial<typeof all>>(toFirestore(itemFieldsOf(before), before.clientId != null), all, LINKED) : all;
   const peopleChanged = !sameSet(fields.assigneeUids, before.assigneeUids);
   batch.update(doc(db(), ORGS, orgId, ITEMS, before.id), {
     ...rest,
@@ -409,6 +466,10 @@ export async function updateItem(
 }
 
 export async function acceptItem(orgId: string, item: Item, actorUid: string): Promise<void> {
+  await withFreshItem(orgId, item, (current) => saveAccept(orgId, current, actorUid));
+}
+
+async function saveAccept(orgId: string, item: Item, actorUid: string): Promise<void> {
   await ensureCurrent(orgId, item, actorUid);
   const batch = writeBatch(db());
   const fields = { ...itemFieldsOf(item), acceptedUids: [...item.acceptedUids, actorUid] };
@@ -430,25 +491,31 @@ export async function acceptItem(orgId: string, item: Item, actorUid: string): P
   await commitAndPush(batch, orgId, outgoing);
 }
 
-export async function setMyRank(
-  orgId: string,
-  item: Item,
-  actorUid: string,
-  value: number | null,
-  summary: string,
-): Promise<void> {
-  await ensureCurrent(orgId, item, actorUid);
+export async function setMyRanks(orgId: string, ranks: MyRank[], actorUid: string, summary: string): Promise<void> {
+  if (ranks.length === 0) return;
+  await withFreshItem(orgId, ranks[0].item, (item) => saveMyRanks(orgId, [{ ...ranks[0], item }, ...ranks.slice(1)], actorUid, summary));
+}
+
+async function saveMyRanks(orgId: string, ranks: MyRank[], actorUid: string, summary: string): Promise<void> {
+  const [{ item }] = ranks;
+  for (const rank of ranks) await ensureCurrent(orgId, rank.item, actorUid);
   const batch = writeBatch(db());
-  batch.update(doc(db(), ORGS, orgId, ITEMS, item.id), {
-    [`rankBy.${actorUid}`]: value ?? deleteField(),
-    updatedBy: actorUid,
-    updatedAt: serverTimestamp(),
-  });
+  for (const rank of ranks) {
+    batch.update(doc(db(), ORGS, orgId, ITEMS, rank.item.id), {
+      [`rankBy.${actorUid}`]: rank.value ?? deleteField(),
+      updatedBy: actorUid,
+      updatedAt: serverTimestamp(),
+    });
+  }
   addActivity(batch, orgId, { actorUid, action: 'reorder', itemId: item.id, fields: item, summary });
   await batch.commit();
 }
 
 export async function setMyDone(orgId: string, item: Item, actorUid: string, done: boolean): Promise<void> {
+  await withFreshItem(orgId, item, (current) => saveMyDone(orgId, current, actorUid, done));
+}
+
+async function saveMyDone(orgId: string, item: Item, actorUid: string, done: boolean): Promise<void> {
   await ensureCurrent(orgId, item, actorUid);
   const batch = writeBatch(db());
   batch.update(doc(db(), ORGS, orgId, ITEMS, item.id), {
@@ -623,6 +690,18 @@ export function listenToAllMyReminders(
   );
 }
 
+export async function tidyReminders(uid: string, orgId: string, openIds: ReadonlySet<string>): Promise<void> {
+  const before = Timestamp.fromMillis(Date.now() - TIDY_AFTER_MS);
+  const snap = await getDocs(
+    query(collection(db(), USERS, uid, REMINDERS), where('updatedAt', '<', before), orderBy('updatedAt', 'asc'), limit(TIDY_BATCH)),
+  );
+  const old = snap.docs.filter((d) => d.data().orgId === orgId && !openIds.has(d.id));
+  if (old.length === 0) return;
+  const batch = writeBatch(db());
+  for (const d of old) batch.delete(d.ref);
+  await batch.commit();
+}
+
 export async function setMyReminders(uid: string, orgId: string, itemId: string, offsets: ReminderOffset[]): Promise<void> {
   const ref = doc(db(), USERS, uid, REMINDERS, itemId);
   if (offsets.length === 0) {
@@ -639,7 +718,7 @@ export function listenToComments(
   onError: (error: unknown) => void,
 ): Unsubscribe {
   return onSnapshot(
-    query(collection(db(), ORGS, orgId, ITEMS, itemId, COMMENTS), orderBy('createdAt', 'asc'), limit(COMMENT_LIMIT)),
+    query(collection(db(), ORGS, orgId, ITEMS, itemId, COMMENTS), orderBy('createdAt', 'asc'), limitToLast(COMMENTS_SHOWN)),
     (snap) => onChange(snap.docs.map((d) => parseComment(d.id, d.data())).filter((c): c is ItemComment => c !== null)),
     onError,
   );
@@ -728,9 +807,15 @@ export async function markNoticesRead(orgId: string, ids: string[]): Promise<voi
   await batch.commit();
 }
 
+export async function loadItem(orgId: string, id: string): Promise<Item | null> {
+  const snap = await getDoc(doc(db(), ORGS, orgId, ITEMS, id));
+  return snap.exists() ? parseItem(snap.id, snap.data()) : null;
+}
+
 export async function deleteItem(orgId: string, item: Item, actorUid: string): Promise<void> {
   const batch = writeBatch(db());
   batch.delete(doc(db(), ORGS, orgId, ITEMS, item.id));
+  batch.set(doc(db(), ORGS, orgId, DELETED_ITEMS, item.id), { deletedBy: actorUid, deletedAt: serverTimestamp() });
   addActivity(batch, orgId, {
     actorUid,
     action: 'delete',

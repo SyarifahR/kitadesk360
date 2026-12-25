@@ -6,7 +6,7 @@ import { AppText, Card, EmptyState, FormMessage, GradientHeader, HeaderIconButto
 import { friendlyError, hasErrors } from '@/features/auth/logic';
 import { pushBroadcast } from '@/features/notifications/api';
 import { useMembers } from '@/features/organisation/useMembers';
-import { goBack } from '@/lib/navigation';
+import { currentPage, goBack, whenOnPage } from '@/lib/navigation';
 import { useNotice } from '@/store/notice';
 import { useSession } from '@/store/session';
 import { makeStyles, spacing, useColors } from '@/theme';
@@ -83,6 +83,7 @@ function AnnouncementForm({ orgId, uid, post }: { orgId: string; uid: string; po
       setProblem('Please fix the highlighted fields.');
       return;
     }
+    const page = currentPage();
     setSaving(true);
     setProblem(null);
     try {
@@ -94,7 +95,7 @@ function AnnouncementForm({ orgId, uid, post }: { orgId: string; uid: string; po
         pushBroadcast(orgId, { topic: 'announcement', toUids, mentions: [], title: title.trim(), text: text.trim() }).catch(() => undefined);
       }
       useNotice.getState().show(post ? 'Announcement updated' : 'Announcement posted');
-      goBack('/announcements');
+      whenOnPage(page, () => goBack('/announcements'));
     } catch (error) {
       setProblem(friendlyError(error));
       setSaving(false);
@@ -120,7 +121,7 @@ function AnnouncementForm({ orgId, uid, post }: { orgId: string; uid: string; po
         placeholder="What should everyone know?"
         error={errors.text}
       />
-      <SaveBar>
+      <SaveBar saving={saving}>
         <FormMessage message={problem} />
         <PrimaryButton label={post ? 'Save changes' : 'Post to the team'} icon={post ? 'check' : 'campaign'} onPress={() => void save()} loading={saving} />
       </SaveBar>

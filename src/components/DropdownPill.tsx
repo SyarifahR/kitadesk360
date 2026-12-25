@@ -6,6 +6,7 @@ import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { AppText } from './AppText';
 import type { IconName } from './Button';
+import { selectedState } from './selectedState';
 
 type Option<T extends string> = { value: T; label: string };
 
@@ -80,7 +81,7 @@ export function DropdownPill<T extends string>({ label, value, options, onChange
                     key={o.value}
                     onPress={() => choose(o.value)}
                     accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
+                    {...selectedState(isSelected)}
                     accessibilityLabel={o.label}
                     style={({ pressed }) => [styles.option, (pressed || isSelected) && styles.optionSelected]}
                   >

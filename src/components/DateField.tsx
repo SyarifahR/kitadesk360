@@ -8,6 +8,7 @@ import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 import { AppText } from './AppText';
 import { TextButton } from './Button';
+import { selectedState } from './selectedState';
 
 type Props = {
   label: string;
@@ -128,7 +129,7 @@ export function DateField({ label, value, today, onChange, error }: Props) {
                       onPress={() => pick(day)}
                       accessibilityRole="button"
                       accessibilityLabel={format(new Date(month.getFullYear(), month.getMonth(), day), 'EEEE d MMMM yyyy')}
-                      accessibilityState={{ selected: isSelected }}
+                      {...selectedState(isSelected)}
                       style={({ pressed }) => [
                         styles.day,
                         isToday && styles.today,
@@ -196,7 +197,7 @@ const useStyles = makeStyles((colors) => ({
     bottom: 0,
     width: '100%',
     maxWidth: layout.maxContentWidth,
-    alignSelf: 'center',
+    marginHorizontal: 'auto',
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,

@@ -1,9 +1,11 @@
-import { View } from 'react-native';
+import { useEffect } from 'react';
+import { AppState, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText, TextButton } from '@/components';
 import { useNotice } from '@/store/notice';
 import { usePendingDelete } from '@/store/pendingDelete';
+import { useSession } from '@/store/session';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
 const TAB_BAR_HEIGHT = 64;
@@ -16,6 +18,19 @@ export function UndoDeleteBar() {
   const error = usePendingDelete((s) => s.error);
   const undo = usePendingDelete((s) => s.undo);
   const clearError = usePendingDelete((s) => s.clearError);
+
+  useEffect(() => {
+    const watch = AppState.addEventListener('change', (state) => {
+      if (state === 'background') void usePendingDelete.getState().commit();
+    });
+    return () => watch.remove();
+  }, []);
+
+  const orgId = useSession((s) => s.org?.id ?? null);
+  const uid = useSession((s) => s.user?.uid ?? null);
+  useEffect(() => {
+    if (orgId && uid) usePendingDelete.getState().resume(orgId, uid).catch(() => undefined);
+  }, [orgId, uid]);
 
   const text = useNotice((s) => s.text);
   const undoNotice = useNotice((s) => s.undo);

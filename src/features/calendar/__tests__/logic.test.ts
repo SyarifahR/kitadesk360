@@ -1,6 +1,6 @@
 import type { Item } from '@/features/items/logic';
 
-import { dropSpot, rankForColumn, scheduleAt } from '../drag';
+import { dropSpot, ranksForColumn, scheduleAt } from '../drag';
 import {
   addDaysToKey,
   addMonthsToKey,
@@ -132,6 +132,21 @@ describe('calendar items', () => {
     expect([blocks.d.column, blocks.d.columns]).toEqual([0, 1]);
   });
 
+  it('leaves an item in place when nobody else’s equal item can make room for it', () => {
+    const at = { startAt: kl('2026-12-21', '09:00'), endAt: kl('2026-12-21', '10:00') };
+    const mine = item('a', { ...at, assigneeUids: ['u1'], acceptedUids: ['u1'], picUid: 'u1' });
+    const others = ['b', 'c'].map((id) => item(id, { ...at, assigneeUids: ['u2'], acceptedUids: ['u2'], picUid: 'u2' }));
+    const blocks = layoutDay([mine, ...others], '2026-12-21', KL, 'u1');
+    expect(ranksForColumn(blocks, 'a', 1, 'u1')).toEqual([]);
+    expect(ranksForColumn(blocks, 'a', 2, 'u1').map((r) => r.item.id)).toEqual(['a']);
+  });
+
+  it('draws items at their clock time on a day when the clocks change', () => {
+    const noon = Date.UTC(2027, 2, 28, 11, 0);
+    const [block] = layoutDay([item('noon', { startAt: noon, endAt: noon + 3600000 })], '2027-03-28', 'Europe/London');
+    expect([block.at, block.start, block.end]).toEqual([720, 720, 780]);
+  });
+
   it('keeps late items inside the day', () => {
     const late = item('late', { startAt: kl('2026-12-21', '23:50'), endAt: kl('2026-12-22', '01:00') });
     const [block] = layoutDay([late], '2026-12-21', KL);
@@ -171,12 +186,13 @@ describe('dragging in the hour grid', () => {
     const b = item('b', { startAt: at('10:10'), endAt: at('10:50') });
     const before = layoutDay([a, b], '2026-12-21', KL, 'u1');
     expect(before.map((x) => [x.item.id, x.column, x.columns])).toEqual([['a', 0, 2], ['b', 1, 2]]);
-    const rank = rankForColumn(before, 'b', 0, 'u1');
-    expect(rank).not.toBeNull();
-    const after = layoutDay([a, { ...b, rankBy: { u1: rank as number } }], '2026-12-21', KL, 'u1');
+    const ranks = ranksForColumn(before, 'b', 0, 'u1');
+    expect(ranks.map((r) => r.item.id)).toEqual(['b']);
+    const rank = ranks[0].value;
+    const after = layoutDay([a, { ...b, rankBy: { u1: rank } }], '2026-12-21', KL, 'u1');
     expect(after.map((x) => [x.item.id, x.column])).toEqual([['a', 1], ['b', 0]]);
-    expect(layoutDay([a, { ...b, rankBy: { u1: rank as number } }], '2026-12-21', KL, 'u2').map((x) => x.column)).toEqual([0, 1]);
-    expect(rankForColumn(before, 'b', 1, 'u1')).toBeNull();
+    expect(layoutDay([a, { ...b, rankBy: { u1: rank } }], '2026-12-21', KL, 'u2').map((x) => x.column)).toEqual([0, 1]);
+    expect(ranksForColumn(before, 'b', 1, 'u1')).toEqual([]);
   });
 
   it('fits several short items in one hour', () => {

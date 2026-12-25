@@ -21,23 +21,124 @@ export const accentLabels: Record<Accent, string> = {
   gold: 'Gold',
 };
 
-type AccentSet = {
-  primary: string;
-  primaryPressed: string;
-  primaryLight: string;
-  focus: string;
-};
+type AccentSet = Record<
+  | 'primary'
+  | 'primaryPressed'
+  | 'primaryLight'
+  | 'focus'
+  | 'background'
+  | 'surface'
+  | 'surfaceMuted'
+  | 'border'
+  | 'textPrimary'
+  | 'textSecondary'
+  | 'gradientStart'
+  | 'gradientEnd'
+  | 'wash'
+  | 'washSecond',
+  string
+>;
 
 const accents: Record<ColorScheme, Record<Accent, AccentSet>> = {
   light: {
-    royal: { primary: palette.royal600, primaryPressed: palette.navy700, primaryLight: palette.royal100, focus: palette.royal500 },
-    teal: { primary: '#0C6A62', primaryPressed: '#134E4A', primaryLight: '#DDF2EF', focus: '#14B8A6' },
-    gold: { primary: '#87590A', primaryPressed: '#5C3D07', primaryLight: '#F6ECD7', focus: '#C9952C' },
+    royal: {
+      primary: palette.royal600,
+      primaryPressed: palette.navy700,
+      primaryLight: palette.royal100,
+      focus: palette.royal500,
+      background: '#F1F5FF',
+      surfaceMuted: '#E6ECFA',
+      border: '#CFD8EE',
+      textPrimary: palette.navy900,
+      textSecondary: '#4E586E',
+      gradientStart: palette.navy900,
+      gradientEnd: '#1B3F9C',
+      wash: '#CFDDFF',
+      washSecond: '#CDEBF6',
+      surface: palette.white,
+    },
+    teal: {
+      primary: '#0C6A62',
+      primaryPressed: '#134E4A',
+      primaryLight: '#D3F0EB',
+      focus: '#14B8A6',
+      background: '#EDF8F6',
+      surfaceMuted: '#DDEFEC',
+      border: '#C0DDD8',
+      textPrimary: '#0A332F',
+      textSecondary: '#45605B',
+      gradientStart: '#04332F',
+      gradientEnd: '#0B6B62',
+      wash: '#BDE9E0',
+      washSecond: '#CDEFCB',
+      surface: palette.white,
+    },
+    gold: {
+      primary: '#87590A',
+      primaryPressed: '#5C3D07',
+      primaryLight: '#FBE8BD',
+      focus: '#C9952C',
+      background: '#FDF8EC',
+      surfaceMuted: '#F5EBD3',
+      border: '#E5D4AC',
+      textPrimary: '#33230A',
+      textSecondary: '#665840',
+      gradientStart: '#2E1D03',
+      gradientEnd: '#6B470C',
+      wash: '#FADF9C',
+      washSecond: '#F9DAC6',
+      surface: palette.white,
+    },
   },
   dark: {
-    royal: { primary: '#8AADFF', primaryPressed: '#B3C9FF', primaryLight: '#1F2E57', focus: '#A9C2FF' },
-    teal: { primary: '#5ED3C5', primaryPressed: '#8FE3D9', primaryLight: '#123A38', focus: '#7FE0D4' },
-    gold: { primary: '#E8C06A', primaryPressed: '#F2D594', primaryLight: '#3A2E14', focus: '#F0CF83' },
+    royal: {
+      primary: '#8AADFF',
+      primaryPressed: '#B3C9FF',
+      primaryLight: '#1F2E57',
+      focus: '#A9C2FF',
+      background: '#0A1224',
+      surfaceMuted: '#1D2841',
+      border: '#2C3956',
+      textPrimary: '#E9EEF8',
+      textSecondary: '#A9B4CA',
+      gradientStart: '#07102A',
+      gradientEnd: '#17307A',
+      wash: '#1B347C',
+      washSecond: '#0E4154',
+      surface: '#141D33',
+    },
+    teal: {
+      primary: '#5ED3C5',
+      primaryPressed: '#8FE3D9',
+      primaryLight: '#134541',
+      focus: '#7FE0D4',
+      background: '#061A18',
+      surfaceMuted: '#173632',
+      border: '#28504A',
+      textPrimary: '#E4F5F2',
+      textSecondary: '#A6C2BC',
+      gradientStart: '#03201D',
+      gradientEnd: '#0A4F48',
+      wash: '#0B4A43',
+      washSecond: '#1E4A2C',
+      surface: '#0F2926',
+    },
+    gold: {
+      primary: '#E8C06A',
+      primaryPressed: '#F2D594',
+      primaryLight: '#46360F',
+      focus: '#F0CF83',
+      background: '#171106',
+      surfaceMuted: '#332713',
+      border: '#4F3D1F',
+      textPrimary: '#F8F1E1',
+      textSecondary: '#C8B998',
+      gradientStart: '#1C1303',
+      gradientEnd: '#523808',
+      wash: '#54390A',
+      washSecond: '#5A2F14',
+      surface: '#241B0C',
+    },
   },
 };
 
@@ -46,14 +147,8 @@ type Widen<T> = { [K in keyof T]: T[K] extends ColorScheme ? ColorScheme : strin
 const lightBase = {
   ...palette,
   scheme: 'light' as ColorScheme,
-  surface: palette.white,
-  surfaceMuted: '#ECEFF6',
-  border: '#D9DFEB',
-  textPrimary: palette.navy900,
   textOnPrimary: palette.white,
   textOnHeader: palette.white,
-  gradientStart: palette.navy900,
-  gradientEnd: palette.navy700,
   onNavyPressed: 'rgba(255, 255, 255, 0.14)',
   scrim: 'rgba(11, 31, 77, 0.45)',
   shadow: 'rgba(11, 31, 77, 0.08)',
@@ -77,15 +172,7 @@ const lightBase = {
 const darkBase: Widen<typeof lightBase> = {
   ...lightBase,
   scheme: 'dark',
-  background: '#0B1220',
-  textSecondary: '#A6B1C7',
-  surface: '#141D30',
-  surfaceMuted: '#1D2841',
-  border: '#2C3956',
-  textPrimary: '#E9EEF8',
   textOnPrimary: '#0B1220',
-  gradientStart: '#07102A',
-  gradientEnd: '#132550',
   scrim: 'rgba(0, 0, 0, 0.6)',
   shadow: 'rgba(0, 0, 0, 0.35)',
   success: '#22C55E',
@@ -105,7 +192,7 @@ const darkBase: Widen<typeof lightBase> = {
   taskTint: '#232D46',
 };
 
-export type ThemeColors = Readonly<Widen<typeof lightBase> & AccentSet & { accent: Accent }>;
+export type ThemeColors = Readonly<Omit<Widen<typeof lightBase>, keyof AccentSet> & AccentSet & { accent: Accent }>;
 
 const built = new Map<string, ThemeColors>();
 

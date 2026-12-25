@@ -2,6 +2,7 @@ import { collection, doc, limit, onSnapshot, query, serverTimestamp, setDoc, upd
 
 import { KPI_TARGETS, ORGS } from '@/lib/collections';
 import { getFirebase } from '@/lib/firebase';
+import { listenToList } from '@/lib/listenToList';
 
 import type { Numbers, Targets } from './logic';
 import { parseTargets, TARGET_SCHEMA_VERSION, targetId } from './model';
@@ -29,7 +30,7 @@ export function listenToTargets(
       onError,
     );
   }
-  return onSnapshot(
+  return listenToList(
     query(targetsRef(orgId), where('month', '==', month), limit(LIST_LIMIT)),
     (snap) => onChange(snap.docs.map((d) => parseTargets(d.data())).filter((t): t is Targets => t !== null)),
     onError,

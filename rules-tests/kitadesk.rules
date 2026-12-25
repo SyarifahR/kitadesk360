@@ -337,6 +337,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/kitadesk_orgs/$(orgId)/items/$(itemId);
     }
 
+    function kdDeletedItemDoc(orgId, itemId) {
+      return /databases/$(database)/documents/kitadesk_orgs/$(orgId)/deletedItems/$(itemId);
+    }
+
     function kdItemVisible(d) {
       return d.schemaVersion == 1 || d.visibility == 'team' || request.auth.uid in d.viewerUids;
     }
@@ -443,7 +447,7 @@ service cloud.firestore {
     }
 
     function kdIsDemoAccount() {
-      return request.auth.token.email.matches('^[a-z0-9]+@kitadesk[.]example$');
+      return request.auth.token.email.matches('^(head|lead|sales|account|growth)@kitadesk[.]example$');
     }
 
     function kdCanResetChat(orgId, channelId) {
@@ -744,11 +748,14 @@ service cloud.firestore {
       }
 
       match /items/{itemId} {
-        allow get, list: if kdIsMember(orgId)
+        allow get: if kdIsMember(orgId)
+          && (resource == null || kdItemVisible(resource.data));
+        allow list: if kdIsMember(orgId)
           && (resource.data.schemaVersion == 1
               || resource.data.visibility == 'team'
               || request.auth.uid in resource.data.viewerUids);
         allow create: if kdIsMember(orgId)
+          && !exists(kdDeletedItemDoc(orgId, itemId))
           && kdItemOk(request.resource.data)
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.createdAt == request.time
@@ -981,7 +988,9 @@ service cloud.firestore {
       }
 
       match /deals/{dealId} {
-        allow get, list: if kdSeesSales(orgId, resource.data.ownerUid);
+        allow get: if kdIsMember(orgId)
+          && (resource == null || kdSeesSales(orgId, resource.data.ownerUid));
+        allow list: if kdSeesSales(orgId, resource.data.ownerUid);
         allow create: if kdIsMember(orgId)
           && kdDealOk(request.resource.data)
           && request.resource.data.createdBy == request.auth.uid
@@ -1017,7 +1026,9 @@ service cloud.firestore {
       }
 
       match /claims/{claimId} {
-        allow get, list: if kdIsMember(orgId)
+        allow get: if kdIsMember(orgId)
+          && (resource == null || resource.data.uid == request.auth.uid || kdIsManager(orgId));
+        allow list: if kdIsMember(orgId)
           && (resource.data.uid == request.auth.uid || kdIsManager(orgId));
         allow create: if kdIsMember(orgId)
           && kdClaimOk(request.resource.data)
@@ -1042,6 +1053,15 @@ service cloud.firestore {
         allow delete: if kdIsMember(orgId)
           && ((resource.data.uid == request.auth.uid && resource.data.status != 'approved')
               || (kdIsManager(orgId) && kdIsDemoAccount()));
+      }
+
+      match /deletedItems/{itemId} {
+        allow create: if kdIsMember(orgId)
+          && request.resource.data.keys().hasOnly(['deletedBy', 'deletedAt'])
+          && request.resource.data.deletedBy == request.auth.uid
+          && request.resource.data.deletedAt == request.time
+          && exists(kdItemDoc(orgId, itemId))
+          && !existsAfter(kdItemDoc(orgId, itemId));
       }
 
       match /notices/{noticeId} {

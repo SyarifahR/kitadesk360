@@ -2,12 +2,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
-import { AppText, Card, EmptyState, FormMessage, GradientHeader, HeaderIconButton, LinkText, RoundAction, Screen, SelectField, TextButton } from '@/components';
+import { AppText, Card, EmptyState, FormMessage, GradientHeader, HeaderIconButton, LONG_TITLE, LinkText, RoundAction, Screen, SelectField, TextButton } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
 import { dateKey } from '@/features/items/logic';
 import type { Member, Organisation } from '@/features/organisation/model';
 import { useMembers } from '@/features/organisation/useMembers';
-import { leads } from '@/features/sales/visibility';
+import { leads, seesAllSales } from '@/features/sales/visibility';
 import { formatMoney } from '@/lib/money';
 import { goBack } from '@/lib/navigation';
 import { useNow } from '@/lib/useNow';
@@ -15,6 +15,7 @@ import { useNotice } from '@/store/notice';
 import { useSession } from '@/store/session';
 import { makeStyles, spacing, useColors } from '@/theme';
 
+import { former } from '@/features/organisation/former';
 import { deleteDeal, moveDeal } from '../api';
 import { dealDate } from '../format';
 import { canChangeDeal, commissionOn, isClosed, isLate, STAGES, stageLabels, type Deal, type Stage } from '../logic';
@@ -30,9 +31,12 @@ export function DealScreen() {
   const org = useSession((s) => s.org);
   const member = useSession((s) => s.member);
   const uid = useSession((s) => s.user?.uid ?? null);
-  const { deal, error } = useDeal(org?.id ?? null, id ?? null);
+  const { deal: found, error: failed } = useDeal(org?.id ?? null, id ?? null);
 
   if (!org || !uid || !member) return null;
+  const hidden = found != null && found.ownerUid !== uid && !seesAllSales(org, member.permission);
+  const deal = hidden ? undefined : found;
+  const error = failed || hidden;
 
   return (
     <Screen
@@ -65,7 +69,7 @@ function DealDetails({ deal, org, uid, member }: { deal: Deal; org: Organisation
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const allowed = canChangeDeal(deal, uid, member.permission);
-  const owner = deal.ownerUid === uid ? 'You' : (byUid.get(deal.ownerUid)?.fullName ?? 'Former team member');
+  const owner = deal.ownerUid === uid ? 'You' : (byUid.get(deal.ownerUid)?.fullName ?? former(byUid, 'Former team member'));
   const late = isLate(deal, today);
   const showCommission = deal.stage === 'won' && org.commissionRate > 0 && (deal.ownerUid === uid || leads(member.permission));
 
@@ -95,6 +99,7 @@ function DealDetails({ deal, org, uid, member }: { deal: Deal; org: Organisation
 
   return (
     <Card style={styles.card}>
+      {deal.name.length > LONG_TITLE ? <AppText variant="label">{deal.name}</AppText> : null}
       <SelectField label="Stage" value={deal.stage} options={STAGE_OPTIONS} onChange={changeStage} disabled={!allowed || busy} />
       <Line label="Date" value={dealDate(deal, org.timeZone) ?? 'No expected date'} warning={late ? 'This date has passed.' : undefined} />
       <View style={styles.row}>

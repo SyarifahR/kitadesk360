@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useNow } from '@/lib/useNow';
+
 import { loadActivityPage } from './api';
 import {
   historyFrom,
@@ -35,8 +37,7 @@ export function useHistory({ orgId, uid, scope, seesAll, filters, timeZone }: Op
   const key = [orgId, uid, scope, seesAll, person, type, when, reload].join('|');
   const [state, setState] = useState<Record<string, Loaded>>({});
   const [loadingMore, setLoadingMore] = useState(false);
-  const [openedAt] = useState(() => Date.now());
-  const from = historyFrom(when, openedAt, timeZone);
+  const from = historyFrom(when, useNow(), timeZone);
   const liveKey = useRef('');
   const current = key in state;
   const { streams: loaded, error } = state[key] ?? NOTHING;

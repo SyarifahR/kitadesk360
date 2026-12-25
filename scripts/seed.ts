@@ -379,7 +379,7 @@ function addNotice(
   orgId: string,
   notice: { kind: NoticeKind; toUid: string; fromUid: string; saved: Saved; text: string },
 ) {
-  batch.set(doc(collection(db, ORGS, orgId, NOTICES)), {
+  batch.set(doc(db, ORGS, orgId, NOTICES, activityDocId(Date.now())), {
     kind: notice.kind,
     toUid: notice.toUid,
     fromUid: notice.fromUid,
@@ -400,7 +400,7 @@ async function restoreSales(sessions: Sessions, orgId: string, uids: Uids, now: 
   const ids = new Map<string, string>();
   for (const { by, name, company, phone, email, notes } of DEMO_CLIENTS) {
     const { db, uid } = sessions[by];
-    const ref = doc(collection(db, ORGS, orgId, CLIENTS));
+    const ref = doc(db, ORGS, orgId, CLIENTS, activityDocId(Date.now()));
     ids.set(phone, ref.id);
     await writeBatch(db)
       .set(ref, { name, company, phone, email: email ?? null, notes: notes ?? '', ...stampOf(uid), schemaVersion: CLIENT_SCHEMA_VERSION })
@@ -410,7 +410,7 @@ async function restoreSales(sessions: Sessions, orgId: string, uids: Uids, now: 
     const { db, uid } = sessions[deal.by];
     const fields = newDealFields(deal, uids, now, TIME_ZONE, ids.get(deal.phone) ?? null);
     await writeBatch(db)
-      .set(doc(collection(db, ORGS, orgId, DEALS)), {
+      .set(doc(db, ORGS, orgId, DEALS, activityDocId(Date.now())), {
         ...fields,
         closedAt: typeof fields.closedAt === 'number' ? Timestamp.fromMillis(fields.closedAt) : null,
         sortOrder: 0,
@@ -437,7 +437,7 @@ async function restoreSales(sessions: Sessions, orgId: string, uids: Uids, now: 
   }
   for (const claim of DEMO_CLAIMS) {
     const { db, uid } = sessions[claim.by];
-    const ref = doc(collection(db, ORGS, orgId, CLAIMS));
+    const ref = doc(db, ORGS, orgId, CLAIMS, activityDocId(Date.now()));
     await writeBatch(db)
       .set(ref, {
         ...newClaimFields(claim, now, TIME_ZONE, ids.get(claim.phone ?? '') ?? null),
@@ -474,7 +474,7 @@ async function addItems(sessions: Sessions, orgId: string, uids: Uids, now: numb
   for (const item of DEMO_ITEMS) {
     const { db, uid } = sessions[item.by];
     const fields = newItemFields(item, uids, now, TIME_ZONE, clientIds.get(item.phone ?? '') ?? null);
-    const ref = doc(collection(db, ORGS, orgId, ITEMS));
+    const ref = doc(db, ORGS, orgId, ITEMS, activityDocId(Date.now()));
     const entry = { ref: ref.id, fields, by: item.by };
     const batch = writeBatch(db);
     batch.set(ref, {

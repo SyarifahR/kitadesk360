@@ -12,6 +12,7 @@ import { makeStyles } from '@/theme';
 import { upgradeItems, upgradeLegacyItems } from '../api';
 import { FilterBar, type ListView } from '../components/ItemFilters';
 import { TaskList } from '../components/TaskList';
+import { isCut, LIST_LIMITS } from '../logic';
 import { activeFilterCount, EMPTY_FILTERS, WHEN_FILTERS, type ItemFilters } from '../filters';
 import { buildTaskList, taskListSummary, type Scope, type TaskListData } from '../taskList';
 import { useItemsQuery } from '../useItemsQuery';
@@ -76,6 +77,9 @@ export function ItemsScreen() {
 
   if (!org || !uid || !lists) return null;
 
+  const kind = showClosed ? 'closed' : 'open';
+  const cutOff = (which: Scope) => (isCut(showClosed ? closed.items : open.items, which, uid, LIST_LIMITS[kind]) ? LIST_LIMITS[kind] : null);
+
   return (
     <View style={styles.root}>
       <Backdrop />
@@ -96,6 +100,7 @@ export function ItemsScreen() {
             now={now}
             showClosed={showClosed}
             filtering={activeFilterCount(filters) > 0}
+            cut={cutOff(which)}
             loadError={open.error || closed.error}
             undoShown={pendingId != null}
             onAdd={openNew}

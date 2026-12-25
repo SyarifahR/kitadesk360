@@ -173,7 +173,8 @@ test('nobody can write to someone who has left, but the old messages stay readab
 });
 
 test('only the made-up demo accounts can clear a chat, to reset the demo', async () => {
-  const demo = (uid: string) => as(uid, `${uid}@kitadesk.example`);
+  const logins: Record<string, string> = { owner: 'head', lead: 'lead', ali: 'sales', mei: 'growth' };
+  const demo = (uid: string) => as(uid, `${logins[uid] ?? uid}@kitadesk.example`);
   const fill = async () => {
     for (const channel of ['team', DM]) {
       await existing(channel);
@@ -182,13 +183,14 @@ test('only the made-up demo accounts can clear a chat, to reset the demo', async
     await put(`${channels}/team/reads/mei`, { count: 3, at: now() });
   };
   await fill();
-  for (const db of [as('owner'), as('ali'), as('owner', 'owner@kitadesk.example.com'), demo('lead'), demo('outsider')]) {
+  for (const db of [as('owner'), as('ali'), as('owner', 'head@kitadesk.example.com'), as('owner', 'someone@kitadesk.example'), demo('lead'), demo('outsider')]) {
     await denied(deleteDoc(doc(db, `${channels}/team/messages/m3`)));
     await denied(deleteDoc(doc(db, `${channels}/team`)));
   }
   await allowed(deleteDoc(doc(demo('owner'), `${channels}/team/messages/m3`)));
   await allowed(deleteDoc(doc(demo('owner'), `${channels}/team`)));
   await denied(deleteDoc(doc(as('mei'), `${channels}/${DM}/messages/m3`)));
+  await denied(deleteDoc(doc(as('mei', 'mei@kitadesk.example'), `${channels}/${DM}/messages/m3`)));
   await denied(deleteDoc(doc(demo('owner'), `${channels}/${DM}/messages/m3`)));
   await allowed(deleteDoc(doc(demo('mei'), `${channels}/${DM}/messages/m3`)));
   await allowed(deleteDoc(doc(demo('ali'), `${channels}/${DM}`)));

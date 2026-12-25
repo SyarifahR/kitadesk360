@@ -1,6 +1,7 @@
 import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components';
+import { selectedState } from '@/components/selectedState';
 import type { Item } from '@/features/items/logic';
 import { makeStyles, typeTone, useColors } from '@/theme';
 
@@ -43,7 +44,7 @@ export function MonthGrid({ anchor, selected, todayKey, byDay, onSelect }: Props
                 key={day}
                 onPress={() => onSelect(day)}
                 accessibilityRole="button"
-                accessibilityState={{ selected: isSelected }}
+                {...selectedState(isSelected)}
                 accessibilityLabel={`${longDayLabel(day)}${isToday ? ', today' : ''}, ${items.length} ${items.length === 1 ? 'item' : 'items'}`}
                 style={({ pressed }) => [styles.cell, isSelected && { backgroundColor: colors.primaryLight }, pressed && styles.pressed]}
               >

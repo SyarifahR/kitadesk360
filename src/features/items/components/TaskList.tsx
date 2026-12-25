@@ -5,12 +5,13 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppText, Avatar, Card, DraggableList, EmptyState, FormMessage } from '@/components';
+import { AppText, Avatar, Card, DraggableList, EmptyState, FormMessage, LimitNote } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
 import type { Member, Organisation } from '@/features/organisation/model';
 import { useGrowing } from '@/lib/useGrowing';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
+import { former } from '@/features/organisation/former';
 import { awaitingUids, canRankItem, canSetStatus, canTickPart, type Item } from '../logic';
 import { firstRows, type Scope, type TaskListData } from '../taskList';
 import { useItemActions } from '../useItemActions';
@@ -28,13 +29,14 @@ type Props = {
   now: number;
   showClosed: boolean;
   filtering: boolean;
+  cut: number | null;
   loadError: boolean;
   undoShown: boolean;
   onAdd: () => void;
   onClearFilters: () => void;
 };
 
-export function TaskList({ scope, list, org, uid, byUid, now, showClosed, filtering, loadError, undoShown, onAdd, onClearFilters }: Props) {
+export function TaskList({ scope, list, org, uid, byUid, now, showClosed, filtering, cut, loadError, undoShown, onAdd, onClearFilters }: Props) {
   const colors = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
@@ -49,12 +51,12 @@ export function TaskList({ scope, list, org, uid, byUid, now, showClosed, filter
   const groups = useMemo(() => firstRows(list.groups, collapsed, rows), [list.groups, collapsed, rows]);
   const filtered = filtering && !list.loading && list.total === 0;
 
-  const personName = (u: string) => (u === uid ? 'you' : (byUid.get(u)?.fullName ?? 'a former member'));
+  const personName = (u: string) => (u === uid ? 'you' : (byUid.get(u)?.fullName ?? former(byUid, 'a former member')));
   const noteFor = (item: Item, groupUid?: string) => {
     const pending = item.legacy ? [] : awaitingUids(item);
     if (pending.length) return `Waiting for ${pending.map(personName).join(', ')} to accept`;
     if (item.picUid === uid || item.picUid === groupUid) return undefined;
-    return `PIC: ${byUid.get(item.picUid)?.fullName ?? 'a former member'}`;
+    return `PIC: ${byUid.get(item.picUid)?.fullName ?? former(byUid, 'a former member')}`;
   };
   const noteProps = (item: Item, groupUid?: string) => ({
     note: noteFor(item, groupUid),
@@ -125,6 +127,7 @@ export function TaskList({ scope, list, org, uid, byUid, now, showClosed, filter
       <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + (undoShown ? 96 : spacing.xl) }]}>
         <View style={styles.content}>
           {loadError ? <FormMessage message="Could not load items. Check your connection." /> : null}
+          {cut ? <LimitNote limit={cut} what={showClosed ? 'finished items' : 'open items'} /> : null}
           {actionError ? <FormMessage message={actionError} /> : null}
           {list.forMe.length > 0 ? (
             <WaitingCard
@@ -141,7 +144,7 @@ export function TaskList({ scope, list, org, uid, byUid, now, showClosed, filter
                   showDate
                   showPeople={false}
                   canToggle={false}
-                  note={`From ${item.createdBy === uid ? 'you' : (byUid.get(item.createdBy)?.fullName ?? 'a former member')}`}
+                  note={`From ${item.createdBy === uid ? 'you' : (byUid.get(item.createdBy)?.fullName ?? former(byUid, 'a former member'))}`}
                   noteWarning
                   busy={busyId === item.id}
                   onPress={() => openItem(item)}
@@ -179,7 +182,7 @@ export function TaskList({ scope, list, org, uid, byUid, now, showClosed, filter
                 <Pressable
                   onPress={() => toggleGroup(group.key)}
                   accessibilityRole="button"
-                  accessibilityState={{ expanded: !isCollapsed }}
+                  aria-expanded={!isCollapsed}
                   accessibilityLabel={`${group.title}, ${group.items.length} ${group.items.length === 1 ? 'item' : 'items'}${group.overdue ? `, ${group.overdue} overdue` : ''}`}
                   style={({ pressed }) => [styles.groupHead, pressed && styles.groupPressed]}
                 >

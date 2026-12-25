@@ -1,10 +1,11 @@
-export type Release = 'v1.0' | 'v1.1' | 'v1.2' | 'v1.3';
+export type Release = 'v1.0' | 'v1.1' | 'v1.2' | 'v1.3' | 'v1.4';
 
 export const releaseEnabled: Record<Release, boolean> = {
   'v1.0': true,
   'v1.1': true,
   'v1.2': true,
   'v1.3': true,
+  'v1.4': true,
 };
 
 export const featureRelease = {
@@ -25,6 +26,7 @@ export const featureRelease = {
   claims: 'v1.2',
   clients: 'v1.2',
   mcpServer: 'v1.3',
+  ask: 'v1.4',
 } as const satisfies Record<string, Release>;
 
 export type Feature = keyof typeof featureRelease;

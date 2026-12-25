@@ -2,9 +2,9 @@ import type { Member } from '@/features/organisation/model';
 import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 
-import { acceptItem, setMyDone, setMyRank, updateItem } from './api';
+import { acceptItem, setMyDone, setMyRanks, updateItem, type MyRank } from './api';
 import { canSetStatus, describeChanges, hasChanges, itemFieldsOf, rescheduledFields, type Item, type ItemStatus, type Schedule } from './logic';
-import { sortOrderForMove } from './ranking';
+import { ranksForMove } from './ranking';
 
 export function useItemActions(byUid: Map<string, Member>) {
   const org = useSession((s) => s.org);
@@ -30,20 +30,20 @@ export function useItemActions(byUid: Map<string, Member>) {
 
   const move = async (list: Item[], from: number, to: number) => {
     if (!org || !uid) return;
-    const value = sortOrderForMove(list, from, to);
-    if (value == null) return;
+    const ranks = ranksForMove(list, from, to);
+    if (ranks.length === 0) return;
     const summary = to <= 0 ? 'Moved to the top of their priority list' : `Moved to number ${to + 1} in their priority list`;
-    await setMyRank(org.id, list[from], uid, value, summary);
+    await setMyRanks(org.id, ranks, uid, summary);
   };
 
-  const setRank = async (item: Item, value: number | null) => {
+  const setRanks = async (ranks: MyRank[]) => {
     if (!org || !uid) return;
-    await setMyRank(org.id, item, uid, value, 'Moved in their priority list');
+    await setMyRanks(org.id, ranks, uid, 'Moved in their priority list');
   };
 
   const resetRank = async (item: Item) => {
     if (!org || !uid) return;
-    await setMyRank(org.id, item, uid, null, 'Priority ranking reset');
+    await setMyRanks(org.id, [{ item, value: null }], uid, 'Priority ranking reset');
   };
 
   const tickMine = async (item: Item, done: boolean) => {
@@ -67,5 +67,5 @@ export function useItemActions(byUid: Map<string, Member>) {
     schedule({ item, orgId: org.id, actorUid: uid });
   };
 
-  return { setStatus, reschedule, move, setRank, resetRank, accept, tickMine, toggleDone, remove };
+  return { setStatus, reschedule, move, setRanks, resetRank, accept, tickMine, toggleDone, remove };
 }

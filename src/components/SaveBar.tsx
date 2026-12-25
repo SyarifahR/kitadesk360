@@ -1,10 +1,14 @@
-import { createContext, useContext, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { layout, makeStyles, spacing } from '@/theme';
 
+import { FormMessage } from './FormMessage';
 import { KeyboardStick } from './keyboard';
+
+const SLOW_MS = 4000;
+const SLOW_TEXT = 'No answer yet. Check your connection. This is saved as soon as you are back online, so keep the app open.';
 
 type Slot = {
   get: () => ReactNode;
@@ -30,13 +34,31 @@ export function createSaveBarSlot(): Slot {
 
 export const SaveBarContext = createContext<Slot | null>(null);
 
-export function SaveBar({ children }: { children: ReactNode }) {
+function SlowNote() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return slow ? <FormMessage tone="info" message={SLOW_TEXT} /> : null;
+}
+
+export function SaveBar({ children, saving = false }: { children: ReactNode; saving?: boolean }) {
   const slot = useContext(SaveBarContext);
+  const node = useMemo(
+    () => (
+      <>
+        {saving ? <SlowNote /> : null}
+        {children}
+      </>
+    ),
+    [children, saving],
+  );
   useLayoutEffect(() => {
-    slot?.set(children);
-  }, [slot, children]);
+    slot?.set(node);
+  }, [slot, node]);
   useLayoutEffect(() => () => slot?.set(null), [slot]);
-  return slot ? null : children;
+  return slot ? null : node;
 }
 
 export function SaveBarSlot({ slot, maxWidth, onHeight }: { slot: Slot; maxWidth: number; onHeight: (height: number) => void }) {

@@ -1,12 +1,15 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { headerSubtitleOpacity, layout, radius, spacing, useColors } from '@/theme';
 
 import { AppText } from './AppText';
 import { LogoMark } from './brand/LogoMark';
+import { useTopStrip } from './topStrip';
+
+export const LONG_TITLE = 36;
 
 type Props = {
   title: string;
@@ -22,12 +25,14 @@ type Props = {
 export function GradientHeader({ title, subtitle, above, left, right, children, logo = true, wide = false }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const strip = useTopStrip((s) => s.height);
+  const { width } = useWindowDimensions();
   return (
     <LinearGradient
       colors={[colors.gradientStart, colors.gradientEnd]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
-      style={[styles.header, { paddingTop: insets.top + spacing.lg }]}
+      style={[styles.header, { paddingTop: (strip > 0 ? 0 : insets.top) + spacing.lg }]}
     >
       <View style={[styles.inner, wide && styles.wide]}>
         {above}
@@ -35,7 +40,7 @@ export function GradientHeader({ title, subtitle, above, left, right, children, 
           {left}
           {logo ? <LogoMark size={44} /> : null}
           <View style={styles.titles}>
-            <AppText variant="h1" color={colors.white} accessibilityRole="header">
+            <AppText variant={width < 360 ? 'h2' : 'h1'} color={colors.white} accessibilityRole="header" numberOfLines={3}>
               {title}
             </AppText>
             {subtitle ? (

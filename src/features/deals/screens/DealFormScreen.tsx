@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { AppText, Card, DateField, EmptyState, FormMessage, GradientHeader, HeaderIconButton, PrimaryButton, SaveBar, Screen, SelectField, TextButton, TextField } from '@/components';
@@ -9,10 +9,13 @@ import { ClientField } from '@/features/clients/components/ClientField';
 import { dateKey } from '@/features/items/logic';
 import { PeopleField } from '@/features/organisation/components/PeopleField';
 import type { Member, Organisation } from '@/features/organisation/model';
+import { LEFT_TEAM } from '@/features/organisation/former';
 import { useMembers } from '@/features/organisation/useMembers';
 import { leads } from '@/features/sales/visibility';
 import { currencySymbol } from '@/lib/money';
-import { goBack } from '@/lib/navigation';
+import { afterRollback, useLiveDraft } from '@/lib/changes';
+import { currentPage, goBack, whenOnPage } from '@/lib/navigation';
+import { useNow } from '@/lib/useNow';
 import { useNotice } from '@/store/notice';
 import { useSession } from '@/store/session';
 import { makeStyles, spacing, useColors } from '@/theme';
@@ -35,6 +38,10 @@ import {
 import { useDeal } from '../useDeals';
 
 const BACK = { pathname: '/sales', params: { section: 'deals' } } as const;
+const LINKED = [
+  ['stage', 'closedOn'],
+  ['clientId', 'clientName'],
+] as const;
 const STAGE_OPTIONS = STAGES.map((s) => ({ value: s, label: stageLabels[s] }));
 
 export function DealFormScreen() {
@@ -79,22 +86,36 @@ export function DealFormScreen() {
       {allowed ? <DealForm org={org} uid={uid} member={member} deal={deal ?? null} today={today} first={first ?? null} /> : null}
       {!allowed && !loading ? (
         <Card>
-          <EmptyState icon="trending-up" title={deal === null ? 'This deal was deleted' : 'You cannot change this deal'} message="Only the PIC, a Leader or the Owner can edit it." />
+          <EmptyState icon="trending-up" title={deal === null && !error ? 'This deal was deleted' : 'You cannot change this deal'} message="Only the PIC, a Leader or the Owner can edit it." />
         </Card>
       ) : null}
     </Screen>
   );
 }
 
+type Saved = { deal: Deal; timeZone: string };
 type FormProps = { org: Organisation; uid: string; member: Member; deal: Deal | null; today: string; first: Pick<DealDraft, 'clientId' | 'clientName'> | null };
 
 function DealForm({ org, uid, member, deal, today, first }: FormProps) {
   const styles = useStyles();
   const { members } = useMembers(org.id);
-  const [draft, setDraft] = useState<DealDraft>(() => (deal ? dealToDraft(deal, today, org.timeZone) : { ...newDeal(uid, today), ...first }));
+  const [saving, setSaving] = useState(false);
+  const live = useMemo(() => (deal ? { deal, timeZone: org.timeZone } : null), [deal, org.timeZone]);
+  const [draft, setDraft] = useLiveDraft<Saved, DealDraft>(
+    live,
+    () => (deal ? dealToDraft(deal, today, org.timeZone) : { ...newDeal(uid, today), ...first }),
+    (saved) => dealToDraft(saved.deal, today, saved.timeZone),
+    LINKED,
+    saving,
+  );
   const [errors, setErrors] = useState<DealErrors>({});
   const [problem, setProblem] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const dayNow = dateKey(useNow(), org.timeZone);
+  const ownPic = deal?.ownerUid ?? uid;
+  if (!leads(member.permission) && !saving && draft.ownerUid !== ownPic) {
+    setDraft((d) => ({ ...d, ownerUid: ownPic }));
+    setProblem('Only Leaders can choose another PIC, so you are the PIC now.');
+  }
 
   const set = (patch: Partial<DealDraft>) => {
     setProblem(null);
@@ -103,26 +124,30 @@ function DealForm({ org, uid, member, deal, today, first }: FormProps) {
   };
 
   const save = async () => {
-    const found = validateDeal(draft, today);
+    const savedOn = dateKey(Date.now(), org.timeZone);
+    const found = validateDeal(draft, savedOn);
+    if (members && draft.ownerUid !== deal?.ownerUid && !members.some((m) => m.uid === draft.ownerUid)) found.ownerUid = LEFT_TEAM;
     setErrors(found);
     if (hasErrors(found)) {
       setProblem('Please fix the highlighted fields.');
       return;
     }
+    const page = currentPage();
     setSaving(true);
     setProblem(null);
-    const fields = draftToDeal(draft, today, org.timeZone, deal);
+    const fields = draftToDeal(draft, savedOn, org.timeZone, deal);
     try {
       if (deal) {
-        await editDeal(org.id, deal.id, uid, fields);
+        await editDeal(org.id, deal, uid, fields);
         useNotice.getState().show('Deal updated');
-        goBack({ pathname: '/deal/[id]', params: { id: deal.id } });
+        whenOnPage(page, () => goBack({ pathname: '/deal/[id]', params: { id: deal.id } }));
       } else {
         const id = await createDeal(org.id, uid, fields);
         useNotice.getState().show('Deal added');
-        router.replace({ pathname: '/deal/[id]', params: { id } });
+        whenOnPage(page, () => router.replace({ pathname: '/deal/[id]', params: { id } }));
       }
     } catch (e) {
+      await afterRollback();
       setProblem(friendlyError(e));
       setSaving(false);
     }
@@ -147,12 +172,12 @@ function DealForm({ org, uid, member, deal, today, first }: FormProps) {
         value={{ clientId: draft.clientId, clientName: draft.clientName, clientPhone: '' }}
         onChange={({ clientId, clientName }) => set({ clientId, clientName })}
       />
-      <SelectField label="Stage" value={draft.stage} options={STAGE_OPTIONS} onChange={(stage) => set({ stage })} />
+      <SelectField label="Stage" value={draft.stage} options={STAGE_OPTIONS} onChange={(stage) => set(!isClosed(draft.stage) && draft.closedOn === today ? { stage, closedOn: dayNow } : { stage })} />
       {isClosed(draft.stage) ? (
-        <DateField label={`${stageLabels[draft.stage]} on`} value={draft.closedOn} today={today} onChange={(closedOn) => set({ closedOn })} error={errors.closedOn} />
+        <DateField label={`${stageLabels[draft.stage]} on`} value={draft.closedOn} today={dayNow} onChange={(closedOn) => set({ closedOn })} error={errors.closedOn} />
       ) : (
         <View>
-          <DateField label="Expected close date" value={draft.expectedOn} today={today} onChange={(expectedOn) => set({ expectedOn })} />
+          <DateField label="Expected close date" value={draft.expectedOn} today={dayNow} onChange={(expectedOn) => set({ expectedOn })} />
           {draft.expectedOn ? <TextButton label="Remove date" onPress={() => set({ expectedOn: '' })} /> : null}
         </View>
       )}
@@ -174,7 +199,7 @@ function DealForm({ org, uid, member, deal, today, first }: FormProps) {
         </View>
       )}
       <TextField label="Notes" value={draft.notes} onChangeText={(notes) => set({ notes })} maxLength={DEAL_LIMITS.notes} multiline />
-      <SaveBar>
+      <SaveBar saving={saving}>
         <FormMessage message={problem} />
         <PrimaryButton label={deal ? 'Save changes' : 'Add deal'} icon="check" onPress={() => void save()} loading={saving} />
       </SaveBar>

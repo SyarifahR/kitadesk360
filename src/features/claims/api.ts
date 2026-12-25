@@ -3,8 +3,8 @@ import {
   deleteDoc,
   doc,
   limit,
-  onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -14,10 +14,14 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 
+import { ShownError } from '@/features/auth/logic';
 import { CLAIMS, ORGS } from '@/lib/collections';
 import { getFirebase } from '@/lib/firebase';
+import { listenToDoc } from '@/lib/listenToDoc';
+import { listenToList } from '@/lib/listenToList';
+import { newestFirstId } from '@/lib/newestFirst';
 
-import type { Claim, ClaimFields, Decision } from './logic';
+import { sameClaim, type Claim, type ClaimFields, type Decision } from './logic';
 import { CLAIM_SCHEMA_VERSION, parseClaim } from './model';
 
 const LIST_LIMIT = 500;
@@ -33,7 +37,7 @@ function read(snap: DocumentSnapshot): Claim | null {
 }
 
 function listen(orgId: string, parts: QueryConstraint[], onChange: OnClaims, onError: () => void): Unsubscribe {
-  return onSnapshot(
+  return listenToList(
     query(claimsRef(orgId), ...parts, limit(LIST_LIMIT)),
     (snap) => onChange(snap.docs.map(read).filter((c): c is Claim => c !== null)),
     onError,
@@ -53,13 +57,13 @@ export function listenToWaitingClaims(orgId: string, onChange: OnClaims, onError
 }
 
 export function listenToClaim(orgId: string, id: string, onChange: (claim: Claim | null) => void, onError: () => void): Unsubscribe {
-  return onSnapshot(doc(claimsRef(orgId), id), (snap) => onChange(read(snap)), onError);
+  return listenToDoc(doc(claimsRef(orgId), id), (snap) => onChange(read(snap)), onError);
 }
 
 const WAITING = { status: 'submitted', decidedBy: null, decidedAt: null, reason: null } as const;
 
 export async function sendClaim(orgId: string, uid: string, fields: ClaimFields): Promise<string> {
-  const ref = doc(claimsRef(orgId));
+  const ref = doc(claimsRef(orgId), newestFirstId());
   await setDoc(ref, {
     ...fields,
     ...WAITING,
@@ -76,14 +80,20 @@ export async function changeClaim(orgId: string, id: string, uid: string, fields
   await updateDoc(doc(claimsRef(orgId), id), { ...fields, ...WAITING, updatedBy: uid, updatedAt: serverTimestamp() });
 }
 
-export async function decideClaim(orgId: string, id: string, uid: string, status: Decision, reason: string | null): Promise<void> {
-  await updateDoc(doc(claimsRef(orgId), id), {
-    status,
-    reason,
-    decidedBy: uid,
-    decidedAt: serverTimestamp(),
-    updatedBy: uid,
-    updatedAt: serverTimestamp(),
+export async function decideClaim(orgId: string, seen: Claim, uid: string, status: Decision, reason: string | null): Promise<void> {
+  const ref = doc(claimsRef(orgId), seen.id);
+  await runTransaction(getFirebase().db, async (tx) => {
+    const latest = read(await tx.get(ref));
+    if (!latest) throw new ShownError('This claim was deleted.');
+    if (!sameClaim(seen, latest)) throw new ShownError('This claim was just changed. Check it again before you decide.');
+    tx.update(ref, {
+      status,
+      reason,
+      decidedBy: uid,
+      decidedAt: serverTimestamp(),
+      updatedBy: uid,
+      updatedAt: serverTimestamp(),
+    });
   });
 }
 

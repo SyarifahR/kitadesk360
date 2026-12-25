@@ -2,11 +2,11 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native';
 
-import { AppText, Avatar, Card, EmptyState, FormMessage, RoundAction, SecondaryButton, TextField } from '@/components';
+import { AppText, Avatar, Card, EmptyState, FormMessage, LimitNote, RoundAction, SecondaryButton, TextField } from '@/components';
 import { telUrl, whatsappUrl } from '@/features/items/logic';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
-import { CLIENT_LIMITS, countText, searchClients } from '../logic';
+import { CLIENT_LIMIT, CLIENT_LIMITS, countText, searchClients } from '../logic';
 import { useClients } from '../useClients';
 import { OldNamesCard } from './OldNamesCard';
 
@@ -54,6 +54,7 @@ export function ClientsSection({ orgId, uid }: { orgId: string; uid: string }) {
             autoCorrect={false}
             autoCapitalize="none"
           />
+          {clients.length >= CLIENT_LIMIT ? <LimitNote limit={CLIENT_LIMIT} what="clients" /> : null}
           <FormMessage message={problem} />
           {matches.length === 0 ? (
             <AppText variant="body" color={colors.textSecondary}>

@@ -69,7 +69,7 @@ describe('filters', () => {
 describe('groupItems', () => {
   it('groups by person with me first, listing shared items under each person', () => {
     const groups = groupItems(
-      [item('a', { assigneeUids: ['u1', 'u2'] }), item('b', { assigneeUids: ['u3'], startAt: NOW - HOUR })],
+      [item('a', { assigneeUids: ['u1', 'u2'] }), item('b', { assigneeUids: ['u3'], acceptedUids: ['u3'], startAt: NOW - HOUR })],
       'person',
       options,
     );
@@ -77,6 +77,15 @@ describe('groupItems', () => {
       ['Ben', ['a'], 0],
       ['Aina', ['a'], 0],
       ['Chong', ['b'], 1],
+    ]);
+  });
+
+  it('counts work the same way as the workload card: not once ticked done, not overdue until accepted', () => {
+    const late = { startAt: NOW - HOUR, assigneeUids: ['u1', 'u2'] };
+    const groups = groupItems([item('ticked', { ...late, acceptedUids: ['u1', 'u2'], doneUids: ['u2'] }), item('asked', { ...late, acceptedUids: ['u1'] })], 'person', options);
+    expect(groups.map((g) => [g.title, g.items.length, g.overdue])).toEqual([
+      ['Ben', 1, 0],
+      ['Aina', 2, 2],
     ]);
   });
 

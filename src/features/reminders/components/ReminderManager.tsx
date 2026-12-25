@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
-import { listenToAllMyReminders, listenToSyncedOpenItems } from '@/features/items/api';
-import { itemLink, type Item } from '@/features/items/logic';
+import { listenToAllMyReminders, listenToSyncedOpenItems, tidyReminders } from '@/features/items/api';
+import { isCut, itemLink, LIST_LIMITS, type Item } from '@/features/items/logic';
 import { useNow } from '@/lib/useNow';
 import { usePendingDelete } from '@/store/pendingDelete';
 import { remindersLoaded, useReminders } from '@/store/reminders';
@@ -63,6 +63,16 @@ export function ReminderManager() {
       timeZone,
     );
   }, [items, offsets, key, uid, timeZone, pendingId]);
+
+  const canTidy = items?.key === key && uid != null && !isCut(items.value, 'mine', uid, LIST_LIMITS.open);
+  const tidy = useEffectEvent(() => {
+    if (!uid || !orgId || !items) return;
+    tidyReminders(uid, orgId, new Set(items.value.map((i) => i.id))).catch(() => undefined);
+  });
+
+  useEffect(() => {
+    if (canTidy) tidy();
+  }, [canTidy, key]);
 
   useEffect(() => {
     setReminders(reminders);

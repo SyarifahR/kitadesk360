@@ -11,6 +11,7 @@ import { useWaitingClaims } from '@/features/claims/useClaims';
 import { useUnreadTotal } from '@/features/chat/useUnread';
 import { salesSections } from '@/features/sales/logic';
 import { fontFamily, useColors } from '@/theme';
+import { themedScreen } from '@/theme/ThemeScope';
 
 const WIDE = 768;
 const belowIcon = { fontSize: 11, lineHeight: 16, marginHorizontal: -4, maxWidth: '116%' } as const;
@@ -35,6 +36,7 @@ export default function TabsLayout() {
   const badgeStyle = { backgroundColor: colors.primary, color: colors.textOnPrimary, fontFamily: fontFamily.medium };
   return (
     <Tabs
+      screenLayout={themedScreen}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.primary,

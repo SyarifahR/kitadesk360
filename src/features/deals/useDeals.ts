@@ -10,22 +10,26 @@ const NOTHING: Loaded = { key: '', deals: null, error: false };
 
 export type DealsQuery = { orgId: string; ownerUid: string | null; month: string; thisMonth: string; timeZone: string };
 
-export function useDeals({ orgId, ownerUid, month, thisMonth, timeZone }: DealsQuery) {
-  const openKey = `${orgId}:${ownerUid}`;
-  const closedKey = `${openKey}:${ownerUid ? 'all' : month}:${month === thisMonth}:${timeZone}`;
-  const [open, setOpen] = useState<Loaded>(NOTHING);
-  const [closed, setClosed] = useState<Loaded>(NOTHING);
-
+export function useOpenDeals(orgId: string, ownerUid: string | null) {
+  const key = `${orgId}:${ownerUid}`;
+  const [state, setState] = useState<Loaded>(NOTHING);
   useEffect(
     () =>
       listenToOpenDeals(
         orgId,
         ownerUid,
-        (deals) => setOpen({ key: openKey, deals, error: false }),
-        () => setOpen({ key: openKey, deals: null, error: true }),
+        (deals) => setState({ key, deals, error: false }),
+        () => setState({ key, deals: null, error: true }),
       ),
-    [orgId, ownerUid, openKey],
+    [orgId, ownerUid, key],
   );
+  return state.key === key ? state : NOTHING;
+}
+
+export function useDeals({ orgId, ownerUid, month, thisMonth, timeZone }: DealsQuery) {
+  const closedKey = `${orgId}:${ownerUid}:${ownerUid ? 'all' : month}:${month === thisMonth}:${timeZone}`;
+  const open = useOpenDeals(orgId, ownerUid);
+  const [closed, setClosed] = useState<Loaded>(NOTHING);
 
   const range = useMemo(() => {
     const { start, end } = monthRange(month, timeZone);
@@ -44,10 +48,9 @@ export function useDeals({ orgId, ownerUid, month, thisMonth, timeZone }: DealsQ
     [orgId, ownerUid, range, closedKey],
   );
 
-  const openNow = open.key === openKey ? open : NOTHING;
   const closedNow = closed.key === closedKey ? closed : NOTHING;
   const closedDeals = useMemo(() => (closedNow.deals ? closedIn(closedNow.deals, month, timeZone) : null), [closedNow.deals, month, timeZone]);
-  return { open: openNow.deals, closed: closedDeals, error: openNow.error || closedNow.error };
+  return { open: open.deals, closed: closedDeals, error: open.error || closedNow.error };
 }
 
 export function useDeal(orgId: string | null, id: string | null) {

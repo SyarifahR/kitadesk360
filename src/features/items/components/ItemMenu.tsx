@@ -157,7 +157,7 @@ const useStyles = makeStyles((colors) => ({
     maxHeight: '80%',
     width: '100%',
     maxWidth: layout.maxContentWidth,
-    alignSelf: 'center',
+    marginHorizontal: 'auto',
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,

@@ -53,6 +53,10 @@ export type ClaimErrors = Partial<Record<keyof ClaimDraft, string>>;
 
 export const CLAIM_LIMITS = { notes: 500, reason: 300, amount: 10_000_000_000 } as const;
 
+export function sameClaim(a: Claim, b: Claim): boolean {
+  return (['category', 'amount', 'day', 'clientId', 'clientName', 'notes', 'status'] as const).every((key) => a[key] === b[key]);
+}
+
 export function newClaim(today: string): ClaimDraft {
   return { category: null, amount: '', day: today, clientId: null, clientName: '', notes: '' };
 }

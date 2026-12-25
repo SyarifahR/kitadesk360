@@ -1,9 +1,9 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native';
 
-import { AppText, Card, EmptyState, FormMessage, GradientHeader, HeaderIconButton, LinkText, RoundAction, Screen, SecondaryButton, TextButton } from '@/components';
+import { AppText, Card, EmptyState, FormMessage, GradientHeader, HeaderIconButton, LONG_TITLE, LinkText, RoundAction, Screen, SecondaryButton, TextButton } from '@/components';
 import { friendlyError } from '@/features/auth/logic';
 import { ClientDealsCard } from '@/features/deals/components/ClientDealsCard';
 import { formatWhen, statusLabels, telUrl, typeIcons, whatsappUrl, type Item } from '@/features/items/logic';
@@ -14,9 +14,11 @@ import { seesAllSales } from '@/features/sales/visibility';
 import { goBack } from '@/lib/navigation';
 import { useNow } from '@/lib/useNow';
 import { useNotice } from '@/store/notice';
+import { usePendingDelete } from '@/store/pendingDelete';
 import { useSession } from '@/store/session';
 import { layout, makeStyles, radius, spacing, typeTone, useColors } from '@/theme';
 
+import { former } from '@/features/organisation/former';
 import { deleteClient, loadClientItems } from '../api';
 import { canChangeClient, type Client } from '../logic';
 import { useClient } from '../useClients';
@@ -62,22 +64,30 @@ function ClientDetails({ client, org, uid }: { client: Client; org: Organisation
   const now = useNow();
   const permission = useSession((s) => s.member?.permission ?? null);
   const { byUid } = useMembers(orgId);
-  const [items, setItems] = useState<Item[] | null>(null);
+  const focused = useIsFocused();
+  const pendingId = usePendingDelete((s) => s.pending?.item.id ?? null);
+  const [allItems, setItems] = useState<Item[] | null>(null);
+  const items = allItems?.filter((i) => i.id !== pendingId) ?? null;
   const [itemsFailed, setItemsFailed] = useState(false);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!focused) return undefined;
     let current = true;
     loadClientItems(orgId, uid, client.id).then(
-      (list) => current && setItems(list),
+      (list) => {
+        if (!current) return;
+        setItems(list);
+        setItemsFailed(false);
+      },
       () => current && setItemsFailed(true),
     );
     return () => {
       current = false;
     };
-  }, [orgId, uid, client.id]);
+  }, [orgId, uid, client.id, focused, pendingId]);
 
   const open = (url: string) => {
     Linking.openURL(url).catch(() => setProblem('Could not open that on this device.'));
@@ -101,6 +111,7 @@ function ClientDetails({ client, org, uid }: { client: Client; org: Organisation
   return (
     <>
       <Card style={styles.card}>
+        {client.name.length > LONG_TITLE ? <AppText variant="label">{client.name}</AppText> : null}
         {client.phone ? (
           <View style={styles.line}>
             <View style={styles.flex}>
@@ -137,7 +148,7 @@ function ClientDetails({ client, org, uid }: { client: Client; org: Organisation
           </View>
         ) : null}
         <AppText variant="caption" color={colors.textSecondary}>
-          Added by {client.createdBy === uid ? 'you' : (byUid.get(client.createdBy)?.fullName ?? 'a former team member')}
+          Added by {client.createdBy === uid ? 'you' : (byUid.get(client.createdBy)?.fullName ?? former(byUid, 'a former team member'))}
         </AppText>
         <FormMessage message={problem} />
         {asking ? (

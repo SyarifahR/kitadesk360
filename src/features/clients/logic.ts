@@ -17,11 +17,12 @@ export type ClientDraft = { name: string; company: string; phone: string; email:
 export type ClientErrors = Partial<Record<keyof ClientDraft, string>>;
 export type ClientFields = Pick<Client, 'name' | 'company' | 'phone' | 'email' | 'notes'>;
 
+export const CLIENT_LIMIT = 500;
 export const CLIENT_LIMITS = { name: 100, company: 100, phone: 30, email: 120, notes: 1000 } as const;
 export const EMPTY_CLIENT: ClientDraft = { name: '', company: '', phone: '', email: '', notes: '' };
 export const ADD_BATCH = 50;
 
-const PHONE = /^[+\d][\d\s()-]*$/;
+const PHONE = /^(?=.*\d)\(?\+?[\d\s()-]+$/;
 
 export function clientToDraft(client: Client): ClientDraft {
   return { name: client.name, company: client.company ?? '', phone: client.phone ?? '', email: client.email ?? '', notes: client.notes };
@@ -87,6 +88,13 @@ export function findSimilar(clients: Client[], person: { name: string; phone: st
   if (byPhone) return byPhone;
   const name = nameKey(person.name);
   return (name && others.find((c) => nameKey(c.name) === name && (!phone || !c.phone))) || null;
+}
+
+export function addedText(found: Pick<FoundName, 'match'>[]): string {
+  const linked = found.filter((f) => f.match).length;
+  const added = found.length - linked;
+  const parts = [added ? `${added} ${added === 1 ? 'client' : 'clients'} added` : null, linked ? `${linked} ${linked === 1 ? 'name' : 'names'} linked` : null];
+  return parts.filter(Boolean).join(', ');
 }
 
 export function clientSubtitle(client: Pick<Client, 'company' | 'phone' | 'email'>): string {

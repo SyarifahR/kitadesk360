@@ -11,6 +11,7 @@ import { useChat } from '@/store/chat';
 import { useSession } from '@/store/session';
 import { layout, makeStyles, radius, spacing, useColors } from '@/theme';
 
+import { former } from '@/features/organisation/former';
 import { UnreadBadge } from '../components/UnreadBadge';
 import { directConversations, peopleToMessage, previewOf, TEAM, type ChatChannel } from '../logic';
 import { useTeamUnread } from '../useUnread';
@@ -107,7 +108,7 @@ export function ChatListScreen() {
                 return channel ? (
                   <ChatRow
                     key={key}
-                    title={person?.fullName ?? 'Former member'}
+                    title={person?.fullName ?? former(byUid, 'Former member')}
                     photo={person?.photo}
                     subtitle={previewOf(channel, uid, byUid)}
                     when={whenOf(channel)}

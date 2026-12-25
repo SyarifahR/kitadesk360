@@ -22,7 +22,7 @@ import {
   deleteItem,
   listenToItem,
   listenToOpenItems,
-  setMyRank,
+  setMyRanks,
   updateItem,
 } from '../api';
 import { RANK_BASE } from '../ranking';
@@ -65,7 +65,7 @@ jest.mock('../api', () => ({
   deleteComment: jest.fn(() => Promise.resolve()),
   declineItem: jest.fn(() => Promise.resolve()),
   acceptItem: jest.fn(() => Promise.resolve()),
-  setMyRank: jest.fn(() => Promise.resolve()),
+  setMyRanks: jest.fn(() => Promise.resolve()),
   addComment: jest.fn(() => Promise.resolve()),
   listenToComments: jest.fn(() => jest.fn()),
 }));
@@ -249,6 +249,43 @@ describe('ItemFormScreen', () => {
       { action: 'status', summary: 'Status To do → In progress' },
       KL,
     );
+  });
+
+  it('keeps the time of an item when the Owner changes the time zone while the form is open', async () => {
+    signInAs('u1', 'member');
+    showItem(item);
+    await render(<ItemFormScreen mode="edit" />);
+    await fireEvent.changeText(screen.getByLabelText('Notes'), 'New note');
+    await act(async () => useSession.setState({ org: { ...org, timeZone: 'Europe/London' } }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(jest.mocked(updateItem).mock.calls[0][2]).toMatchObject({ notes: 'New note', startAt: item.startAt, endAt: item.endAt });
+  });
+
+  it('makes a Leader who becomes a Member the PIC of the item they are adding', async () => {
+    signInAs('u1', 'manager');
+    await render(<ItemFormScreen mode="new" />);
+    await fireEvent.press(screen.getByRole('button', { name: /^PIC/ }));
+    await fireEvent.press(screen.getAllByRole('radio', { name: team.find((m) => m.uid !== 'u1')!.fullName })[0]);
+    await act(async () => signInAs('u1', 'member'));
+    expect(await screen.findByText(/Only Leaders can choose another PIC/)).toBeTruthy();
+    expect(screen.getByText('You')).toBeTruthy();
+  });
+
+  it('keeps the status the PIC saved while the creator had the form open', async () => {
+    signInAs('u0', 'owner');
+    showItem(assigned);
+    let send: (next: typeof assigned) => void = () => undefined;
+    jest.mocked(listenToItem).mockImplementation((_o, _i, onChange) => {
+      send = (next) => onChange(next, false);
+      send(assigned);
+      return jest.fn();
+    });
+    await render(<ItemFormScreen mode="edit" />);
+    await fireEvent.changeText(screen.getByLabelText('Title'), 'New title');
+    const done = { ...assigned, status: 'done' as const, priority: 'urgent' as const };
+    await act(async () => send(done));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save changes' }));
+    expect(updateItem).toHaveBeenCalledWith('org1', done, expect.objectContaining({ title: 'New title', status: 'done', priority: 'urgent' }), 'u0', expect.anything(), KL);
   });
 
   it('lets the PIC edit details but not who is involved', async () => {
@@ -594,14 +631,13 @@ describe('ItemsScreen', () => {
     expect(screen.getByLabelText('Reorder Low priority call')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'More actions for Low priority call' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Move to top' }));
-    expect(setMyRank).toHaveBeenCalledWith(
+    expect(setMyRanks).toHaveBeenCalledWith(
       'org1',
-      expect.objectContaining({ id: 'i4' }),
+      [{ item: expect.objectContaining({ id: 'i4' }), value: expect.any(Number) }],
       'u1',
-      expect.any(Number),
       'Moved to the top of their priority list',
     );
-    expect(jest.mocked(setMyRank).mock.calls[0][3]).toBeGreaterThanOrEqual(RANK_BASE);
+    expect(jest.mocked(setMyRanks).mock.calls[0][1][0].value).toBeGreaterThanOrEqual(RANK_BASE);
     expect(updateItem).not.toHaveBeenCalled();
   });
 

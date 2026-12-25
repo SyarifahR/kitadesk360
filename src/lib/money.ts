@@ -6,8 +6,13 @@ export function currencySymbol(currency: string): string {
   return SYMBOLS[currency] ?? currency;
 }
 
+const GROUPED = /^\d{1,3}(,\d{3})+(\.\d*)?$/;
+const DECIMAL_COMMA = /^\d*,\d{1,2}$/;
+
 export function parseMoney(text: string): number | null {
-  const cleaned = text.trim().replace(/^[^\d.-]+/, '').replace(/[,\s]/g, '');
+  const typed = text.trim().replace(/^[^\d.,-]+/, '').replace(/\s/g, '');
+  if (typed.includes(',') && !GROUPED.test(typed) && !DECIMAL_COMMA.test(typed)) return null;
+  const cleaned = DECIMAL_COMMA.test(typed) ? typed.replace(',', '.') : typed.replace(/,/g, '');
   if (!/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(cleaned)) return null;
   const amount = Math.round(Number(cleaned) * 100);
   return amount <= MAX_AMOUNT ? amount : null;

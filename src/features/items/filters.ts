@@ -4,7 +4,9 @@ import {
   compareByTime,
   dateKey,
   dayLabel,
+  isDoneFor,
   isOverdue,
+  isTheirWork,
   ITEM_TYPES,
   typeLabels,
   type Item,
@@ -88,7 +90,7 @@ function finish(key: string, title: string, items: Item[], options: GroupOptions
     title,
     personUid,
     items: sorted,
-    overdue: options.closed ? 0 : sorted.filter((i) => isOverdue(i, options.now)).length,
+    overdue: options.closed ? 0 : sorted.filter((i) => isOverdue(i, options.now) && (!personUid || isTheirWork(i, personUid))).length,
   };
 }
 
@@ -131,6 +133,7 @@ export function groupItems(items: Item[], groupBy: GroupBy, options: GroupOption
   for (const item of items) {
     for (const uid of item.assigneeUids) {
       if (options.onlyPeople && options.onlyPeople.length > 0 && !options.onlyPeople.includes(uid)) continue;
+      if (!options.closed && isDoneFor(item, uid)) continue;
       const list = byPerson.get(uid) ?? [];
       list.push(item);
       byPerson.set(uid, list);

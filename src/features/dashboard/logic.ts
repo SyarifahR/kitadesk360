@@ -1,6 +1,6 @@
 import { weekKeys } from '@/features/calendar/logic';
 import { matchesWhen } from '@/features/items/filters';
-import { compareByTime, dateKey, forMe, hasAccepted, isAwaiting, isDoneFor, isOpen, isOverdue, type Item } from '@/features/items/logic';
+import { compareByTime, dateKey, forMe, hasAccepted, isAwaiting, isDoneFor, isOpen, isOverdue, isTheirWork, type Item } from '@/features/items/logic';
 import { sortByRank } from '@/features/items/ranking';
 import type { Member } from '@/features/organisation/model';
 
@@ -46,7 +46,7 @@ export function buildTeamDay(items: Item[], members: Member[], now: number, time
   const count = (when: 'today' | 'week' | 'overdue') => open.filter((i) => matchesWhen(i, when, now, timeZone)).length;
   const rows = members.map((member) => {
     const theirs = open.filter((i) => i.assigneeUids.includes(member.uid) && !isDoneFor(i, member.uid));
-    const accepted = theirs.filter((i) => i.legacy || hasAccepted(i, member.uid));
+    const accepted = theirs.filter((i) => isTheirWork(i, member.uid));
     return {
       member,
       open: accepted.length,

@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 
 import { FormMessage, GradientHeader, HeaderIconButton, Screen, TabPanel } from '@/components';
 import { AnnouncementsCard } from '@/features/announcements/components/AnnouncementsCard';
+import { AskBar } from '@/features/ask/components/AskBar';
 import { VerifyEmailBanner } from '@/features/auth/components/VerifyEmailBanner';
 import { firstName } from '@/features/auth/logic';
 import { Segmented } from '@/features/items/components/ItemFilters';
@@ -60,6 +61,7 @@ export function HomeScreen() {
     >
       <VerifyEmailBanner />
       {canApproveRequests(member.permission) ? <JoinRequestsCard orgId={org.id} approverUid={profile.uid} hideWhenEmpty /> : null}
+      <AskBar />
       <AnnouncementsCard member={member} byUid={byUid} now={now} timeZone={org.timeZone} />
       <FormMessage message={error ? 'Could not load your items. Check your connection.' : null} />
       <TabPanel active={tab === 'mine'} style={styles.panel}>

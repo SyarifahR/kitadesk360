@@ -81,6 +81,11 @@ export function dayStartIn(ms: number, timeZone: string, plusDays = 0): number {
   return midnight - offsetAt(guess, timeZone) * MINUTE;
 }
 
+export function minuteOfDayIn(ms: number, timeZone: string): number {
+  const wall = wallClock(ms, timeZone);
+  return wall.getUTCHours() * 60 + wall.getUTCMinutes();
+}
+
 export function weekdayIn(ms: number, timeZone: string): number {
   return wallClock(ms, timeZone).getUTCDay();
 }

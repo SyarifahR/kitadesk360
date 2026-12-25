@@ -1,5 +1,6 @@
 import type { Item } from '@/features/items/logic';
 import { dateKey, hasEnd, toInstant, withMyRank } from '@/features/items/logic';
+import { dayKeyIn, minuteOfDayIn } from '@/lib/zone';
 import { sortByRank } from '@/features/items/ranking';
 
 export const CALENDAR_VIEWS = ['day', 'week', 'month'] as const;
@@ -145,9 +146,9 @@ export function layoutDay(items: Item[], key: string, timeZone: string, uid = ''
   if (dayStart == null) return [];
   const blocks = items
     .map((item) => {
-      const start = Math.max(0, Math.round((item.startAt - dayStart) / 60_000));
+      const start = item.startAt > dayStart ? minuteOfDayIn(item.startAt, timeZone) : 0;
       const length = item.endAt != null && item.endAt > item.startAt ? Math.round((item.endAt - item.startAt) / 60_000) : hasEnd(item.type) ? 60 : 0;
-      const rawEnd = item.endAt != null && item.endAt > item.startAt ? Math.round((item.endAt - dayStart) / 60_000) : start;
+      const rawEnd = item.endAt != null && item.endAt > item.startAt ? (dayKeyIn(item.endAt, timeZone) > key ? MINUTES_IN_DAY : minuteOfDayIn(item.endAt, timeZone)) : start;
       const end = Math.min(MINUTES_IN_DAY, Math.max(rawEnd, start + MIN_BLOCK_MINUTES));
       return { item, start: Math.min(start, MINUTES_IN_DAY - MIN_BLOCK_MINUTES), end, at: start, length, cluster: 0, column: 0, columns: 1 };
     })

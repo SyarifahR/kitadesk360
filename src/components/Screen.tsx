@@ -3,6 +3,7 @@ import { Dimensions, Keyboard, TextInput, View, type ScrollViewInstance, type Vi
 import Animated, { useAnimatedScrollHandler, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { scrollPadding } from '@/lib/scrollPadding';
 import { layout, makeStyles, spacing } from '@/theme';
 
 import { Backdrop } from './Backdrop';
@@ -111,10 +112,11 @@ export function Screen({ ref, header, pinned, pinnedFlush = false, scrollY, scro
       {header}
       {scroll ? (
         <View ref={frameRef} style={styles.flex}>
+          {pinnedArea}
           <Animated.ScrollView
             testID="screen-scroll"
             ref={scrollRef}
-            style={styles.flex}
+            style={[styles.flex, scrollPadding(pinnedHeight)]}
             contentContainerStyle={[styles.scroll, pinned ? { paddingTop: pinnedHeight } : null]}
             keyboardShouldPersistTaps="handled"
             scrollEventThrottle={16}
@@ -133,7 +135,6 @@ export function Screen({ ref, header, pinned, pinnedFlush = false, scrollY, scro
           >
             {body}
           </Animated.ScrollView>
-          {pinnedArea}
         </View>
       ) : (
         <>
@@ -173,6 +174,7 @@ const useStyles = makeStyles((colors) => ({
   },
   pinnedFloat: {
     position: 'absolute',
+    zIndex: 1,
     top: 0,
     left: 0,
     right: 0,

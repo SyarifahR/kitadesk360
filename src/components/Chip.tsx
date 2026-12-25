@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { layout, radius, spacing, useColors, type ThemeColors } from '@/theme';
 
 import { AppText } from './AppText';
+import { selectedState } from './selectedState';
 
 export type ChipTone = 'primary' | 'neutral' | 'success' | 'warning' | 'error' | 'appointment' | 'meeting' | 'task';
 
@@ -46,7 +47,7 @@ export function Chip({ label, tone = 'primary', selected, onPress, accessibility
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ selected: !!selected }}
+      {...selectedState(!!selected)}
       style={styles.touch}
     >
       {body}

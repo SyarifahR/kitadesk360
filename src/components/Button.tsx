@@ -16,6 +16,7 @@ export type ButtonProps = {
   icon?: IconName;
   disabled?: boolean;
   loading?: boolean;
+  accessibilityLabel?: string;
   accessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -37,6 +38,7 @@ function BaseButton({
   icon,
   disabled = false,
   loading = false,
+  accessibilityLabel = label,
   accessibilityHint,
   style,
   testID,
@@ -52,9 +54,10 @@ function BaseButton({
       onPress={onPress}
       disabled={inactive}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled: inactive, busy: loading }}
+      aria-disabled={inactive}
+      aria-busy={loading}
       style={({ pressed }) => [
         styles.base,
         variant === 'text' ? styles.text : styles.filled,

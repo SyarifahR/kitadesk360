@@ -53,7 +53,7 @@ export function ActivityCard({ title, orgId, uid, mine, byUid, now, timeZone }: 
       empty={empty}
     >
       {shown.map((a) => (
-        <ActivityRow key={a.id} activity={a} uid={uid} actor={byUid.get(a.actorUid)} when={agoLabel(a.createdAt, now, timeZone)} />
+        <ActivityRow key={a.id} activity={a} uid={uid} actor={byUid.get(a.actorUid)} loading={byUid.size === 0} when={agoLabel(a.createdAt, now, timeZone)} />
       ))}
     </SectionCard>
   );

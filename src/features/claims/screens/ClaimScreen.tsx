@@ -9,12 +9,14 @@ import { dateKey } from '@/features/items/logic';
 import { pushBroadcast } from '@/features/notifications/api';
 import type { Member, Organisation } from '@/features/organisation/model';
 import { useMembers } from '@/features/organisation/useMembers';
+import { leads } from '@/features/sales/visibility';
 import { formatMoney } from '@/lib/money';
 import { goBack } from '@/lib/navigation';
 import { useNotice } from '@/store/notice';
 import { useSession } from '@/store/session';
 import { makeStyles, spacing, useColors } from '@/theme';
 
+import { former } from '@/features/organisation/former';
 import { decideClaim, deleteClaim } from '../api';
 import { canDecide, canEditClaim, categoryLabels, CLAIM_LIMITS, claimLine, statusLabels, statusTones, type Claim, type Decision } from '../logic';
 import { useClaim } from '../useClaims';
@@ -28,9 +30,12 @@ export function ClaimScreen() {
   const org = useSession((s) => s.org);
   const member = useSession((s) => s.member);
   const uid = useSession((s) => s.user?.uid ?? null);
-  const { claim, error } = useClaim(org?.id ?? null, id ?? null);
+  const { claim: found, error: failed } = useClaim(org?.id ?? null, id ?? null);
 
   if (!org || !uid || !member) return null;
+  const hidden = found != null && found.uid !== uid && !leads(member.permission);
+  const claim = hidden ? undefined : found;
+  const error = failed || hidden;
 
   return (
     <Screen
@@ -66,7 +71,7 @@ function ClaimDetails({ claim, org, uid, member }: { claim: Claim; org: Organisa
   const [problem, setProblem] = useState<string | null>(null);
   const editable = canEditClaim(claim, uid);
   const decides = canDecide(claim, uid, member.permission);
-  const nameOf = (person: string) => (person === uid ? 'You' : (byUid.get(person)?.fullName ?? 'Former team member'));
+  const nameOf = (person: string) => (person === uid ? 'You' : (byUid.get(person)?.fullName ?? former(byUid, 'Former team member')));
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -82,7 +87,7 @@ function ClaimDetails({ claim, org, uid, member }: { claim: Claim; org: Organisa
 
   const decide = (status: Decision, why: string | null) =>
     run(async () => {
-      await decideClaim(org.id, claim.id, uid, status, why);
+      await decideClaim(org.id, claim, uid, status, why);
       if (claim.uid !== uid) {
         pushBroadcast(org.id, {
           topic: 'claimAnswer',

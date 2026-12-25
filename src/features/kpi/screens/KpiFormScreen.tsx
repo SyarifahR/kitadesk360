@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
 import { AppText, Card, EmptyState, FormMessage, GradientHeader, HeaderIconButton, PrimaryButton, SaveBar, Screen, SecondaryButton, TextField } from '@/components';
@@ -7,9 +7,10 @@ import { friendlyError } from '@/features/auth/logic';
 import { useMembers } from '@/features/organisation/useMembers';
 import type { Organisation } from '@/features/organisation/model';
 import { leads } from '@/features/sales/visibility';
+import { useLiveDraft } from '@/lib/changes';
 import { currencySymbol } from '@/lib/money';
 import { isMonth, monthLabel, monthOf, shiftMonth } from '@/lib/month';
-import { goBack } from '@/lib/navigation';
+import { currentPage, goBack, whenOnPage } from '@/lib/navigation';
 import { useNotice } from '@/store/notice';
 import { useSession } from '@/store/session';
 import { makeStyles, spacing, useColors } from '@/theme';
@@ -95,6 +96,10 @@ export function KpiFormScreen() {
   );
 }
 
+function savedDraft(saved: Targets | null) {
+  return targetsToDraft(saved?.proposal ?? saved?.targets ?? null);
+}
+
 type FormProps = {
   org: Organisation;
   by: string;
@@ -112,10 +117,11 @@ function TargetForm({ org, by, person, name, mine, leader, month, saved, before 
   const styles = useStyles();
   const proposal = saved?.proposal ?? null;
   const last = before?.targets ?? null;
-  const [draft, setDraft] = useState(() => targetsToDraft(proposal ?? saved?.targets ?? null));
   const [errors, setErrors] = useState<TargetErrors>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState<'save' | 'remove' | null>(null);
+  const live = useMemo(() => ({ saved }), [saved]);
+  const [draft, setDraft] = useLiveDraft(live, () => savedDraft(saved), (source) => savedDraft(source.saved), [], busy !== null);
   const where = { orgId: org.id, uid: person, month, exists: saved != null, by };
 
   const set = (measure: Measure, value: string) => {
@@ -125,12 +131,13 @@ function TargetForm({ org, by, person, name, mine, leader, month, saved, before 
   };
 
   const run = async (kind: 'save' | 'remove', work: () => Promise<void>, done: string) => {
+    const page = currentPage();
     setBusy(kind);
     setProblem(null);
     try {
       await work();
       useNotice.getState().show(done);
-      goBack(BACK);
+      whenOnPage(page, () => goBack(BACK));
     } catch (e) {
       setProblem(friendlyError(e));
       setBusy(null);
@@ -187,7 +194,7 @@ function TargetForm({ org, by, person, name, mine, leader, month, saved, before 
       {proposal ? (
         <SecondaryButton label={leader ? 'Turn down the proposal' : 'Withdraw my proposal'} onPress={removeProposal} loading={busy === 'remove'} disabled={busy === 'save'} />
       ) : null}
-      <SaveBar>
+      <SaveBar saving={busy !== null}>
         <FormMessage message={problem} />
         <PrimaryButton label={leader ? 'Save targets' : 'Send proposal'} icon="check" onPress={save} loading={busy === 'save'} disabled={busy === 'remove'} />
       </SaveBar>

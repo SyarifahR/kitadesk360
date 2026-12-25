@@ -1,4 +1,4 @@
-export const BACKDROPS = ['plain', 'mist', 'waves', 'orbs', 'grid'] as const;
+export const BACKDROPS = ['plain', 'mist', 'waves', 'orbs', 'grid', 'facets'] as const;
 export type Backdrop = (typeof BACKDROPS)[number];
 
 export const backdropLabels: Record<Backdrop, string> = {
@@ -6,15 +6,15 @@ export const backdropLabels: Record<Backdrop, string> = {
   mist: 'Mist',
   waves: 'Waves',
   orbs: 'Orbs',
-  grid: 'Dot grid',
+  grid: 'Dots',
+  facets: 'Triangles',
 };
 
 export const backdropDescriptions: Record<Backdrop, string> = {
-  plain: 'A clean, flat background.',
-  mist: 'A soft wash of colour from the top.',
-  waves: 'Gentle lines along the edges.',
-  orbs: 'Two blurred circles in the corners.',
-  grid: 'A faint dot pattern.',
+  plain: 'One flat colour.',
+  mist: 'Two colours that melt into each other.',
+  waves: 'Rolling waves at the bottom of the screen.',
+  orbs: 'Big circles in the corners.',
+  grid: 'Rows of dots all over.',
+  facets: 'A pattern of triangles.',
 };
-
-export const BACKDROP_MAX_OPACITY = 0.1;

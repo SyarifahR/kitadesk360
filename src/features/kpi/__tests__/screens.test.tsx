@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { listenToClosedDeals, listenToNewDeals } from '@/features/deals/api';
@@ -193,6 +193,23 @@ describe('target form', () => {
     await render(<KpiFormScreen />);
     await fireEvent.press(screen.getByRole('button', { name: 'Turn down the proposal' }));
     expect(setProposal).toHaveBeenCalledWith(where, null);
+  });
+
+  it('shows a proposal that arrives while a Leader is filling in the targets', async () => {
+    saved = [];
+    let send: (list: Targets[]) => void = () => undefined;
+    jest.mocked(listenToTargets).mockImplementation((_o, month, _u, onChange) => {
+      if (month === '2027-01') send = onChange;
+      onChange([]);
+      return jest.fn();
+    });
+    signIn('manager');
+    jest.mocked(useLocalSearchParams).mockReturnValue({ uid: 'other', month: '2027-01' });
+    await render(<KpiFormScreen />);
+    await fireEvent.changeText(screen.getByLabelText('New leads'), '4');
+    await act(async () => send([{ uid: 'other', month: '2027-01', targets: null, proposal: goals }]));
+    expect(screen.getByLabelText('Revenue won (RM)').props.value).toBe('20000');
+    expect(screen.getByLabelText('New leads').props.value).toBe('4');
   });
 
   it('copies last month’s targets', async () => {

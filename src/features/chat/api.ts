@@ -130,10 +130,18 @@ export async function sendMessage({ orgId, channelId, memberUids, uid, text, men
 type Change = { orgId: string; channelId: string; messageId: string; isLast: boolean };
 
 async function changeMessage({ orgId, channelId, messageId, isLast }: Change, text: string, patch: object): Promise<void> {
-  const batch = writeBatch(db());
-  batch.update(doc(messagesRef(orgId, channelId), messageId), { text, ...patch, editedAt: serverTimestamp() });
-  if (isLast) batch.update(channelRef(orgId, channelId), { lastText: text });
-  await batch.commit();
+  const commit = (last: boolean) => {
+    const batch = writeBatch(db());
+    batch.update(doc(messagesRef(orgId, channelId), messageId), { text, ...patch, editedAt: serverTimestamp() });
+    if (last) batch.update(channelRef(orgId, channelId), { lastText: text });
+    return batch.commit();
+  };
+  try {
+    await commit(isLast);
+  } catch (error) {
+    if (!(error instanceof FirebaseError) || error.code !== 'permission-denied') throw error;
+    await commit(!isLast);
+  }
 }
 
 export async function editMessage(change: Change, text: string, mentions: string[]): Promise<void> {

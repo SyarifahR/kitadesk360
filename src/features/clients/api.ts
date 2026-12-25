@@ -5,7 +5,6 @@ import {
   getDoc,
   getDocs,
   limit,
-  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
@@ -17,15 +16,18 @@ import {
 
 import type { Item } from '@/features/items/logic';
 import { parseItem } from '@/features/items/model';
+import { changedFields } from '@/lib/changes';
 import { CLIENTS, ITEMS, ORGS } from '@/lib/collections';
 import { getFirebase } from '@/lib/firebase';
+import { listenToDoc } from '@/lib/listenToDoc';
+import { listenToList } from '@/lib/listenToList';
+import { newestFirstId } from '@/lib/newestFirst';
 
-import type { Client, ClientFields, FoundName } from './logic';
+import { CLIENT_LIMIT, type Client, type ClientFields, type FoundName } from './logic';
 import { CLIENT_SCHEMA_VERSION, parseClient } from './model';
 
-const CLIENT_LIMIT = 500;
 const ITEM_LIMIT = 300;
-const LINKED_LIMIT = 50;
+const LINKED_LIMIT = 200;
 const WRITES_PER_BATCH = 400;
 
 function clientsRef(orgId: string) {
@@ -48,7 +50,7 @@ function newClient(uid: string, fields: ClientFields) {
 }
 
 export function listenToClients(orgId: string, onChange: (clients: Client[]) => void, onError: () => void): Unsubscribe {
-  return onSnapshot(
+  return listenToList(
     query(clientsRef(orgId), limit(CLIENT_LIMIT)),
     (snap) => onChange(snap.docs.map((d) => parseClient(d.id, d.data())).filter((c): c is Client => c !== null)),
     onError,
@@ -56,7 +58,7 @@ export function listenToClients(orgId: string, onChange: (clients: Client[]) => 
 }
 
 export function listenToClient(orgId: string, id: string, onChange: (client: Client | null) => void, onError: () => void): Unsubscribe {
-  return onSnapshot(doc(clientsRef(orgId), id), (snap) => onChange(parseClient(snap.id, snap.data())), onError);
+  return listenToDoc(doc(clientsRef(orgId), id), (snap) => onChange(parseClient(snap.id, snap.data())), onError);
 }
 
 export async function loadClient(orgId: string, id: string): Promise<Client | null> {
@@ -65,13 +67,13 @@ export async function loadClient(orgId: string, id: string): Promise<Client | nu
 }
 
 export async function createClient(orgId: string, uid: string, fields: ClientFields): Promise<string> {
-  const ref = doc(clientsRef(orgId));
+  const ref = doc(clientsRef(orgId), newestFirstId());
   await setDoc(ref, newClient(uid, fields));
   return ref.id;
 }
 
-export async function editClient(orgId: string, id: string, uid: string, fields: ClientFields): Promise<void> {
-  await updateDoc(doc(clientsRef(orgId), id), { ...fields, updatedBy: uid, updatedAt: serverTimestamp() });
+export async function editClient(orgId: string, before: Client, uid: string, fields: ClientFields): Promise<void> {
+  await updateDoc(doc(clientsRef(orgId), before.id), { ...changedFields<ClientFields>(before, fields), updatedBy: uid, updatedAt: serverTimestamp() });
 }
 
 export async function deleteClient(orgId: string, id: string): Promise<void> {
@@ -111,7 +113,7 @@ export async function addFoundNames(orgId: string, uid: string, names: FoundName
       batch = writeBatch(db);
       writes = 0;
     }
-    const ref = found.match ? doc(clientsRef(orgId), found.match.id) : doc(clientsRef(orgId));
+    const ref = found.match ? doc(clientsRef(orgId), found.match.id) : doc(clientsRef(orgId), newestFirstId());
     if (!found.match) {
       batch.set(ref, newClient(uid, { name: found.name, company: null, phone: found.phone, email: null, notes: '' }));
       writes += 1;

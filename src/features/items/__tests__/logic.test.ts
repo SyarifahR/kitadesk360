@@ -47,7 +47,7 @@ import {
   whatsappUrl,
   type Item,
   type ItemDraft,
-  endAfterMove,
+  lengthOf,
   rescheduledFields,
   scheduleError,
   scheduleOf,
@@ -152,6 +152,9 @@ describe('drafts', () => {
     expect(validateItemDraft(draft({ title: '  ' })).title).toBeDefined();
     expect(validateItemDraft(draft({ startTime: '10:00', endTime: '09:00' })).endTime).toBeDefined();
     expect(validateItemDraft(draft({ type: 'task', startTime: '10:00', endTime: '09:00' })).endTime).toBeUndefined();
+    const overnight = draft({ startTime: '23:30', endTime: '00:30' });
+    expect(validateItemDraft({ ...overnight, title: 'New title' }, overnight).endTime).toBeUndefined();
+    expect(validateItemDraft({ ...overnight, endTime: '00:45' }, overnight).endTime).toBeDefined();
     expect(validateItemDraft(draft({ clientPhone: 'call me' })).clientPhone).toBeDefined();
     expect(validateItemDraft(draft({ clientPhone: '+60 12-345 6789' })).clientPhone).toBeUndefined();
     expect(validateItemDraft(draft({ date: '' })).date).toBeDefined();
@@ -471,10 +474,10 @@ describe('rescheduling', () => {
     expect(scheduleOf(baseItem, KL)).toEqual({ date: '2026-12-21', startTime: '10:00', endTime: '11:00' });
   });
 
-  it('keeps the length when the start moves, and stays within the day', () => {
-    expect(endAfterMove('10:00', '11:30', '14:00')).toBe('15:30');
-    expect(endAfterMove('10:00', '10:00', '14:00')).toBe('15:00');
-    expect(endAfterMove('10:00', '12:00', '23:00')).toBe('23:59');
+  it('reads the length to keep when the start moves', () => {
+    expect(lengthOf('10:00', '11:30')).toBe(90);
+    expect(lengthOf('10:00', '10:00')).toBe(60);
+    expect(addMinutesToTime('23:00', lengthOf('10:00', '12:00'))).toBe('23:59');
   });
 
   it('changes only the start and end', () => {

@@ -18,9 +18,7 @@ export function ClaimTotals({ totals, currency }: { totals: Totals; currency: st
             <AppText variant="caption" color={colors.textSecondary}>
               {statusLabels[status]}
             </AppText>
-            <AppText variant="h3" numberOfLines={1} adjustsFontSizeToFit>
-              {amount}
-            </AppText>
+            <AppText variant="h3">{amount}</AppText>
           </View>
         );
       })}
@@ -29,6 +27,6 @@ export function ClaimTotals({ totals, currency }: { totals: Totals; currency: st
 }
 
 const useStyles = makeStyles(() => ({
-  row: { flexDirection: 'row', gap: spacing.md },
-  cell: { flex: 1 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  cell: { flexGrow: 1, flexBasis: 'auto', minWidth: 84 },
 }));

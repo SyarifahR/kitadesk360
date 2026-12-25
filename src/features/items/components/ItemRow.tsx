@@ -70,7 +70,8 @@ export function ItemRow({ item, timeZone, now, byUid, showDate, showPeople, canT
         onPress={onToggleDone}
         disabled={!canToggle || busy}
         accessibilityRole="checkbox"
-        accessibilityState={{ checked: item.status === 'done', disabled: !canToggle }}
+        aria-checked={item.status === 'done'}
+        aria-disabled={!canToggle}
         accessibilityLabel={canToggle ? `Mark ${item.title} ${item.status === 'done' ? 'not done' : 'done'}` : statusLabels[item.status]}
         style={({ pressed }) => [styles.check, pressed && styles.pressed]}
       >
@@ -116,7 +117,7 @@ export function ItemRow({ item, timeZone, now, byUid, showDate, showPeople, canT
           </View>
           <View style={styles.meta}>
             <MaterialIcons name={typeIcons[item.type]} size={14} color={tone.solid} aria-hidden />
-            <AppText variant="caption" numberOfLines={1} color={overdue ? colors.errorText : colors.textSecondary} style={styles.metaText}>
+            <AppText variant="caption" numberOfLines={3} color={overdue ? colors.errorText : colors.textSecondary} style={styles.metaText}>
               {showRanked && isRanked(item) ? (
               <MaterialIcons name="push-pin" size={12} color={colors.textSecondary} accessibilityLabel="Ranked by hand" />
             ) : null}

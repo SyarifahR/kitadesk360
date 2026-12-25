@@ -192,8 +192,8 @@ export function minutesBetween(start: string, end: string): number {
   return eh * 60 + em - (sh * 60 + sm);
 }
 
-export function endAfterMove(start: string, end: string, newStart: string): string {
-  return addMinutesToTime(newStart, end > start ? minutesBetween(start, end) : 60);
+export function lengthOf(start: string, end: string): number {
+  return end > start ? minutesBetween(start, end) : 60;
 }
 
 export function nextSlot(now: number, timeZone: string, stepMinutes = 30): { date: string; time: string } {
@@ -283,7 +283,11 @@ function tooLong(value: string, max: number) {
   return value.trim().length > max;
 }
 
-export function validateItemDraft(draft: ItemDraft): ItemErrors {
+export function sameSchedule(a: ItemDraft, b: ItemDraft): boolean {
+  return a.type === b.type && a.date === b.date && a.startTime === b.startTime && a.endTime === b.endTime;
+}
+
+export function validateItemDraft(draft: ItemDraft, saved?: ItemDraft): ItemErrors {
   const errors: ItemErrors = {};
   const title = draft.title.trim();
   if (!title) errors.title = 'Give it a short title.';
@@ -291,7 +295,7 @@ export function validateItemDraft(draft: ItemDraft): ItemErrors {
   if (tooLong(draft.notes, ITEM_LIMITS.notes)) errors.notes = `Keep notes under ${ITEM_LIMITS.notes} characters.`;
   if (!parseDate(draft.date)) errors.date = 'Pick a date.';
   if (hasEnd(draft.type) && TIME_PATTERN.test(draft.startTime) && TIME_PATTERN.test(draft.endTime)) {
-    if (draft.endTime <= draft.startTime) errors.endTime = 'End time must be after the start time.';
+    if (draft.endTime <= draft.startTime && !(saved && sameSchedule(draft, saved))) errors.endTime = 'End time must be after the start time.';
   }
   if (draft.visibility !== 'private') {
     if (!draft.picUid) errors.picUid = 'Choose the person in charge (PIC).';
@@ -302,7 +306,7 @@ export function validateItemDraft(draft: ItemDraft): ItemErrors {
   if (hasClient(draft.type)) {
     if (tooLong(draft.clientName, ITEM_LIMITS.clientName)) errors.clientName = 'That name is too long.';
     if (tooLong(draft.clientPhone, ITEM_LIMITS.clientPhone)) errors.clientPhone = 'That number is too long.';
-    else if (draft.clientPhone.trim() && !/^[+\d][\d\s()-]*$/.test(draft.clientPhone.trim())) {
+    else if (draft.clientPhone.trim() && !/^(?=.*\d)\(?\+?[\d\s()-]+$/.test(draft.clientPhone.trim())) {
       errors.clientPhone = 'Use digits, spaces, + or - only.';
     }
   }
@@ -389,6 +393,10 @@ const priorityRank: Record<Priority, number> = { urgent: 0, high: 1, medium: 2, 
 
 export function compareByTime(a: Item, b: Item): number {
   return a.startAt - b.startAt || priorityRank[a.priority] - priorityRank[b.priority] || a.title.localeCompare(b.title);
+}
+
+export function isTheirWork(item: Item, uid: string): boolean {
+  return item.assigneeUids.includes(uid) && !isDoneFor(item, uid) && (item.legacy || hasAccepted(item, uid));
 }
 
 export function isInvolved(item: Pick<Item, 'assigneeUids' | 'createdBy'>, uid: string): boolean {
@@ -500,6 +508,13 @@ export function canManageItem(item: Pick<Item, 'createdBy'>, uid: string): boole
   return item.createdBy === uid;
 }
 
+export const LIST_LIMITS = { open: 500, closed: 300 } as const;
+
+export function isCut(items: Pick<Item, 'visibility' | 'viewerUids'>[] | null, scope: 'mine' | 'team', uid: string, limit: number): boolean {
+  if (!items || items.length < limit) return false;
+  return items.filter((i) => (scope === 'team' ? i.visibility === 'team' : i.viewerUids.includes(uid))).length >= limit;
+}
+
 export type TeamView = { ownerUid: string; byUid: ReadonlyMap<string, unknown> };
 
 export function isLeftBehind(item: Pick<Item, 'createdBy'>, byUid: ReadonlyMap<string, unknown>): boolean {
@@ -583,6 +598,7 @@ export function whatsappUrl(phone: string): string | null {
   return number ? `https://wa.me/${number}` : null;
 }
 
+export const COMMENTS_SHOWN = 100;
 export const LATEST_COMMENT = 'latest';
 
 export function itemLink(id: string, comment?: string | null) {

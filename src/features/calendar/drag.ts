@@ -1,5 +1,5 @@
-import { hasEnd, withMyRank, type Item, type Schedule } from '@/features/items/logic';
-import { sortByRank, sortOrderForMove } from '@/features/items/ranking';
+import { canRankItem, hasEnd, withMyRank, type Item, type Schedule } from '@/features/items/logic';
+import { sortByRank, ranksForMove, type RankMove } from '@/features/items/ranking';
 import { clockTime } from '@/lib/clock';
 
 import { assignColumns, MINUTES_IN_DAY, type DayBlock } from './logic';
@@ -43,19 +43,24 @@ export function scheduleAt(item: Pick<Item, 'type'>, length: number, date: strin
   return { date, startTime: clockTime(start), endTime: clockTime(start + (hasEnd(item.type) ? length : 60)) };
 }
 
-export function rankForColumn(cluster: DayBlock[], id: string, column: number, uid: string): number | null {
+export function ranksForColumn(cluster: DayBlock[], id: string, column: number, uid: string): RankMove<Item>[] {
   const byId = new Map(cluster.map((b) => [b.item.id, b]));
   const list = sortByRank(cluster.map((b) => withMyRank(b.item, uid)));
   const from = list.findIndex((i) => i.id === id);
   const current = byId.get(id);
-  if (from < 0 || !current || current.column === column) return null;
+  if (from < 0 || !current || current.column === column) return [];
   const choices = list.map((_, to) => to).filter((to) => to !== from).sort((a, b) => Math.abs(a - from) - Math.abs(b - from));
   for (const to of choices) {
     const order = list.filter((_, i) => i !== from);
     order.splice(to, 0, list[from]);
     const trial = order.map((i) => ({ ...(byId.get(i.id) as DayBlock) }));
     assignColumns(trial);
-    if (trial.find((b) => b.item.id === id)?.column === column) return sortOrderForMove(list, from, to);
+    if (trial.find((b) => b.item.id === id)?.column !== column) continue;
+    const ranks = ranksForMove(list, from, to, (i) => canRankItem(i, uid));
+    const values = new Map(ranks.map((r) => [r.item.id, r.value]));
+    const after = sortByRank(list.map((i) => ({ ...i, sortOrder: values.get(i.id) ?? i.sortOrder }))).map((i) => ({ ...(byId.get(i.id) as DayBlock) }));
+    assignColumns(after);
+    return after.find((b) => b.item.id === id)?.column === column ? ranks : [];
   }
-  return null;
+  return [];
 }

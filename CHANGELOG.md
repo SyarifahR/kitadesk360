@@ -2,6 +2,32 @@
 
 All notable changes to KitaDesk360 are listed here.
 
+## 1.4.0
+
+### Ask about the team
+- A new Ask page, from Home or More, answers eight ready-made questions, such as "Who is behind on KPI?" or "What's overdue?"
+- Choose one person, and a month for KPI and revenue questions. Tap an answer to open it.
+- The answers are worked out inside the app from the same numbers as the other pages. Nothing is sent to an AI service.
+
+### Appearance
+- Royal blue, Teal and Gold now each change the header, background and wallpaper, not only the buttons.
+- New wallpapers with clear shapes: Plain, Mist, Waves, Orbs, Dots and Triangles.
+- Changing the look is smooth, with no freezing.
+
+### Fixes from a full test of the app
+- When two people work on the same item, deal, target or setting, both people's changes are kept.
+- A claim that was changed a moment ago has to be checked again before it can be approved.
+- Pages close as soon as someone loses the right to see them.
+- A deleted item is really gone after a page refresh or signing out, and its page says it was deleted.
+- The calendar shows finished work in past months, and moves on by itself after midnight.
+- Pages say when a list is cut off or still loading, instead of showing a wrong zero.
+- A reminder no longer covers the page while the app is open.
+- Long names are shown in full on their own page, and popups are centred on wide screens.
+- Better keyboard and screen reader support on the web.
+
+### Update together
+- Everyone in a team should use the same version. Older Android versions still work, but items deleted there can't be told apart from items you can't open.
+
 ## 1.3.0
 
 ### Ask an AI assistant about the team
